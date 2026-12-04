@@ -1,10 +1,11 @@
 from django.db import models
 
-from siliconie.kernel.data import ContainerModel
+from siliconie.kernel.data import SoftDeleteModel
 
 
-class Note(ContainerModel):
+class Note(SoftDeleteModel):
     title = models.CharField(max_length=200)
+    created_by = models.UUIDField(null=True)
 
 
 class Seen(models.Model):

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from siliconie.kernel import (CONTAINER, Template, PLATFORM, Bool, Conflict, Context, Duration, Limit, Manifest, Number,
-                              Page, ResourceRef, Settings, Text, can, command, event, on, paginate, query, visible)
+                              Page, PersonalData, ResourceRef, Settings, Text, can, command, event, on, paginate, query, visible)
 
 from .models import Note, Seen
 
@@ -27,7 +27,7 @@ class NoteId:
 
 @command("sample.note.create", permission="sample.note.create", resource="sample.note")
 def create_note(ctx: Context, data: NewNote) -> dict:
-    note = Note.objects.create(title=data.title)
+    note = Note.objects.create(title=data.title, created_by=ctx.actor.id)
     ctx.changed("title", resource=note.id)
     ctx.emit(NoteCreated(note=note.id, title=note.title))
     if data.fail:
@@ -64,6 +64,16 @@ def ping(ctx: Context) -> dict:
     return {"pong": True, "actor": ctx.actor.kind}
 
 
+def export_notes(ctx: Context, person: UUID) -> list:
+    return [{"id": n.id, "title": n.title, "deleted": n.deleted_at is not None}
+            for n in Note.with_deleted.filter(created_by=person).order_by("id")]
+
+
+def erase_notes(ctx: Context, person: UUID) -> int:
+    n, _counts = Note.with_deleted.filter(created_by=person).delete()
+    return n
+
+
 @on("sample.note.created")
 def remember(ctx: Context, e: NoteCreated) -> None:
     Seen.objects.get_or_create(event=str(e.note), title=e.title)
@@ -85,6 +95,7 @@ manifest = Manifest(
     listeners=[remember],
     permissions=["sample.note.create", "sample.note.delete", "sample.note.read", "sample.ping", "sample.boom"],
     settings=settings,
+    personal_data=[PersonalData("sample.notes", export_notes, erase_notes, "Notes a person wrote")],
     templates=[Template("sample.welcome", subject="Welcome, {{ name }}", body="Your code is {{ code }}.",
                         translations={"sw": ("Karibu, {{ name }}", "Nambari yako ni {{ code }}.")})],
 )

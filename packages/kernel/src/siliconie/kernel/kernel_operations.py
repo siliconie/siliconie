@@ -205,3 +205,34 @@ def describe_operations(ctx: Context, data: DescribeOperations) -> dict[str, Any
     from .describe import describe
 
     return describe([data.package] if data.package else None)
+
+
+@dataclass
+class Person:
+    id: UUID
+
+
+@event("kernel.personal_data.erased")
+class PersonalDataErased:
+    person: UUID
+    container: UUID
+    erased: dict[str, int]
+
+
+@query("kernel.personal_data.export", permission="kernel.personal_data.export", resource="kernel.person")
+def export_personal_data(ctx: Context, data: Person) -> dict[str, Any]:
+    """Everything the installed packages hold about a person in this container."""
+    from .personal import personal_data
+
+    return {"person": data.id, "container": ctx.container.id,
+            "data": {item.name: item.export(ctx, data.id) for item in personal_data.all()}}
+
+
+@command("kernel.personal_data.erase", permission="kernel.personal_data.erase", resource="kernel.person")
+def erase_personal_data(ctx: Context, data: Person) -> dict[str, Any]:
+    """Remove, for good, everything the installed packages hold about a person in this container."""
+    from .personal import personal_data
+
+    erased = {item.name: int(item.erase(ctx, data.id)) for item in personal_data.all()}
+    ctx.emit(PersonalDataErased(person=data.id, container=ctx.container.id, erased=erased))
+    return {"erased": erased}

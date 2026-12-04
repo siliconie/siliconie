@@ -43,6 +43,7 @@ class Manifest:
     contracts: Sequence[type] = ()  # extension points this package offers
     plugins: Sequence[type] = ()  # implementations this package provides
     templates: Sequence[Any] = ()  # delivery.Template objects
+    personal_data: Sequence[Any] = ()  # personal.PersonalData: how to export and erase a person's data
 
 
 installed: dict[str, Manifest] = {}
@@ -79,6 +80,8 @@ def install(manifest: Manifest) -> None:
         _owned(manifest, cls.name, "contract")
     for t in manifest.templates:
         _owned(manifest, t.name, "template")
+    for item in manifest.personal_data:
+        _owned(manifest, item.name, "personal data")
 
     for cls in manifest.contracts:
         registry.declare(cls)
@@ -97,6 +100,11 @@ def install(manifest: Manifest) -> None:
 
         for t in manifest.templates:
             templates.declare(t)
+    if manifest.personal_data:
+        from .personal import personal_data
+
+        for item in manifest.personal_data:
+            personal_data.declare(item)
     installed[manifest.name] = manifest
 
 
