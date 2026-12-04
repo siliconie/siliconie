@@ -34,4 +34,5 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e packages/kernel
+      - run: python tools/compile_messages.py --check
       - run: python tools/run_tests.py

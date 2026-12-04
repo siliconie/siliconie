@@ -1,6 +1,8 @@
 """The kernel's own operations: changing and showing settings."""
 from __future__ import annotations
 
+from django.utils.translation import gettext_lazy as _
+
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -59,9 +61,9 @@ def _check_change(ctx: Context, key: str):
     if setting.permission:
         authorize(ctx, setting.permission)
     if setting.scope == PLATFORM and not ctx.container.is_root:
-        raise Invalid("This setting can only be set for the whole platform.", fields={"key": "platform_only"})
+        raise Invalid(_("This setting can only be set for the whole platform."), fields={"key": "platform_only"})
     if SettingValue.objects.filter(key=key, container_id__in=ctx.container.path[:-1], locked=True).exists():
-        raise Forbidden("A container above this one has locked this setting.", code="setting_locked")
+        raise Forbidden(_("A container above this one has locked this setting."), code="setting_locked")
     return setting
 
 
@@ -87,7 +89,7 @@ def unset_setting(ctx: Context, data: UnsetSetting) -> dict[str, Any]:
     from .models import SettingValue
 
     _check_change(ctx, data.key)
-    deleted, _ = SettingValue.objects.filter(container_id=ctx.container.id, key=data.key).delete()
+    deleted, _by_model = SettingValue.objects.filter(container_id=ctx.container.id, key=data.key).delete()
     if deleted:
         changed(data.key)
         ctx.emit(SettingChanged(key=data.key, container=ctx.container.id, locked=False))

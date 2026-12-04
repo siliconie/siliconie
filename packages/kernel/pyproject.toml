@@ -34,3 +34,6 @@ Source = "https://github.com/siliconie/siliconie"
 where = ["src"]
 include = ["siliconie.kernel*"]
 namespaces = true
+
+[tool.setuptools.package-data]
+"siliconie.kernel" = ["locale/*/LC_MESSAGES/*.po", "locale/*/LC_MESSAGES/*.mo"]

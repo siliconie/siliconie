@@ -1,6 +1,8 @@
 """The kernel's built-in implementations of its own contracts. Each can be replaced by a plug-in."""
 from __future__ import annotations
 
+from django.utils.translation import gettext_lazy as _
+
 import datetime as dt
 import hashlib
 import threading
@@ -133,7 +135,7 @@ class DatabaseEventBus(EventBus):
         complete = True
         for fn in listeners:
             lid = listener_id(fn)
-            progress, _ = ListenerDelivery.objects.get_or_create(event=ev, listener=lid)
+            progress, _created = ListenerDelivery.objects.get_or_create(event=ev, listener=lid)
             if progress.delivered_at is not None:
                 continue
             progress.attempts += 1
@@ -164,7 +166,7 @@ class DatabaseIdempotencyStore(IdempotencyStore):
         if found is None:
             return None
         if found.operation != operation or found.fingerprint != fingerprint:
-            raise Conflict("This idempotency key was already used for a different request.",
+            raise Conflict(_("This idempotency key was already used for a different request."),
                            code="idempotency_key_reused")
         return {"response": found.response}
 
@@ -177,7 +179,7 @@ class DatabaseIdempotencyStore(IdempotencyStore):
                     actor_id=ctx.actor.id, container_id=ctx.container.id, key=key, operation=operation,
                     fingerprint=fingerprint, response=response, created_at=timezone.now())
         except IntegrityError:
-            raise Conflict("This request is already being processed.", code="idempotency_key_in_use") from None
+            raise Conflict(_("This request is already being processed."), code="idempotency_key_in_use") from None
 
 
 # Cache --------------------------------------------------------------------------------------------------------

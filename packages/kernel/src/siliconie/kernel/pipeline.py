@@ -14,6 +14,8 @@ A refusal at any step stops the operation and is audited. No plug-in can skip st
 """
 from __future__ import annotations
 
+from django.utils.translation import gettext_lazy as _
+
 from dataclasses import dataclass, field, replace
 from typing import Any, Mapping
 from uuid import UUID
@@ -73,7 +75,7 @@ def execute(request: Request, *, system: bool = False) -> Response:
     try:
         op = operations.get(request.operation)
         if op is None:
-            raise NotFound("No such operation.", code="unknown_operation")
+            raise NotFound(_("No such operation."), code="unknown_operation")
         trace.op = op
 
         actor = SYSTEM if system else authenticate(request.credentials)                 # 2
@@ -84,7 +86,7 @@ def execute(request: Request, *, system: bool = False) -> Response:
         container = _container(request.container)                                       # 3
         trace.container = container
         if not enabled(op.package, container):
-            raise NotFound("No such operation.", code="unknown_operation")
+            raise NotFound(_("No such operation."), code="unknown_operation")
         ctx = Context(actor=actor, container=container, request_id=request.request_id, now=timezone.now(),
                       channel=request.channel, locale=request.locale, operation=op.name)
         trace.ctx = ctx
@@ -102,7 +104,7 @@ def execute(request: Request, *, system: bool = False) -> Response:
         resource = ResourceRef(op.resource, getattr(data, "id", None)) if op.resource else None
         trace.resource = resource
         if op.internal and not actor.system:
-            raise Forbidden("Only the system runs this operation.", code="internal_operation")
+            raise Forbidden(_("Only the system runs this operation."), code="internal_operation")
         decision = authorize(ctx, op.permission, resource)                              # 6
         _entitle(ctx, op)
 
@@ -117,6 +119,7 @@ def execute(request: Request, *, system: bool = False) -> Response:
                         registry.one("kernel.idempotency").remember(ctx, key, op.name, print_, out)
         return Response(out, request.request_id)                                        # 9
     except KernelError as exc:
+        exc.locale = exc.locale or request.locale
         _audit(trace, "refused", code=exc.code, decided_by=exc.decided_by)
         raise
     except Exception:
@@ -136,7 +139,7 @@ def authenticate(credentials: Credentials) -> ActorRef:
 
 def _container(raw: UUID | str | None) -> ContainerRef:
     if raw is None or raw == "":
-        raise Invalid("Every request names its container.", code="container_required",
+        raise Invalid(_("Every request names its container."), code="container_required",
                       fields={"container": "required"})
     try:
         cid = raw if isinstance(raw, UUID) else UUID(str(raw))
@@ -144,7 +147,7 @@ def _container(raw: UUID | str | None) -> ContainerRef:
         raise Invalid(fields={"container": "uuid_expected"}) from None
     found = registry.one("kernel.container_directory").resolve(cid)
     if found is None or not found.active:
-        raise NotFound("No such container.", code="container_not_found")
+        raise NotFound(_("No such container."), code="container_not_found")
     return found
 
 

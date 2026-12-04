@@ -10,6 +10,8 @@ actor may use.
 """
 from __future__ import annotations
 
+from django.utils.translation import gettext_lazy as _
+
 from django.db import models
 
 from .context import current
@@ -26,7 +28,7 @@ class ScopedManager(models.Manager):
 class AcrossManager(models.Manager):
     def get_queryset(self):
         if not current().actor.system:
-            raise Forbidden("Only the system actor reads across containers.", code="system_only")
+            raise Forbidden(_("Only the system actor reads across containers."), code="system_only")
         return super().get_queryset()
 
 
@@ -45,11 +47,11 @@ class ContainerModel(models.Model):
         if self.container_id is None:
             self.container_id = ctx.container.id
         elif self.container_id != ctx.container.id and not ctx.actor.system:
-            raise Forbidden("This record belongs to another container.", code="other_container")
+            raise Forbidden(_("This record belongs to another container."), code="other_container")
         super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
         ctx = current()
         if self.container_id != ctx.container.id and not ctx.actor.system:
-            raise Forbidden("This record belongs to another container.", code="other_container")
+            raise Forbidden(_("This record belongs to another container."), code="other_container")
         return super().delete(*args, **kwargs)

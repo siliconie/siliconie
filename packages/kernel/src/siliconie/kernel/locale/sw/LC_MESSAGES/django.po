@@ -1,0 +1,64 @@
+# Swahili messages of the Siliconie kernel.
+# This file is distributed under the Apache License 2.0, like the package.
+msgid ""
+msgstr ""
+"Project-Id-Version: siliconie-kernel\n"
+"Language: sw\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Something went wrong."
+msgstr "Kuna hitilafu imetokea."
+
+msgid "Sign in to continue."
+msgstr "Ingia ili kuendelea."
+
+msgid "This is not included for this container."
+msgstr "Huduma hii haijajumuishwa hapa."
+
+msgid "You are not allowed to do this."
+msgstr "Huruhusiwi kufanya hivi."
+
+msgid "Not found."
+msgstr "Haikupatikana."
+
+msgid "This conflicts with the current state."
+msgstr "Hili linakinzana na hali ya sasa."
+
+msgid "Some fields are not valid."
+msgstr "Baadhi ya sehemu si sahihi."
+
+msgid "Too many requests. Try again later."
+msgstr "Maombi ni mengi mno. Jaribu tena baadaye."
+
+msgid "No such operation."
+msgstr "Operesheni hii haipo."
+
+msgid "No such container."
+msgstr "Eneo hili halipo."
+
+msgid "Every request names its container."
+msgstr "Kila ombi lazima litaje eneo lake."
+
+msgid "Only the system runs this operation."
+msgstr "Ni mfumo pekee unaoendesha operesheni hii."
+
+msgid "This idempotency key was already used for a different request."
+msgstr "Ufunguo huu wa kurudia ombi ulishatumika kwa ombi jingine."
+
+msgid "This request is already being processed."
+msgstr "Ombi hili tayari linashughulikiwa."
+
+msgid "Only the system actor reads across containers."
+msgstr "Ni mfumo pekee unaosoma data ya maeneo yote."
+
+msgid "This record belongs to another container."
+msgstr "Rekodi hii ni ya eneo jingine."
+
+msgid "This setting can only be set for the whole platform."
+msgstr "Mpangilio huu unawekwa kwa jukwaa zima pekee."
+
+msgid "A container above this one has locked this setting."
+msgstr "Eneo la juu limefunga mpangilio huu."
