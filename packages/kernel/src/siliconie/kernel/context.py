@@ -28,6 +28,13 @@ class Context:
 
         return resolve(key, self.container)
 
+    def secret(self, name: str) -> str | None:
+        """A secret's value for this context's container: its own, or the nearest ancestor's. Never return it
+        from an operation, log it, or put it in an event."""
+        from .vault import read_secret
+
+        return read_secret(self.container, name)
+
     def emit(self, event: Any) -> None:
         """Publish an event. Inside a command it is written to the outbox in the command's transaction."""
         from .events import publish

@@ -202,7 +202,13 @@ def canonical(value: Any) -> str:
 
 
 def fingerprint(*parts: Any) -> str:
-    return hashlib.sha256(canonical(list(parts)).encode()).hexdigest()
+    """A keyed hash of ``parts``. Keyed with Django's SECRET_KEY, so a stored fingerprint of input that held a
+    secret cannot be guessed back."""
+    import hmac
+
+    from django.conf import settings
+
+    return hmac.new(settings.SECRET_KEY.encode(), canonical(list(parts)).encode(), hashlib.sha256).hexdigest()
 
 
 def input_type(fn: Any) -> type | None:

@@ -113,3 +113,33 @@ class IdempotencyRecord(models.Model):
         db_table = "siliconie_idempotency"
         constraints = [models.UniqueConstraint(fields=["actor_id", "container_id", "key"],
                                                name="siliconie_idempotency_once", nulls_distinct=False)]
+
+
+class SecretValue(models.Model):
+    """A secret, sealed with the master key and bound to its container and name."""
+
+    id = models.UUIDField(primary_key=True, default=new_id, editable=False)
+    container_id = models.UUIDField()
+    name = models.CharField(max_length=200)
+    sealed = models.TextField()
+    updated_by = models.UUIDField(null=True)
+    updated_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "siliconie_secret"
+        constraints = [models.UniqueConstraint(fields=["container_id", "name"], name="siliconie_secret_once")]
+        indexes = [models.Index(fields=["name", "container_id"], name="siliconie_secret_name")]
+
+
+class SigningKey(models.Model):
+    kid = models.CharField(max_length=64, primary_key=True)
+    purpose = models.CharField(max_length=100)
+    sealed = models.TextField()
+    created_at = models.DateTimeField()
+    retired_at = models.DateTimeField(null=True)  # no longer signs
+    expires_at = models.DateTimeField(null=True)  # no longer verifies
+
+    class Meta:
+        db_table = "siliconie_signing_key"
+        constraints = [models.UniqueConstraint(fields=["purpose"], condition=models.Q(retired_at__isnull=True),
+                                               name="siliconie_signing_key_current")]

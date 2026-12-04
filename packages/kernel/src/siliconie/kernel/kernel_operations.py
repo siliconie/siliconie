@@ -97,3 +97,67 @@ def unset_setting(ctx: Context, data: UnsetSetting) -> dict[str, Any]:
 @query("kernel.settings.show", permission="kernel.settings.read")
 def show_settings(ctx: Context, data: ShowSettings) -> list[dict[str, Any]]:
     return [_view(key, ctx) for key in declared.keys(data.prefix)]
+
+
+# Secrets ------------------------------------------------------------------------------------------------------
+
+@event("kernel.secret.changed")
+class SecretChanged:
+    """A secret was set or removed. Never carries the value."""
+
+    name: str
+    container: UUID
+    removed: bool
+
+
+@dataclass
+class SetSecret:
+    name: str
+    value: str
+
+
+@dataclass
+class SecretName:
+    name: str
+
+
+def _secret_name(raw: str) -> str:
+    from .vault import secret_name
+
+    try:
+        return secret_name(raw)
+    except ValueError as exc:
+        raise Invalid(fields={"name": str(exc)}) from None
+
+
+@command("kernel.secrets.set", permission="kernel.secrets.change")
+def set_secret(ctx: Context, data: SetSecret) -> dict[str, Any]:
+    """Write-only: the response says when the secret was set, never what it is."""
+    from .contracts import registry
+
+    name = _secret_name(data.name)
+    if not data.value or len(data.value) > 10_000:
+        raise Invalid(fields={"value": "invalid"})
+    info = registry.one("kernel.secret_store").put(ctx.container.id, name, data.value, ctx.actor.id)
+    ctx.emit(SecretChanged(name=name, container=ctx.container.id, removed=False))
+    return {"name": info.name, "container": info.container, "updated_at": info.updated_at}
+
+
+@command("kernel.secrets.delete", permission="kernel.secrets.change")
+def delete_secret(ctx: Context, data: SecretName) -> dict[str, Any]:
+    from .contracts import registry
+
+    name = _secret_name(data.name)
+    removed = registry.one("kernel.secret_store").delete(ctx.container.id, name)
+    if removed:
+        ctx.emit(SecretChanged(name=name, container=ctx.container.id, removed=True))
+    return {"name": name, "removed": removed}
+
+
+@query("kernel.secrets.list", permission="kernel.secrets.read")
+def list_secrets(ctx: Context) -> list[dict[str, Any]]:
+    """The names of this container's secrets and when they were set. Never the values."""
+    from .contracts import registry
+
+    return [{"name": i.name, "updated_at": i.updated_at, "updated_by": i.updated_by}
+            for i in registry.one("kernel.secret_store").list(ctx.container.id)]

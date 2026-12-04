@@ -2,16 +2,19 @@
 from .builtins import DatabaseAuditSink, DjangoCache, DatabaseEventBus, DatabaseIdempotencyStore, MemoryRateLimiter
 from .contracts import (AuditSink, Authentication, Cache, Authorizer, ContainerDirectory, Entitlements, EventBus,
                         IdempotencyStore, RateLimiter)
-from .kernel_operations import SettingChanged, set_setting, show_settings, unset_setting
+from .kernel_operations import (SecretChanged, SettingChanged, delete_secret, list_secrets, set_secret, set_setting,
+                                show_settings, unset_setting)
 from .packages import Manifest
+from .vault import DatabaseSecretStore, DatabaseSigningKeys, SecretStore, SigningKeys
 
 manifest = Manifest(
     name="kernel",
     version="0.1.0",
     contracts=[Authentication, ContainerDirectory, Authorizer, Entitlements, AuditSink, EventBus, RateLimiter,
-               IdempotencyStore, Cache],
-    plugins=[DatabaseAuditSink, DatabaseEventBus, DatabaseIdempotencyStore, MemoryRateLimiter, DjangoCache],
-    commands=[set_setting, unset_setting, show_settings],
-    events=[SettingChanged],
-    permissions=["kernel.settings.change", "kernel.settings.read"],
+               IdempotencyStore, Cache, SecretStore, SigningKeys],
+    plugins=[DatabaseAuditSink, DatabaseEventBus, DatabaseIdempotencyStore, MemoryRateLimiter, DjangoCache,
+             DatabaseSecretStore, DatabaseSigningKeys],
+    commands=[set_setting, unset_setting, show_settings, set_secret, delete_secret, list_secrets],
+    events=[SettingChanged, SecretChanged],
+    permissions=["kernel.settings.change", "kernel.settings.read", "kernel.secrets.change", "kernel.secrets.read"],
 )
