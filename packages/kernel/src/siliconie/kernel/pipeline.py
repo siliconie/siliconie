@@ -27,7 +27,7 @@ from .contracts import Credentials, Decision, registry
 from .errors import Forbidden, Invalid, KernelError, Limited, NotEntitled, NotFound, Unauthenticated
 from .ids import new_id
 from .operations import Operation, operations
-from .refs import ANONYMOUS, ActorRef, ContainerRef, ResourceRef
+from .refs import ANONYMOUS, SYSTEM, ActorRef, ContainerRef, ResourceRef
 from .schema import dump, fingerprint, load
 
 
@@ -64,7 +64,9 @@ class _Trace:
     resource: ResourceRef | None = None
 
 
-def execute(request: Request) -> Response:
+def execute(request: Request, *, system: bool = False) -> Response:
+    """Run an operation. ``system=True`` runs it as the system actor instead of authenticating credentials; it is
+    for the kernel's own workers (jobs), and the system actor is still authorized and audited like anyone."""
     trace = _Trace(request)
     try:
         op = operations.get(request.operation)
@@ -72,7 +74,7 @@ def execute(request: Request) -> Response:
             raise NotFound("No such operation.", code="unknown_operation")
         trace.op = op
 
-        actor = authenticate(request.credentials)                                       # 2
+        actor = SYSTEM if system else authenticate(request.credentials)                 # 2
         trace.actor = actor
         if actor.anonymous and not op.anonymous:
             raise Unauthenticated()

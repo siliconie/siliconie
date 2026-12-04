@@ -39,6 +39,11 @@ def delete_note(ctx: Context, data: NoteId) -> None:
     Note.objects.get(id=data.id).delete()
 
 
+@command("sample.boom", permission="sample.boom")
+def boom(ctx: Context) -> None:
+    raise RuntimeError("the sample package fails on purpose")
+
+
 @query("sample.note.list", permission="sample.note.read")
 def list_notes(ctx: Context) -> list:
     rows = visible(ctx, "sample.note.read", Note.objects.order_by("title"))
@@ -66,9 +71,9 @@ manifest = Manifest(
     name="sample",
     version="0.0.1",
     requires={"kernel": ">=0.1"},
-    commands=[create_note, delete_note, list_notes, ping],
+    commands=[create_note, delete_note, list_notes, ping, boom],
     events=[NoteCreated],
     listeners=[remember],
-    permissions=["sample.note.create", "sample.note.delete", "sample.note.read", "sample.ping"],
+    permissions=["sample.note.create", "sample.note.delete", "sample.note.read", "sample.ping", "sample.boom"],
     settings=settings,
 )

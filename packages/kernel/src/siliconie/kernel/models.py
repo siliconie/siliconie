@@ -143,3 +143,29 @@ class SigningKey(models.Model):
         db_table = "siliconie_signing_key"
         constraints = [models.UniqueConstraint(fields=["purpose"], condition=models.Q(retired_at__isnull=True),
                                                name="siliconie_signing_key_current")]
+
+
+class Job(models.Model):
+    """An operation to run later. Its input is stored as written, so it must never hold a secret or a code."""
+
+    id = models.UUIDField(primary_key=True, editable=False)
+    operation = models.CharField(max_length=200)
+    input = models.JSONField(default=dict)
+    container_id = models.UUIDField()
+    run_at = models.DateTimeField()
+    status = models.CharField(max_length=10, default="queued")  # queued, running, done, dead, cancelled
+    attempts = models.PositiveIntegerField(default=0)
+    max_attempts = models.PositiveIntegerField(default=5)
+    every_seconds = models.PositiveIntegerField(null=True)
+    key = models.CharField(max_length=200, null=True)
+    last_error = models.CharField(max_length=200, blank=True)
+    result = models.JSONField(null=True)
+    created_at = models.DateTimeField()
+    started_at = models.DateTimeField(null=True)
+    finished_at = models.DateTimeField(null=True)
+
+    class Meta:
+        db_table = "siliconie_job"
+        indexes = [models.Index(fields=["status", "run_at"], name="siliconie_job_due")]
+        constraints = [models.UniqueConstraint(fields=["key"], condition=models.Q(status="queued"),
+                                               name="siliconie_job_key_waiting")]
