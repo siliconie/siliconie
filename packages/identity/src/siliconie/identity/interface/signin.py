@@ -6,9 +6,9 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, Limit, command
+from siliconie.kernel import Context, Limit, command, query
 
-from ..application import signin
+from ..application import oidc, signin
 
 ADDRESS_LIMIT = (Limit(20, 60, per="address"),)
 SLOW_LIMIT = (Limit(5, 300, per="address"),)
@@ -116,5 +116,36 @@ def recovery_finish(ctx: Context, data: RecoveryFinish) -> dict[str, Any]:
     return signin.recovery_finish(ctx, data.challenge, data.code, data.password)
 
 
+@query("identity.oidc.providers", permission="identity.sign_in", anonymous=True)
+def oidc_providers(ctx: Context) -> list[dict[str, Any]]:
+    """The OpenID Connect providers people may sign in with here."""
+    return oidc.offered(ctx)
+
+
+@dataclass
+class OidcStart:
+    provider: str
+    redirect_uri: str
+
+
+@command("identity.oidc.start", permission="identity.sign_in", anonymous=True, limits=ADDRESS_LIMIT)
+def oidc_start(ctx: Context, data: OidcStart) -> dict[str, Any]:
+    """Start signing in with a provider: send the browser to the URL in the answer. The provider sends it back to
+    ``redirect_uri`` with a ``state`` and a ``code`` for identity.oidc.finish."""
+    return oidc.start(ctx, data.provider, data.redirect_uri)
+
+
+@dataclass
+class OidcFinish:
+    state: str
+    code: str
+
+
+@command("identity.oidc.finish", permission="identity.sign_in", anonymous=True, limits=ADDRESS_LIMIT)
+def oidc_finish(ctx: Context, data: OidcFinish) -> dict[str, Any]:
+    """Finish signing in with a provider. Answers like identity.sign_in.prove."""
+    return oidc.finish(ctx, data.state, data.code)
+
+
 OPERATIONS = [sign_in_start, sign_in_prove, sign_in_method, step_up, sign_out, sign_up_start, sign_up_finish,
-              recovery_start, recovery_finish]
+              recovery_start, recovery_finish, oidc_providers, oidc_start, oidc_finish]

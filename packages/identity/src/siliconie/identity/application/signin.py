@@ -12,7 +12,7 @@ from siliconie.kernel import Context, Forbidden, Invalid
 from siliconie.kernel.ids import new_id
 
 from ..domain import rules
-from ..domain.entities import Credential, Identifier, Person, Session
+from ..domain.entities import Challenge, Credential, Identifier, Person, Session
 from ..domain.identifiers import code_method
 from . import challenges
 from .authenticators import authenticator
@@ -89,11 +89,16 @@ def prove(ctx: Context, challenge: UUID, proof: str) -> dict[str, Any]:
         ctx.changed("assurance", resource=person.id)
         return {"status": "signed_in", "session": session.id, "assurance": 2}
 
+    return after_factor(ctx, ch, person, proved)
+
+
+def after_factor(ctx: Context, ch: Challenge, person: Person, proved: list[str]) -> dict[str, Any]:
+    """After a factor is proved: ask for a second when one is due, or sign in."""
     if len(proved) == 1:
         remaining = second_factors(ctx, person, exclude=proved)
         own = [m for m in remaining if authenticator(m).factors == frozenset({rules.SECOND})]
         if rules.asks_second_factor(own, remaining, needed_assurance(ctx)):
-            ch.proved, ch.method, ch.code_hash = proved, "", ""
+            ch.purpose, ch.proved, ch.method, ch.code_hash = "sign_in", proved, "", ""
             store().challenges.save(ch)
             return {"status": "second_factor", "challenge": ch.id, "methods": remaining}
     challenges.used(ch)
@@ -157,19 +162,21 @@ def sign_up_start(ctx: Context, identifier: str, display_name: str) -> dict[str,
             **challenges.send_code(ctx, ch, kind, value, not taken, "identity.already_registered")}
 
 
-def register(ctx: Context, kind: str, value: str, display_name: str, *, password: str | None = None,
-             locale: str = "en") -> tuple[Person, Identifier]:
-    """A new person with one verified identifier and, if given, a password."""
+def register(ctx: Context, kind: str | None, value: str | None, display_name: str, *,
+             password: str | None = None, locale: str = "en") -> tuple[Person, Identifier | None]:
+    """A new person with, if given, one verified identifier and a password."""
     at, s = now(), store()
-    person = Person(id=new_id(), display_name=display_name, locale=locale, created_at=at)
+    person = Person(id=new_id(), display_name=display_name[:200], locale=locale, created_at=at)
     s.people.add(person)
-    ident = Identifier(id=new_id(), person_id=person.id, kind=kind, value=value, verified_at=at, created_at=at)
-    s.identifiers.add(ident)
+    ctx.emit(PersonRegistered(person=person.id))
+    ident = None
+    if value is not None:
+        ident = Identifier(id=new_id(), person_id=person.id, kind=kind, value=value, verified_at=at, created_at=at)
+        s.identifiers.add(ident)
+        ctx.emit(IdentifierVerified(person=person.id, identifier=ident.id, kind=kind))
     if password is not None:
         s.credentials.put(Credential(id=new_id(), person_id=person.id, method="password", created_at=at,
                                      data={"hash": hash_password(password)}))
-    ctx.emit(PersonRegistered(person=person.id))
-    ctx.emit(IdentifierVerified(person=person.id, identifier=ident.id, kind=kind))
     return person, ident
 
 

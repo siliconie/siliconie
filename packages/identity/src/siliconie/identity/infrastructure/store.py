@@ -162,6 +162,23 @@ class Credentials(_Repository):
         m.Credential.objects.filter(person_id=person_id).delete()
 
 
+class Links(_Repository):
+    model, entity = m.Link, e.Link
+
+    def find(self, issuer: str, subject: str) -> e.Link | None:
+        return self._one(m.Link.objects.filter(issuer=issuer, subject=subject))
+
+    def of(self, person_id: UUID) -> list[e.Link]:
+        return self._all(m.Link.objects.filter(person_id=person_id).order_by("created_at", "id"))
+
+    def remove(self, link_id: UUID, person_id: UUID) -> bool:
+        deleted, _by_model = m.Link.objects.filter(id=link_id, person_id=person_id).delete()
+        return bool(deleted)
+
+    def remove_all(self, person_id: UUID) -> None:
+        m.Link.objects.filter(person_id=person_id).delete()
+
+
 class Challenges(_Repository):
     model, entity = m.Challenge, e.Challenge
 
@@ -242,6 +259,7 @@ class DjangoStore(Store):
         self.actors = RepresentedActors()
         self.identifiers = Identifiers()
         self.credentials = Credentials()
+        self.links = Links()
         self.challenges = Challenges()
         self.sessions = Sessions()
         self.service_accounts = ServiceAccounts()

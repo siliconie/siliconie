@@ -5,13 +5,15 @@ from siliconie.kernel import (CONTAINER, PLATFORM, Bool, Choice, Duration, Manif
 from . import __version__
 from .application.authenticators import PLUGINS as AUTHENTICATORS, Authenticator
 from .application.events import ALL as EVENTS
+from .application.oidc import OidcClient
 from .application.passwords import BreachedPasswords
 from .application.personal import erase_person, export_person
 from .application.ports import PasswordHasher, Store
 from .application.sessions import PLUGINS as ACTORS
-from .application.settings_types import ByAudience
+from .application.settings_types import ByAudience, OidcProviders
 from .infrastructure.hasher import Argon2Hasher
 from .infrastructure.hibp import PwnedPasswordsRange
+from .infrastructure.oidc import HttpOidcClient
 from .infrastructure.store import DjangoStore
 from .interface.account import OPERATIONS as ACCOUNT
 from .interface.admin import OPERATIONS as ADMIN
@@ -33,6 +35,7 @@ settings = Settings("identity", [
          label="Second factors"),
     Choice("methods.default", default="password", choices=_methods("first"), label="Default way to sign in"),
     Bool("signup.open", default=False, label="Anyone can sign up here"),
+    OidcProviders("oidc.providers", default=[], scope=PLATFORM, label="OpenID Connect providers to sign in with"),
     ByAudience("assurance.minimum", default={"platform": 2, "manage": 1, "member": 1}, minimum=1, maximum=2,
                label="Factors needed, by audience"),
     ByAudience("session.lifetime", kind="duration", default={"platform": 12 * HOUR, "manage": 30 * DAY,
@@ -57,8 +60,8 @@ manifest = Manifest(
     name="identity",
     version=__version__,
     requires={"kernel": ">=0.1,<0.2"},
-    contracts=[Store, PasswordHasher, Authenticator, BreachedPasswords],
-    plugins=[DjangoStore, Argon2Hasher, *AUTHENTICATORS, PwnedPasswordsRange, *ACTORS],
+    contracts=[Store, PasswordHasher, Authenticator, BreachedPasswords, OidcClient],
+    plugins=[DjangoStore, Argon2Hasher, *AUTHENTICATORS, PwnedPasswordsRange, HttpOidcClient, *ACTORS],
     commands=[*SIGN_IN, *ACCOUNT, *ADMIN],
     events=EVENTS,
     permissions=[*ANONYMOUS, *ME, *SERVICE, *PEOPLE],

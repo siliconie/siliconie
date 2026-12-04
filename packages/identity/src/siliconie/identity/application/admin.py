@@ -105,6 +105,7 @@ def describe(found: Person) -> dict[str, Any]:
         "identifiers": [{"kind": i.kind, "value": i.value, "verified": i.verified}
                         for i in s.identifiers.of(found.id)],
         "methods": s.credentials.methods(found.id),
+        "providers": sorted({k.provider for k in s.links.of(found.id)}),
         "active_sessions": len(s.sessions.current(found.id, now())),
     }
 

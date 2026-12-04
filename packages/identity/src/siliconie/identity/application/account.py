@@ -194,6 +194,7 @@ def close(person: Person) -> None:
     s.handles.release(PERSON, person.id)
     s.identifiers.remove_all(person.id)
     s.credentials.remove_all(person.id)
+    s.links.remove_all(person.id)
     end_sessions(person.id)
     person.status, person.display_name, person.avatar_file_id, person.closed_at = CLOSED, "", None, now()
     s.people.save(person)

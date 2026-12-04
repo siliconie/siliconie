@@ -73,6 +73,19 @@ class Credential:
 
 
 @dataclass
+class Link:
+    """A person's account at an OpenID Connect provider, known by the provider's issuer and subject."""
+
+    id: UUID
+    person_id: UUID
+    issuer: str
+    subject: str
+    provider: str  # the provider's name when it was linked
+    created_at: datetime
+    last_used_at: datetime | None = None
+
+
+@dataclass
 class Challenge:
     """A sign-in, sign-up, verification, recovery or step-up in progress."""
 

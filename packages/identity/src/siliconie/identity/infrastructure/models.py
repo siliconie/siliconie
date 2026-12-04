@@ -83,6 +83,20 @@ class Credential(models.Model):
         constraints = [models.UniqueConstraint(fields=["person", "method"], name="identity_credential_method")]
 
 
+class Link(models.Model):
+    id = models.UUIDField(primary_key=True, default=new_id, editable=False)
+    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="links")
+    issuer = models.CharField(max_length=255)
+    subject = models.CharField(max_length=255)
+    provider = models.CharField(max_length=40)
+    created_at = models.DateTimeField()
+    last_used_at = models.DateTimeField(null=True)
+
+    class Meta:
+        db_table = "identity_link"
+        constraints = [models.UniqueConstraint(fields=["issuer", "subject"], name="identity_link_subject")]
+
+
 class Challenge(models.Model):
     """A sign-in, sign-up, verification, recovery or step-up in progress."""
 

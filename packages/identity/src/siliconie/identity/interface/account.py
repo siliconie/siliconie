@@ -8,7 +8,7 @@ from uuid import UUID
 
 from siliconie.kernel import Context, command, query
 
-from ..application import account, profiles
+from ..application import account, oidc, profiles
 
 MEMBER = ["member"]
 
@@ -141,6 +141,52 @@ def renew_recovery_codes(ctx: Context) -> dict[str, Any]:
     return {"recovery_codes": account.renew_recovery_codes(ctx)}
 
 
+@dataclass
+class LinkStart:
+    provider: str
+    redirect_uri: str
+
+
+@command("identity.oidc.link", permission="identity.me.factors", audiences=MEMBER)
+def link_start(ctx: Context, data: LinkStart) -> dict[str, Any]:
+    """Start linking an account at a provider, so you can sign in with it. Finish with identity.oidc.link.finish."""
+    return oidc.start(ctx, data.provider, data.redirect_uri, person=account.me(ctx).id)
+
+
+@dataclass
+class LinkFinish:
+    state: str
+    code: str
+
+
+@command("identity.oidc.link.finish", permission="identity.me.factors", audiences=MEMBER)
+def link_finish(ctx: Context, data: LinkFinish) -> dict[str, Any]:
+    """Finish linking an account at a provider."""
+    return _link(oidc.finish_link(ctx, account.me(ctx), data.state, data.code))
+
+
+def _link(k: Any) -> dict[str, Any]:
+    return {"id": k.id, "provider": k.provider, "created_at": k.created_at, "last_used_at": k.last_used_at}
+
+
+@query("identity.oidc.links", permission="identity.me.read", audiences=MEMBER)
+def links(ctx: Context) -> list[dict[str, Any]]:
+    """The provider accounts you can sign in with."""
+    return [_link(k) for k in oidc.links(account.me(ctx))]
+
+
+@dataclass
+class LinkId:
+    id: UUID
+
+
+@command("identity.oidc.unlink", permission="identity.me.factors", audiences=MEMBER)
+def unlink(ctx: Context, data: LinkId) -> dict[str, Any]:
+    """Stop signing in with a provider account. Your last way in stays."""
+    oidc.unlink(ctx, account.me(ctx), data.id)
+    return {"removed": data.id}
+
+
 @query("identity.sessions.list", permission="identity.me.sessions", audiences=MEMBER)
 def list_sessions(ctx: Context) -> list[dict[str, Any]]:
     """Your sessions that are still open, newest first."""
@@ -167,4 +213,4 @@ def close_account(ctx: Context) -> dict[str, Any]:
 
 
 OPERATIONS = [show_me, update_me, set_avatar, handle_available, add_identifier, verify_identifier, remove_identifier, change_password, enroll,
-              confirm, remove_factor, renew_recovery_codes, list_sessions, end_session, close_account]
+              confirm, remove_factor, renew_recovery_codes, link_start, link_finish, links, unlink, list_sessions, end_session, close_account]

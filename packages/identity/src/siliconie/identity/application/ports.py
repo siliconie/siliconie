@@ -10,7 +10,7 @@ from siliconie.kernel import Contract, Invalid, Mode, contract, registry
 from siliconie.kernel.vault import digest as _digest
 
 from ..domain.errors import Rejected
-from ..domain.repositories import (ApiKeys, Challenges, Credentials, Handles, Identifiers, People,
+from ..domain.repositories import (ApiKeys, Challenges, Credentials, Handles, Identifiers, Links, People,
                                    RepresentedActors, ServiceAccounts, Sessions)
 
 
@@ -27,6 +27,7 @@ class Store(Contract):
     actors: RepresentedActors
     identifiers: Identifiers
     credentials: Credentials
+    links: Links
     challenges: Challenges
     sessions: Sessions
     service_accounts: ServiceAccounts

@@ -30,3 +30,19 @@ class ByAudience(Setting):
                 raise ValueError("too_large")
             out[audience] = n
         return out
+
+
+@dataclass(frozen=True, kw_only=True)
+class OidcProviders(Setting):
+    """A list of OpenID Connect providers, each a map with ``name``, ``issuer``, ``client_id``, ``secret`` (a
+    ``secret://`` reference), ``redirect_uris`` and, if wanted, ``label``, ``scopes``, ``auth`` and ``extra``."""
+
+    def clean(self, value: Any) -> Any:
+        from ..domain.errors import Rejected
+        from ..domain.oidc import parse_providers
+
+        try:
+            parse_providers(value)
+        except Rejected as exc:
+            raise ValueError(exc.code) from None
+        return value
