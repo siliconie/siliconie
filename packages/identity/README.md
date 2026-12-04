@@ -11,7 +11,16 @@ The identity package of the Siliconie Framework: who is calling, and how sure we
   `kernel.authentication` contract;
 - sign-in rules per audience: platform staff need two factors by default, containers can ask more of their own
   administrators, and a session steps up without signing in again;
+- signing in with OpenID Connect providers (authorization code with PKCE, ID tokens checked against the
+  provider's keys), linked by issuer and subject;
+- personal access tokens and API keys limited by scopes;
+- handles, avatars, and represented actors that stand for things such as containers, with `interface.api` for
+  other packages;
+- staff tools for people across the platform, and security notices when an account changes;
 - personal-data export and erasure, and a command to invite the first administrator without any password.
+
+The code keeps four layers, `domain`, `application`, `infrastructure` and `interface`, checked by the kernel's
+`LayerTests`.
 
 ```python
 INSTALLED_APPS = [..., "siliconie.kernel", "siliconie.identity"]
