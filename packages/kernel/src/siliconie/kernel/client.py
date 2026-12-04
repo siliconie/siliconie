@@ -57,16 +57,28 @@ def _cursor_data(ctx: Context, last: Any) -> bytes:
 
 def paginate(ctx: Context, rows: Any, page: Page, shape: Callable[[Any], Any] = lambda r: r) -> dict[str, Any]:
     """One page of ``rows`` (a query set whose ids grow with time, such as UUID version 7), oldest first."""
+
+    def fetch(after: str | None, limit: int) -> list[Any]:
+        return list((rows.filter(id__gt=after) if after else rows).order_by("id")[:limit])
+
+    return page_of(ctx, fetch, page, shape)
+
+
+def page_of(ctx: Context, fetch: Callable[[str | None, int], list[Any]], page: Page,
+            shape: Callable[[Any], Any] = lambda r: r) -> dict[str, Any]:
+    """One page from ``fetch(after, limit)``, which answers up to ``limit`` items with an ``id`` greater than
+    ``after`` (or from the start), in id order. For packages that keep their queries out of sight."""
     from .vault import sign, verify
 
     if not 1 <= page.limit <= MAX_PAGE:
         raise Invalid(fields={"limit": "out_of_range"})
+    after = None
     if page.cursor:
         last, _, signature = page.cursor.partition("~")
         if not last or not verify("kernel.cursor", _cursor_data(ctx, last), signature):
             raise Invalid(fields={"cursor": "invalid"})
-        rows = rows.filter(id__gt=last)
-    items = list(rows.order_by("id")[: page.limit + 1])
+        after = last
+    items = fetch(after, page.limit + 1)
     more = len(items) > page.limit
     items = items[: page.limit]
     nxt = None

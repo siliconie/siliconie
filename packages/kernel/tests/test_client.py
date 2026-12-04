@@ -76,3 +76,26 @@ class ClientContract(KernelTestCase):
         self.grants.grant(ANONYMOUS, "sample.note.read", self.org)
         names = [c["operation"] for c in self.call("kernel.capabilities", container=self.org).data]
         self.assertEqual(names, ["kernel.capabilities", "kernel.operations.describe", "sample.ping"])
+
+
+class PagingFromAFunction(KernelTestCase):
+    def test_page_of_walks_any_source(self):
+        from siliconie.kernel import Page, page_of
+        from siliconie.kernel.ids import new_id
+        from siliconie.kernel.isolation import system_context
+
+        class Row:
+            def __init__(self, i):
+                self.id = i
+
+        rows = [Row(str(new_id())) for _ in range(5)]  # ids grow with time
+
+        def fetch(after, limit):
+            return [r for r in rows if after is None or r.id > after][:limit]
+
+        with system_context() as ctx:
+            first = page_of(ctx, fetch, Page(limit=2), lambda r: r.id)
+            second = page_of(ctx, fetch, Page(limit=2, cursor=first["next"]), lambda r: r.id)
+            last = page_of(ctx, fetch, Page(limit=2, cursor=second["next"]), lambda r: r.id)
+        self.assertEqual(first["items"] + second["items"] + last["items"], [r.id for r in rows])
+        self.assertIsNone(last["next"])

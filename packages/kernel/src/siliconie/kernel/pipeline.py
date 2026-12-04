@@ -33,6 +33,8 @@ from .packages import enabled
 from .refs import ANONYMOUS, SYSTEM, ActorRef, ContainerRef, ResourceRef
 from .schema import dump, fingerprint, load
 
+USER_AGENT_LENGTH = 300
+
 
 @dataclass(frozen=True)
 class Request:
@@ -95,7 +97,8 @@ def execute(request: Request, *, system: bool = False) -> Response:
             raise NotFound(_("No such operation."), code="unknown_operation")
         ctx = Context(actor=actor, container=container, request_id=request.request_id, now=timezone.now(),
                       channel=request.channel, locale=request.locale, operation=op.name,
-                      audience=request.audience)
+                      audience=request.audience, address=request.credentials.address[:64],
+                      user_agent=request.credentials.get("user-agent")[:USER_AGENT_LENGTH])
         trace.ctx = ctx
 
         data = _input(op, request.input)                                                # 4

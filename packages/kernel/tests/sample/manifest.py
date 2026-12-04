@@ -62,7 +62,8 @@ def list_notes(ctx: Context, data: ListNotes) -> dict:
 
 @query("sample.ping", permission="sample.ping", anonymous=True, limits=(Limit(3, 60, per="address"),))
 def ping(ctx: Context) -> dict:
-    return {"pong": True, "actor": ctx.actor.kind, "audience": ctx.audience}
+    return {"pong": True, "actor": ctx.actor.kind, "audience": ctx.audience, "address": ctx.address,
+            "user_agent": ctx.user_agent}
 
 
 def export_notes(ctx: Context, person: UUID) -> list:

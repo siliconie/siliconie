@@ -30,6 +30,8 @@ class Context:
     locale: str = "en"
     operation: str = ""
     audience: str = ""  # the interface the request came through, such as "member"; empty when called directly
+    address: str = ""  # the caller's network address, as the request carried it
+    user_agent: str = ""  # what the caller says it is, such as a browser's User-Agent; shortened, never trusted
     notes: AuditNotes = field(default_factory=AuditNotes, compare=False, repr=False)
 
     def changed(self, *fields: str, resource: Any = None) -> None:

@@ -100,10 +100,20 @@ class Pipeline(KernelTestCase):
         self.grants.grant(ANONYMOUS, "sample.ping", self.org)
         for _ in range(3):
             out = self.call("sample.ping", container=self.org, address="10.0.0.1").data
-            self.assertEqual(out, {"pong": True, "actor": "anonymous", "audience": ""})
+            self.assertEqual(out, {"pong": True, "actor": "anonymous", "audience": "", "address": "10.0.0.1",
+                                   "user_agent": ""})
         with self.assertRaises(Limited):
             self.call("sample.ping", container=self.org, address="10.0.0.1")
         self.call("sample.ping", container=self.org, address="10.0.0.2")
+
+    def test_the_context_knows_the_caller(self):
+        from siliconie.kernel import Credentials, Request, execute
+
+        self.grants.grant(ANONYMOUS, "sample.ping", self.org)
+        out = execute(Request(operation="sample.ping", container=self.org.id,
+                              credentials=Credentials({"user-agent": "Browser/1.0 " + "x" * 400}, "10.0.0.9"))).data
+        self.assertEqual((out["address"], len(out["user_agent"])), ("10.0.0.9", 300))
+        self.assertTrue(out["user_agent"].startswith("Browser/1.0"))
 
     def test_a_failed_handler_is_audited(self):
         with self.assertRaises(Invalid):
