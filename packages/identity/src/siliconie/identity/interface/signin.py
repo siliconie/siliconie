@@ -112,7 +112,8 @@ class RecoveryFinish:
 
 @command("identity.recovery.finish", permission="identity.recovery", anonymous=True, limits=SLOW_LIMIT)
 def recovery_finish(ctx: Context, data: RecoveryFinish) -> dict[str, Any]:
-    """Set a new password with the code. Every session ends; second factors stay as they were."""
+    """Set a new password with the code. Every session ends and every access token is revoked; second factors
+    stay as they were."""
     return signin.recovery_finish(ctx, data.challenge, data.code, data.password)
 
 

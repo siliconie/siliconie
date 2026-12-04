@@ -225,6 +225,7 @@ def recovery_finish(ctx: Context, challenge: UUID, code: str, password: str) -> 
     check_policy(ctx, password)
     set_password(person.id, password)
     end_sessions(person.id)
+    store().personal_tokens.revoke_all(person.id, now())  # whoever had the account may have made tokens
     challenges.used(ch)
     ctx.changed("password", resource=person.id)
     ctx.emit(CredentialChanged(person=person.id, method="password", change="reset"))

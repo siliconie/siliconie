@@ -8,7 +8,7 @@ from django.utils import timezone
 from siliconie.kernel import ANONYMOUS, Credentials, Request, execute, registry
 from siliconie.kernel.testing import GrantAuthorizer, StaticDirectory
 
-from siliconie.identity.manifest import ANONYMOUS as ANONYMOUS_PERMISSIONS, ME
+from siliconie.identity.manifest import ANONYMOUS as ANONYMOUS_PERMISSIONS, ME  # noqa: F401 - used by tests
 from siliconie.identity.models import Credential, Identifier, Person
 from siliconie.identity.application.passwords import BreachedPasswords, hash_password
 from siliconie.identity.application.sessions import AssuranceAuthorizer

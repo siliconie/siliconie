@@ -153,5 +153,28 @@ class ApiKey:
     revoked_at: datetime | None = None
     last_used_at: datetime | None = None
 
+    scopes: list[str] = field(default_factory=lambda: ["*"])
+
+    def usable(self, now: datetime) -> bool:
+        return self.revoked_at is None and self.expires_at > now
+
+
+@dataclass
+class PersonalToken:
+    """A person's own access token, for scripts and tools. It acts as the person, within its scopes and, if
+    given, one container and those below it."""
+
+    id: UUID
+    person_id: UUID
+    prefix: str
+    key_hash: str
+    scopes: list[str]
+    created_at: datetime
+    expires_at: datetime
+    label: str = ""
+    container_id: UUID | None = None
+    revoked_at: datetime | None = None
+    last_used_at: datetime | None = None
+
     def usable(self, now: datetime) -> bool:
         return self.revoked_at is None and self.expires_at > now

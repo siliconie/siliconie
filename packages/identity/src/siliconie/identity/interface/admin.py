@@ -52,19 +52,21 @@ class NewKey:
     service_account: UUID
     label: str = ""
     days: int = 90
+    scopes: list[str] | None = None
 
 
 @command("identity.api_key.issue", permission="identity.api_key.manage", audiences=MANAGE)
 def issue_api_key(ctx: Context, data: NewKey) -> dict[str, Any]:
-    """Issue an API key. The key is shown here once and never again."""
-    row, key = admin.issue_api_key(ctx, data.service_account, data.label, data.days)
-    return {"id": row.id, "key": key, "prefix": row.prefix, "expires_at": row.expires_at}
+    """Issue an API key. The key is shown here once and never again. With ``scopes`` it may do only those
+    permissions (``area.*`` for an area); without, whatever the service account is granted."""
+    row, key = admin.issue_api_key(ctx, data.service_account, data.label, data.days, data.scopes)
+    return {"id": row.id, "key": key, "prefix": row.prefix, "scopes": row.scopes, "expires_at": row.expires_at}
 
 
 @query("identity.api_key.list", permission="identity.service_account.read", audiences=MANAGE)
 def list_api_keys(ctx: Context, data: AccountId) -> list[dict[str, Any]]:
     """A service account's keys. The keys themselves are never shown again."""
-    return [{"id": k.id, "prefix": k.prefix, "label": k.label, "created_at": k.created_at,
+    return [{"id": k.id, "prefix": k.prefix, "label": k.label, "scopes": k.scopes, "created_at": k.created_at,
              "expires_at": k.expires_at, "revoked": k.revoked_at is not None, "last_used_at": k.last_used_at}
             for k in admin.api_keys(ctx, data.id)]
 

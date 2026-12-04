@@ -8,7 +8,7 @@ from uuid import UUID
 
 from siliconie.kernel import Context, command, query
 
-from ..application import account, oidc, profiles
+from ..application import account, oidc, profiles, tokens
 
 MEMBER = ["member"]
 
@@ -187,6 +187,43 @@ def unlink(ctx: Context, data: LinkId) -> dict[str, Any]:
     return {"removed": data.id}
 
 
+@dataclass
+class NewToken:
+    scopes: list[str]
+    label: str = ""
+    days: int = 30
+    container: UUID | None = None
+
+
+@command("identity.personal_token.issue", permission="identity.me.tokens", audiences=MEMBER)
+def issue_token(ctx: Context, data: NewToken) -> dict[str, Any]:
+    """Make an access token for a script or tool. It acts as you, only within its scopes (and, if given, one
+    container), and never changes how you sign in. The token is shown here once."""
+    token, key = tokens.issue(ctx, account.me(ctx), label=data.label, scopes=data.scopes, days=data.days,
+                              container=data.container)
+    return {"id": token.id, "token": key, "prefix": token.prefix, "scopes": token.scopes,
+            "expires_at": token.expires_at}
+
+
+@query("identity.personal_token.list", permission="identity.me.tokens", audiences=MEMBER)
+def list_tokens(ctx: Context) -> list[dict[str, Any]]:
+    """Your access tokens. The tokens themselves are never shown again."""
+    return [{"id": t.id, "prefix": t.prefix, "label": t.label, "scopes": t.scopes, "container": t.container_id,
+             "created_at": t.created_at, "expires_at": t.expires_at, "revoked": t.revoked_at is not None,
+             "last_used_at": t.last_used_at} for t in tokens.of(account.me(ctx))]
+
+
+@dataclass
+class TokenId:
+    id: UUID
+
+
+@command("identity.personal_token.revoke", permission="identity.me.tokens", audiences=MEMBER)
+def revoke_token(ctx: Context, data: TokenId) -> dict[str, Any]:
+    """Revoke one of your access tokens."""
+    return {"revoked": tokens.revoke(ctx, account.me(ctx), data.id).id}
+
+
 @query("identity.sessions.list", permission="identity.me.sessions", audiences=MEMBER)
 def list_sessions(ctx: Context) -> list[dict[str, Any]]:
     """Your sessions that are still open, newest first."""
@@ -213,4 +250,5 @@ def close_account(ctx: Context) -> dict[str, Any]:
 
 
 OPERATIONS = [show_me, update_me, set_avatar, handle_available, add_identifier, verify_identifier, remove_identifier, change_password, enroll,
-              confirm, remove_factor, renew_recovery_codes, link_start, link_finish, links, unlink, list_sessions, end_session, close_account]
+              confirm, remove_factor, renew_recovery_codes, link_start, link_finish, links, unlink,
+              issue_token, list_tokens, revoke_token, list_sessions, end_session, close_account]

@@ -15,9 +15,9 @@ from siliconie.kernel.contracts import Authentication, Authorizer, Credentials
 from siliconie.kernel.ids import new_id
 from siliconie.kernel.settings import seconds
 
-from ..domain.codes import new_key, new_token
+from ..domain.codes import KEY_PREFIX, TOKEN_PREFIX, new_key, new_token
 from ..domain.entities import Session
-from ..domain.rules import TOUCH_EVERY
+from ..domain.rules import NEVER_WITH_A_TOKEN, TOUCH_EVERY, in_scope
 from .ports import digest, now, store
 
 
@@ -56,10 +56,10 @@ def session_of(actor: ActorRef) -> UUID | None:
     return None
 
 
-def issue_key() -> tuple[str, str, str]:
-    """``(key, prefix, digest)``: the key is shown once."""
-    key, prefix = new_key()
-    return key, prefix, digest("api_key", key)
+def issue_key(prefix: str = KEY_PREFIX) -> tuple[str, str, str]:
+    """``(key, prefix, digest)`` for an API key or, with TOKEN_PREFIX, a personal token: the key is shown once."""
+    key, shown = new_key(prefix)
+    return key, shown, digest("api_key", key)
 
 
 def _bearer(credentials: Credentials, scheme: str) -> str | None:
@@ -87,10 +87,14 @@ class SessionAuthentication(Authentication):
 
 @plugin("api_key")
 class ApiKeyAuthentication(Authentication):
+    """``Authorization: Key sk_...`` for a service account's API key, ``Key pat_...`` for a person's token."""
+
     def authenticate(self, credentials: Credentials) -> ActorRef | None:
         key = _bearer(credentials, "Key")
         if key is None:
             return None
+        if key.startswith(TOKEN_PREFIX):
+            return self._token(key)
         at, s = now(), store()
         found = s.api_keys.by_hash(digest("api_key", key))
         account = s.service_accounts.get(found.service_account_id) if found is not None else None
@@ -100,27 +104,57 @@ class ApiKeyAuthentication(Authentication):
             s.api_keys.touch(found.id, at)
         return ActorRef(found.service_account_id, "service", proof=f"api_key:{found.id}", assurance=1)
 
+    def _token(self, key: str) -> ActorRef:
+        at, s = now(), store()
+        found = s.personal_tokens.by_hash(digest("api_key", key))
+        person = s.people.get(found.person_id) if found is not None else None
+        if found is None or not found.usable(at) or person is None or not person.active:
+            raise Unauthenticated(code="invalid_api_key")
+        if found.last_used_at is None or at - found.last_used_at >= TOUCH_EVERY:
+            s.personal_tokens.touch(found.id, at)
+        return ActorRef(found.person_id, "person", proof=f"token:{found.id}", assurance=1)
+
 
 # Permissions a person needs to raise their assurance, so they are never refused for lacking it.
 STEP_UP = frozenset({"identity.session.step_up", "identity.session.end"})
 
 SECOND_FACTOR_REQUIRED = Decision(False, "this interface needs a second factor", code="second_factor_required")
-OUTSIDE_CONTAINER = Decision(False, "a service account acts only in its container", code="other_container")
+OUTSIDE_CONTAINER = Decision(False, "a key acts only in its container", code="other_container")
+OUTSIDE_SCOPE = Decision(False, "this key or token was not given this permission", code="outside_scope")
+NOT_WITH_A_TOKEN = Decision(False, "this needs you signed in, not a token", code="session_required")
+
+
+def _proved_by(actor: ActorRef, kind: str) -> UUID | None:
+    return UUID(actor.proof.removeprefix(kind + ":")) if actor.proof.startswith(kind + ":") else None
 
 
 @plugin("assurance")
 class AssuranceAuthorizer(Authorizer):
-    """Refuses, whatever was granted: a session weaker than the interface's audience needs, and a service
-    account outside the container it belongs to (or those below it). Otherwise it has no opinion."""
+    """Refuses, whatever was granted: a session weaker than the interface's audience needs; a key or token used
+    outside its container (or those below it) or beyond its scopes; and a token used for what needs the person
+    signed in. Otherwise it has no opinion."""
 
     def decide(self, ctx: Any, permission: str, resource: Any) -> Decision | None:
-        actor = ctx.actor
+        actor, s = ctx.actor, store()
         if actor.kind == "person" and ctx.audience and permission not in STEP_UP:
             if actor.assurance < needed_assurance(ctx):
                 return SECOND_FACTOR_REQUIRED
         if actor.kind == "service":
-            home = store().service_accounts.get(actor.id)
+            home = s.service_accounts.get(actor.id)
             if home is None or home.container_id not in ctx.container.path:
+                return OUTSIDE_CONTAINER
+            key_id = _proved_by(actor, "api_key")
+            key = s.api_keys.get(key_id) if key_id else None
+            if key is not None and not in_scope(permission, key.scopes):
+                return OUTSIDE_SCOPE
+        token_id = _proved_by(actor, "token") if actor.kind == "person" else None
+        if token_id is not None:
+            if permission in NEVER_WITH_A_TOKEN:
+                return NOT_WITH_A_TOKEN
+            token = s.personal_tokens.get(token_id)
+            if token is None or not in_scope(permission, token.scopes):
+                return OUTSIDE_SCOPE
+            if token.container_id is not None and token.container_id not in ctx.container.path:
                 return OUTSIDE_CONTAINER
         return None
 

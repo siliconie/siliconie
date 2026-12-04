@@ -64,6 +64,18 @@ class ApiKeyRevoked:
     key: UUID
 
 
+@event("identity.personal_token.issued")
+class PersonalTokenIssued:
+    person: UUID
+    token: UUID
+
+
+@event("identity.personal_token.revoked")
+class PersonalTokenRevoked:
+    person: UUID
+    token: UUID
+
+
 @event("identity.actor.represented")
 class ActorRepresented:
     actor: UUID
@@ -82,4 +94,5 @@ class ProfileChanged:
 
 
 ALL = [PersonRegistered, SignedIn, SignedOut, IdentifierVerified, CredentialChanged, PersonLocked, PersonUnlocked,
-       AccountClosed, ApiKeyIssued, ApiKeyRevoked, ActorRepresented, ProfileChanged]
+       AccountClosed, ApiKeyIssued, ApiKeyRevoked, PersonalTokenIssued, PersonalTokenRevoked, ActorRepresented,
+       ProfileChanged]

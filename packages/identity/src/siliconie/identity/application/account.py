@@ -195,6 +195,7 @@ def close(person: Person) -> None:
     s.identifiers.remove_all(person.id)
     s.credentials.remove_all(person.id)
     s.links.remove_all(person.id)
+    s.personal_tokens.remove_all(person.id)
     end_sessions(person.id)
     person.status, person.display_name, person.avatar_file_id, person.closed_at = CLOSED, "", None, now()
     s.people.save(person)

@@ -14,6 +14,7 @@ from .events import ApiKeyIssued, ApiKeyRevoked, CredentialChanged, PersonLocked
 from .identifiers import parse
 from .ports import as_invalid, now, store
 from .sessions import end_sessions, issue_key
+from .tokens import revoke_all
 
 
 # Service accounts and API keys --------------------------------------------------------------------------------
@@ -48,9 +49,13 @@ def disable_service_account(ctx: Context, account_id: UUID) -> ServiceAccount:
     return found
 
 
-def issue_api_key(ctx: Context, account_id: UUID, label: str, days: int) -> tuple[ApiKey, str]:
-    """A new key for a service account, and the key itself, which is shown once."""
+def issue_api_key(ctx: Context, account_id: UUID, label: str, days: int,
+                  scopes: list[str] | None = None) -> tuple[ApiKey, str]:
+    """A new key for a service account, and the key itself, which is shown once. Without scopes the key may do
+    whatever the service account is granted."""
     found = account(ctx, account_id)
+    with as_invalid():
+        chosen = rules.check_scopes(scopes, required=False)
     if found.disabled_at is not None:
         raise Invalid(fields={"service_account": "disabled"})
     longest = int(ctx.settings("identity.api_key.max_lifetime")) // 86400
@@ -59,7 +64,7 @@ def issue_api_key(ctx: Context, account_id: UUID, label: str, days: int) -> tupl
     key, prefix, key_hash = issue_key()
     at = now()
     row = ApiKey(id=new_id(), service_account_id=found.id, prefix=prefix, key_hash=key_hash, label=label[:200],
-                 created_by=ctx.actor.id, created_at=at, expires_at=at + timedelta(days=days))
+                 created_by=ctx.actor.id, created_at=at, expires_at=at + timedelta(days=days), scopes=list(chosen))
     store().api_keys.add(row)
     ctx.changed("api_key", resource=found.id)
     ctx.emit(ApiKeyIssued(service_account=found.id, key=row.id))
@@ -139,5 +144,6 @@ def reset_factors(ctx: Context, person_id: UUID) -> None:
     found = person(person_id)
     store().credentials.remove(found.id, ["totp", "recovery_code"])
     end_sessions(found.id)
+    revoke_all(found.id)
     ctx.changed("second_factor")
     ctx.emit(CredentialChanged(person=found.id, method="second_factor", change="reset"))

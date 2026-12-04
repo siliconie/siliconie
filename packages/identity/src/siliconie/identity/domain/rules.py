@@ -74,6 +74,36 @@ def check_kind(kind: str) -> str:
     return kind
 
 
+_SCOPE = re.compile(r"^(\*|[a-z][a-z0-9_]*(\.[a-z0-9_]+)*(\.\*)?)$")
+MAX_SCOPES = 50
+
+# What a token may never do, whatever its scopes: change how its person signs in, close the account, mint more
+# tokens, or raise a session. These need the person, signed in.
+NEVER_WITH_A_TOKEN = frozenset({"identity.me.factors", "identity.me.close", "identity.me.tokens",
+                                "identity.session.step_up"})
+
+
+def check_scopes(scopes: object, *, required: bool) -> tuple[str, ...]:
+    """Scopes are permissions, ``area.*`` for every permission under an area, or ``*`` for all."""
+    if scopes is None:
+        scopes = [] if required else ["*"]
+    if (not isinstance(scopes, (list, tuple)) or len(scopes) > MAX_SCOPES
+            or not all(isinstance(s, str) and _SCOPE.match(s) for s in scopes)):
+        raise Rejected("scopes", "invalid")
+    if required and not scopes:
+        raise Rejected("scopes", "required")
+    return tuple(sorted(set(scopes)))
+
+
+def in_scope(permission: str, scopes: tuple[str, ...] | list[str]) -> bool:
+    for scope in scopes:
+        if scope == "*" or scope == permission:
+            return True
+        if scope.endswith(".*") and permission.startswith(scope[:-1]):
+            return True
+    return False
+
+
 def check_name(name: str, field: str = "name") -> str:
     name = name.strip()
     if not 1 <= len(name) <= MAX_NAME:

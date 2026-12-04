@@ -238,8 +238,9 @@ class ApiKeys(_Repository):
     def by_hash(self, key_hash: str) -> e.ApiKey | None:
         return self._one(m.ApiKey.objects.filter(key_hash=key_hash, revoked_at__isnull=True))
 
-    def get(self, key_id: UUID, container_id: UUID) -> e.ApiKey | None:
-        return self._one(m.ApiKey.objects.filter(id=key_id, service_account__container_id=container_id))
+    def get(self, key_id: UUID, container_id: UUID | None = None) -> e.ApiKey | None:
+        rows = m.ApiKey.objects.filter(id=key_id)
+        return self._one(rows.filter(service_account__container_id=container_id) if container_id else rows)
 
     def of(self, account_id: UUID) -> list[e.ApiKey]:
         return self._all(m.ApiKey.objects.filter(service_account_id=account_id).order_by("id"))
@@ -249,6 +250,29 @@ class ApiKeys(_Repository):
 
     def revoke_all(self, account_id: UUID, at: datetime) -> None:
         m.ApiKey.objects.filter(service_account_id=account_id, revoked_at__isnull=True).update(revoked_at=at)
+
+
+class PersonalTokens(_Repository):
+    model, entity = m.PersonalToken, e.PersonalToken
+
+    def by_hash(self, key_hash: str) -> e.PersonalToken | None:
+        return self._one(m.PersonalToken.objects.filter(key_hash=key_hash, revoked_at__isnull=True))
+
+    def get(self, token_id: UUID, person_id: UUID | None = None) -> e.PersonalToken | None:
+        rows = m.PersonalToken.objects.filter(id=token_id)
+        return self._one(rows.filter(person_id=person_id) if person_id else rows)
+
+    def of(self, person_id: UUID) -> list[e.PersonalToken]:
+        return self._all(m.PersonalToken.objects.filter(person_id=person_id).order_by("-created_at"))
+
+    def touch(self, token_id: UUID, at: datetime) -> None:
+        m.PersonalToken.objects.filter(id=token_id).update(last_used_at=at)
+
+    def revoke_all(self, person_id: UUID, at: datetime) -> int:
+        return m.PersonalToken.objects.filter(person_id=person_id, revoked_at__isnull=True).update(revoked_at=at)
+
+    def remove_all(self, person_id: UUID) -> None:
+        m.PersonalToken.objects.filter(person_id=person_id).delete()
 
 
 @plugin("django", default=True)
@@ -264,3 +288,4 @@ class DjangoStore(Store):
         self.sessions = Sessions()
         self.service_accounts = ServiceAccounts()
         self.api_keys = ApiKeys()
+        self.personal_tokens = PersonalTokens()

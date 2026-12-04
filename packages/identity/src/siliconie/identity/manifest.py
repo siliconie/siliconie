@@ -48,10 +48,11 @@ settings = Settings("identity", [
     Duration("code.lifetime", default="10m", minimum="1m", maximum="1h", scope=PLATFORM),
     Number("code.attempts", default=5, minimum=1, maximum=20, scope=PLATFORM),
     Duration("api_key.max_lifetime", default="365d", minimum="1d", maximum="3650d", scope=CONTAINER),
+    Duration("personal_token.max_lifetime", default="90d", minimum="1d", maximum="365d", scope=PLATFORM),
 ])
 
 ME = ["identity.me.read", "identity.me.update", "identity.me.factors", "identity.me.sessions", "identity.me.close",
-      "identity.session.step_up", "identity.session.end"]
+      "identity.me.tokens", "identity.session.step_up", "identity.session.end"]
 ANONYMOUS = ["identity.sign_in", "identity.sign_up", "identity.recovery"]
 SERVICE = ["identity.service_account.manage", "identity.service_account.read", "identity.api_key.manage"]
 PEOPLE = ["identity.person.read", "identity.person.lock", "identity.person.sessions", "identity.person.factors"]

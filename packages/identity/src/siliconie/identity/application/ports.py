@@ -11,6 +11,7 @@ from siliconie.kernel.vault import digest as _digest
 
 from ..domain.errors import Rejected
 from ..domain.repositories import (ApiKeys, Challenges, Credentials, Handles, Identifiers, Links, People,
+                                   PersonalTokens,
                                    RepresentedActors, ServiceAccounts, Sessions)
 
 
@@ -32,6 +33,7 @@ class Store(Contract):
     sessions: Sessions
     service_accounts: ServiceAccounts
     api_keys: ApiKeys
+    personal_tokens: PersonalTokens
 
 
 @contract
