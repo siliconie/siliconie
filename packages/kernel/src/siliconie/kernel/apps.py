@@ -8,6 +8,7 @@ class KernelConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
 
     def ready(self) -> None:
+        from . import isolation  # noqa: F401  (registers the system checks)
         from .packages import load_installed
 
         load_installed()

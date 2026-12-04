@@ -196,10 +196,13 @@ def _entitle(ctx: Context, op: Operation) -> None:
 
 
 def isolate(ctx: Context) -> None:
-    """Tell the database which container this transaction works in, for row-level security."""
+    """Tell the database which container this transaction works in, for row-level security. The settings last
+    until the transaction ends."""
     with connection.cursor() as cursor:
-        cursor.execute("SELECT set_config('siliconie.container', %s, true), set_config('siliconie.boundary', %s, true)",
-                       [str(ctx.container.id), str(ctx.container.boundary)])
+        cursor.execute(
+            "SELECT set_config('siliconie.container', %s, true), set_config('siliconie.boundary', %s, true), "
+            "set_config('siliconie.system', %s, true)",
+            [str(ctx.container.id), str(ctx.container.boundary), "on" if ctx.actor.system else "off"])
 
 
 def _audit(trace: _Trace, outcome: str, *, code: str = "", decided_by: str = "") -> None:

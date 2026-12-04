@@ -19,3 +19,6 @@ DATABASES = {
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 SILICONIE = {"events": "relay"}
+# The test database role is a superuser, so Postgres skips row-level security for it. The isolation tests switch
+# to an ordinary role to prove the policies; this warning is expected here and nowhere else.
+SILENCED_SYSTEM_CHECKS = ["siliconie.W001"]
