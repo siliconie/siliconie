@@ -8,7 +8,7 @@ from uuid import UUID
 
 from siliconie.kernel import Context, command, query
 
-from ..application import account
+from ..application import account, profiles
 
 MEMBER = ["member"]
 
@@ -24,13 +24,36 @@ class UpdateMe:
     display_name: str | None = None
     locale: str | None = None
     time_zone: str | None = None
+    handle: str | None = None
 
 
 @command("identity.me.update", permission="identity.me.update", audiences=MEMBER)
 def update_me(ctx: Context, data: UpdateMe) -> dict[str, Any]:
-    """Change your name, language or time zone."""
+    """Change your name, language, time zone or handle. An empty handle takes yours away."""
     return account.profile(account.update(ctx, display_name=data.display_name, locale=data.locale,
-                                          time_zone=data.time_zone))
+                                          time_zone=data.time_zone, handle=data.handle))
+
+
+@dataclass
+class Avatar:
+    file: UUID | None = None
+
+
+@command("identity.me.avatar", permission="identity.me.update", audiences=MEMBER)
+def set_avatar(ctx: Context, data: Avatar) -> dict[str, Any]:
+    """Set your picture to a stored file, or clear it."""
+    return account.profile(account.set_avatar(ctx, data.file))
+
+
+@dataclass
+class Handle:
+    handle: str
+
+
+@query("identity.handle.available", permission="identity.me.read", audiences=MEMBER)
+def handle_available(ctx: Context, data: Handle) -> dict[str, Any]:
+    """Whether a handle is free to take."""
+    return {"handle": profiles.parse_handle(data.handle), "available": profiles.available(data.handle)}
 
 
 @dataclass
@@ -143,5 +166,5 @@ def close_account(ctx: Context) -> dict[str, Any]:
     return {"status": "closed"}
 
 
-OPERATIONS = [show_me, update_me, add_identifier, verify_identifier, remove_identifier, change_password, enroll,
+OPERATIONS = [show_me, update_me, set_avatar, handle_available, add_identifier, verify_identifier, remove_identifier, change_password, enroll,
               confirm, remove_factor, renew_recovery_codes, list_sessions, end_session, close_account]

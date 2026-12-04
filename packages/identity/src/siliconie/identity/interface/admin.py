@@ -8,7 +8,7 @@ from uuid import UUID
 
 from siliconie.kernel import Context, command, query
 
-from ..application import admin
+from ..application import admin, profiles
 from ..domain.entities import ServiceAccount
 
 MANAGE = ["manage"]
@@ -92,6 +92,18 @@ def find_person(ctx: Context, data: FindPerson) -> dict[str, Any]:
 
 
 @dataclass
+class FindHandle:
+    handle: str
+
+
+@query("identity.handle.find", permission="identity.person.read", audiences=PLATFORM)
+def find_handle(ctx: Context, data: FindHandle) -> dict[str, Any]:
+    """Who holds a handle: a person or a represented actor."""
+    held = profiles.owner_of(data.handle)
+    return {"kind": held[0], "id": held[1]} if held else {"kind": None, "id": None}
+
+
+@dataclass
 class PersonId:
     id: UUID
 
@@ -132,5 +144,5 @@ def reset_factors(ctx: Context, data: PersonId) -> dict[str, Any]:
 
 
 OPERATIONS = [create_service_account, list_service_accounts, disable_service_account, issue_api_key, list_api_keys,
-              revoke_api_key, find_person, show_person, lock_person, unlock_person, end_person_sessions,
+              revoke_api_key, find_person, find_handle, show_person, lock_person, unlock_person, end_person_sessions,
               reset_factors]

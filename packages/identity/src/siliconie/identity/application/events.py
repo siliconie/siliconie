@@ -64,5 +64,22 @@ class ApiKeyRevoked:
     key: UUID
 
 
+@event("identity.actor.represented")
+class ActorRepresented:
+    actor: UUID
+    kind: str
+    represents: str
+
+
+@event("identity.profile.changed")
+class ProfileChanged:
+    """A person's or represented actor's name, handle or avatar changed: ``owner_kind`` is "person" or
+    "represented", and ``fields`` names what changed."""
+
+    owner_kind: str
+    owner: UUID
+    fields: tuple[str, ...]
+
+
 ALL = [PersonRegistered, SignedIn, SignedOut, IdentifierVerified, CredentialChanged, PersonLocked, PersonUnlocked,
-       AccountClosed, ApiKeyIssued, ApiKeyRevoked]
+       AccountClosed, ApiKeyIssued, ApiKeyRevoked, ActorRepresented, ProfileChanged]

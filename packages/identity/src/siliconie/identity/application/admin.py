@@ -9,7 +9,7 @@ from siliconie.kernel import Context, Invalid, NotFound
 from siliconie.kernel.ids import new_id
 
 from ..domain import rules
-from ..domain.entities import ACTIVE, LOCKED, ApiKey, Person, ServiceAccount
+from ..domain.entities import ACTIVE, LOCKED, PERSON, ApiKey, Person, ServiceAccount
 from .events import ApiKeyIssued, ApiKeyRevoked, CredentialChanged, PersonLocked, PersonUnlocked
 from .identifiers import parse
 from .ports import as_invalid, now, store
@@ -101,6 +101,7 @@ def describe(found: Person) -> dict[str, Any]:
     s = store()
     return {
         "id": found.id, "status": found.status, "display_name": found.display_name, "created_at": found.created_at,
+        "handle": s.handles.of(PERSON, found.id), "avatar": found.avatar_file_id,
         "identifiers": [{"kind": i.kind, "value": i.value, "verified": i.verified}
                         for i in s.identifiers.of(found.id)],
         "methods": s.credentials.methods(found.id),

@@ -1,6 +1,7 @@
 """Identity's rules, kept apart from where records are stored and how operations are offered."""
 from __future__ import annotations
 
+import re
 import zoneinfo
 from datetime import timedelta
 
@@ -46,6 +47,31 @@ def check_time_zone(name: str) -> str:
     if name not in zoneinfo.available_timezones():
         raise Rejected("time_zone", "invalid")
     return name
+
+
+_HANDLE = re.compile(r"^[a-z0-9][a-z0-9_.]{1,28}[a-z0-9]$")
+_KIND = re.compile(r"^[a-z][a-z0-9_]{1,39}$")
+RESERVED_HANDLES = frozenset({
+    "admin", "administrator", "api", "help", "me", "moderator", "null", "official", "platform", "root", "security",
+    "siliconie", "staff", "support", "system", "www",
+})
+
+
+def check_handle(text: str) -> str:
+    """A handle: 3 to 30 letters, digits, dots and underscores, starting and ending with a letter or digit, with
+    no two dots together. Handles are compared lower-cased, and some are reserved."""
+    handle = (text or "").strip().lower().removeprefix("@")
+    if not _HANDLE.match(handle) or ".." in handle:
+        raise Rejected("handle", "invalid")
+    if handle in RESERVED_HANDLES:
+        raise Rejected("handle", "reserved")
+    return handle
+
+
+def check_kind(kind: str) -> str:
+    if not _KIND.match(kind or ""):
+        raise Rejected("kind", "invalid")
+    return kind
 
 
 def check_name(name: str, field: str = "name") -> str:

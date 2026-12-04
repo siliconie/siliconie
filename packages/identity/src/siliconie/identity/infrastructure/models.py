@@ -22,11 +22,39 @@ class Person(models.Model):
     display_name = models.CharField(max_length=200, blank=True)
     locale = models.CharField(max_length=20, default="en")
     time_zone = models.CharField(max_length=60, default="UTC")
+    avatar_file_id = models.UUIDField(null=True)
     created_at = models.DateTimeField()
     closed_at = models.DateTimeField(null=True)
 
     class Meta:
         db_table = "identity_person"
+
+
+class RepresentedActor(models.Model):
+    id = models.UUIDField(primary_key=True, default=new_id, editable=False)
+    kind = models.CharField(max_length=40)
+    represents = models.CharField(max_length=64)
+    display_name = models.CharField(max_length=200)
+    avatar_file_id = models.UUIDField(null=True)
+    status = models.CharField(max_length=10, default=ACTIVE)
+    created_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "identity_represented_actor"
+        constraints = [models.UniqueConstraint(fields=["kind", "represents"], name="identity_represented_once")]
+
+
+class Handle(models.Model):
+    """Handles of people and represented actors, kept in one table so they share one namespace."""
+
+    value = models.CharField(max_length=30, primary_key=True)
+    owner_kind = models.CharField(max_length=20)
+    owner_id = models.UUIDField()
+    created_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "identity_handle"
+        constraints = [models.UniqueConstraint(fields=["owner_kind", "owner_id"], name="identity_handle_owner")]
 
 
 class Identifier(models.Model):

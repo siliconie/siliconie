@@ -1,4 +1,6 @@
 """Django looks for a package's models here; they live in the infrastructure layer."""
-from .infrastructure.models import ApiKey, Challenge, Credential, Identifier, Person, ServiceAccount, Session
+from .infrastructure.models import (ApiKey, Challenge, Credential, Handle, Identifier, Person, RepresentedActor,
+                                    ServiceAccount, Session)
 
-__all__ = ["ApiKey", "Challenge", "Credential", "Identifier", "Person", "ServiceAccount", "Session"]
+__all__ = ["ApiKey", "Challenge", "Credential", "Handle", "Identifier", "Person", "RepresentedActor",
+           "ServiceAccount", "Session"]

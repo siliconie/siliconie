@@ -7,8 +7,9 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-ACTIVE, LOCKED, CLOSED = "active", "locked", "closed"
+ACTIVE, LOCKED, CLOSED, ARCHIVED = "active", "locked", "closed", "archived"
 EMAIL, PHONE = "email", "phone"
+PERSON, REPRESENTED = "person", "represented"  # who can own a handle
 
 
 @dataclass
@@ -19,11 +20,27 @@ class Person:
     display_name: str = ""
     locale: str = "en"
     time_zone: str = "UTC"
+    avatar_file_id: UUID | None = None  # a file kept by a documents package; identity never resolves it
     closed_at: datetime | None = None
 
     @property
     def active(self) -> bool:
         return self.status == ACTIVE
+
+
+@dataclass
+class RepresentedActor:
+    """An actor that stands for something else, such as a container, so it can be named, shown and referred to
+    like a person. It never signs in: people act for it, as authority allows. There is one per thing represented,
+    ``(kind, represents)``."""
+
+    id: UUID
+    kind: str  # what is represented, such as "container"
+    represents: str  # its id
+    display_name: str
+    created_at: datetime
+    avatar_file_id: UUID | None = None
+    status: str = ACTIVE
 
 
 @dataclass

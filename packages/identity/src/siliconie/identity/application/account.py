@@ -8,9 +8,9 @@ from siliconie.kernel import Conflict, Context, Forbidden, Invalid, NotFound
 from siliconie.kernel.ids import new_id
 
 from ..domain import rules, totp
-from ..domain.entities import CLOSED, Identifier, Person
+from ..domain.entities import CLOSED, PERSON, Identifier, Person
 from ..domain.identifiers import code_method
-from . import challenges
+from . import challenges, profiles
 from .authenticators import confirm_totp, new_recovery_codes, start_totp
 from .events import AccountClosed, CredentialChanged, IdentifierVerified
 from .identifiers import deliverable, parse
@@ -32,13 +32,16 @@ def profile(person: Person) -> dict[str, Any]:
     return {
         "id": person.id, "display_name": person.display_name, "locale": person.locale,
         "time_zone": person.time_zone, "status": person.status,
+        "handle": s.handles.of(PERSON, person.id), "avatar": person.avatar_file_id,
         "identifiers": [{"id": i.id, "kind": i.kind, "value": i.value, "verified": i.verified}
                         for i in s.identifiers.of(person.id)],
         "methods": s.credentials.methods(person.id),
     }
 
 
-def update(ctx: Context, *, display_name: str | None, locale: str | None, time_zone: str | None) -> Person:
+def update(ctx: Context, *, display_name: str | None = None, locale: str | None = None,
+           time_zone: str | None = None, handle: str | None = None) -> Person:
+    """Change what is given; ``handle=""`` takes the handle away."""
     person = me(ctx)
     changed = []
     with as_invalid():
@@ -53,7 +56,16 @@ def update(ctx: Context, *, display_name: str | None, locale: str | None, time_z
             changed.append("time_zone")
     if changed:
         store().people.save(person)
-    ctx.changed(*changed, resource=person.id)
+    if handle is not None:
+        profiles.set_handle(PERSON, person.id, handle)
+        changed.append("handle")
+    profiles.changed(ctx, PERSON, person.id, changed)
+    return person
+
+
+def set_avatar(ctx: Context, file_id: UUID | None) -> Person:
+    person = me(ctx)
+    profiles.person_avatar(ctx, person, file_id)
     return person
 
 
@@ -177,12 +189,13 @@ def end_session(ctx: Context, session_id: UUID) -> None:
 
 
 def close(person: Person) -> None:
-    """Close an account: identifiers, credentials and sessions go; a nameless tombstone stays."""
+    """Close an account: identifiers, credentials, sessions, handle and avatar go; a nameless tombstone stays."""
     s = store()
+    s.handles.release(PERSON, person.id)
     s.identifiers.remove_all(person.id)
     s.credentials.remove_all(person.id)
     end_sessions(person.id)
-    person.status, person.display_name, person.closed_at = CLOSED, "", now()
+    person.status, person.display_name, person.avatar_file_id, person.closed_at = CLOSED, "", None, now()
     s.people.save(person)
 
 

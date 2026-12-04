@@ -16,7 +16,8 @@ def export_person(ctx: Any, person_id: UUID) -> dict[str, Any] | None:
         return None
     return {
         "id": person.id, "status": person.status, "display_name": person.display_name, "locale": person.locale,
-        "time_zone": person.time_zone, "created_at": person.created_at,
+        "time_zone": person.time_zone, "created_at": person.created_at, "handle": s.handles.of("person", person.id),
+        "avatar_file_id": person.avatar_file_id,
         "identifiers": [{"kind": i.kind, "value": i.value, "verified_at": i.verified_at}
                         for i in s.identifiers.of(person.id)],
         "methods": s.credentials.methods(person.id, unconfirmed=True),

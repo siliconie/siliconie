@@ -8,6 +8,8 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from django.db import IntegrityError, transaction
+
 from siliconie.kernel import plugin
 
 from ..application.ports import Store
@@ -45,6 +47,62 @@ class People(_Repository):
 
     def get(self, person_id: UUID) -> e.Person | None:
         return self._one(m.Person.objects.filter(id=person_id))
+
+    def many(self, person_ids: Iterable[UUID]) -> list[e.Person]:
+        return self._all(m.Person.objects.filter(id__in=list(person_ids)))
+
+
+class Handles:
+    def owner(self, handle: str) -> tuple[str, UUID] | None:
+        row = m.Handle.objects.filter(value=handle).first()
+        return None if row is None else (row.owner_kind, row.owner_id)
+
+    def of(self, owner_kind: str, owner_id: UUID) -> str | None:
+        return m.Handle.objects.filter(owner_kind=owner_kind, owner_id=owner_id).values_list(
+            "value", flat=True).first()
+
+    def of_many(self, owner_kind: str, owner_ids: Iterable[UUID]) -> dict[UUID, str]:
+        return dict(m.Handle.objects.filter(owner_kind=owner_kind, owner_id__in=list(owner_ids)).values_list(
+            "owner_id", "value"))
+
+    def claim(self, handle: str, owner_kind: str, owner_id: UUID, at: datetime) -> bool:
+        held = self.owner(handle)
+        if held is not None:
+            return held == (owner_kind, owner_id)
+        try:
+            with transaction.atomic():
+                m.Handle.objects.filter(owner_kind=owner_kind, owner_id=owner_id).delete()
+                m.Handle.objects.create(value=handle, owner_kind=owner_kind, owner_id=owner_id, created_at=at)
+        except IntegrityError:  # taken a moment ago
+            return False
+        return True
+
+    def release(self, owner_kind: str, owner_id: UUID) -> None:
+        m.Handle.objects.filter(owner_kind=owner_kind, owner_id=owner_id).delete()
+
+
+class RepresentedActors(_Repository):
+    model, entity = m.RepresentedActor, e.RepresentedActor
+
+    def get(self, actor_id: UUID) -> e.RepresentedActor | None:
+        return self._one(m.RepresentedActor.objects.filter(id=actor_id))
+
+    def many(self, actor_ids: Iterable[UUID]) -> list[e.RepresentedActor]:
+        return self._all(m.RepresentedActor.objects.filter(id__in=list(actor_ids)))
+
+    def find(self, kind: str, represents: str) -> e.RepresentedActor | None:
+        return self._one(m.RepresentedActor.objects.filter(kind=kind, represents=represents))
+
+    def add_once(self, actor: e.RepresentedActor) -> tuple[e.RepresentedActor, bool]:
+        found = self.find(actor.kind, actor.represents)
+        if found is not None:
+            return found, False
+        try:
+            with transaction.atomic():
+                self.add(actor)
+        except IntegrityError:  # added by another request a moment ago
+            return self.find(actor.kind, actor.represents), False
+        return actor, True
 
 
 class Identifiers(_Repository):
@@ -180,6 +238,8 @@ class ApiKeys(_Repository):
 class DjangoStore(Store):
     def __init__(self) -> None:
         self.people = People()
+        self.handles = Handles()
+        self.actors = RepresentedActors()
         self.identifiers = Identifiers()
         self.credentials = Credentials()
         self.challenges = Challenges()
