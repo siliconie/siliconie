@@ -1,0 +1,120 @@
+"""Signing in, signing up, recovering an account, stepping up and signing out. These operations name no audience,
+so every interface offers them; all but step-up and sign-out are anonymous."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from siliconie.kernel import Context, Limit, command
+
+from ..application import signin
+
+ADDRESS_LIMIT = (Limit(20, 60, per="address"),)
+SLOW_LIMIT = (Limit(5, 300, per="address"),)
+
+
+@dataclass
+class SignInStart:
+    identifier: str
+    method: str = "password"
+
+
+@command("identity.sign_in.start", permission="identity.sign_in", anonymous=True, limits=ADDRESS_LIMIT)
+def sign_in_start(ctx: Context, data: SignInStart) -> dict[str, Any]:
+    """Start signing in with an identifier and a first-factor method."""
+    return signin.start(ctx, data.identifier, data.method)
+
+
+@dataclass
+class Prove:
+    challenge: UUID
+    proof: str
+
+
+@command("identity.sign_in.prove", permission="identity.sign_in", anonymous=True, limits=ADDRESS_LIMIT)
+def sign_in_prove(ctx: Context, data: Prove) -> dict[str, Any]:
+    """Prove the challenge's current method. Answers with a session, or with the second factors still needed."""
+    return signin.prove(ctx, data.challenge, data.proof)
+
+
+@dataclass
+class ChooseMethod:
+    challenge: UUID
+    method: str
+
+
+@command("identity.sign_in.method", permission="identity.sign_in", anonymous=True, limits=ADDRESS_LIMIT)
+def sign_in_method(ctx: Context, data: ChooseMethod) -> dict[str, Any]:
+    """Choose which second factor to prove; a code method sends its code now."""
+    return signin.choose_method(ctx, data.challenge, data.method)
+
+
+@dataclass
+class StepUp:
+    method: str
+
+
+@command("identity.session.step_up", permission="identity.session.step_up")
+def step_up(ctx: Context, data: StepUp) -> dict[str, Any]:
+    """Raise this session to two factors without signing in again; prove it with identity.sign_in.prove."""
+    return signin.step_up(ctx, data.method)
+
+
+@command("identity.session.end", permission="identity.session.end")
+def sign_out(ctx: Context) -> dict[str, Any]:
+    """Sign out: end this session."""
+    return signin.sign_out(ctx)
+
+
+@dataclass
+class SignUpStart:
+    identifier: str
+    display_name: str = ""
+
+
+@command("identity.sign_up.start", permission="identity.sign_up", anonymous=True, limits=SLOW_LIMIT)
+def sign_up_start(ctx: Context, data: SignUpStart) -> dict[str, Any]:
+    """Start signing up: a code is sent to the identifier to prove it is yours."""
+    return signin.sign_up_start(ctx, data.identifier, data.display_name)
+
+
+@dataclass
+class SignUpFinish:
+    challenge: UUID
+    code: str
+    password: str
+
+
+@command("identity.sign_up.finish", permission="identity.sign_up", anonymous=True, limits=SLOW_LIMIT)
+def sign_up_finish(ctx: Context, data: SignUpFinish) -> dict[str, Any]:
+    """Finish signing up with the code and a password. Answers with a session."""
+    return signin.sign_up_finish(ctx, data.challenge, data.code, data.password)
+
+
+@dataclass
+class RecoveryStart:
+    identifier: str
+
+
+@command("identity.recovery.start", permission="identity.recovery", anonymous=True, limits=SLOW_LIMIT)
+def recovery_start(ctx: Context, data: RecoveryStart) -> dict[str, Any]:
+    """Start recovering an account: a code is sent to the identifier if it belongs to someone."""
+    return signin.recovery_start(ctx, data.identifier)
+
+
+@dataclass
+class RecoveryFinish:
+    challenge: UUID
+    code: str
+    password: str
+
+
+@command("identity.recovery.finish", permission="identity.recovery", anonymous=True, limits=SLOW_LIMIT)
+def recovery_finish(ctx: Context, data: RecoveryFinish) -> dict[str, Any]:
+    """Set a new password with the code. Every session ends; second factors stay as they were."""
+    return signin.recovery_finish(ctx, data.challenge, data.code, data.password)
+
+
+OPERATIONS = [sign_in_start, sign_in_prove, sign_in_method, step_up, sign_out, sign_up_start, sign_up_finish,
+              recovery_start, recovery_finish]

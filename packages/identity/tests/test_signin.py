@@ -7,7 +7,7 @@ from django.utils import timezone
 from siliconie.kernel import Forbidden, Invalid, Limited, Unauthenticated
 from siliconie.kernel.models import AuditRecord, OutboxEvent
 
-from siliconie.identity import totp
+from siliconie.identity.domain import totp
 from siliconie.identity.models import Credential, Session
 from support import PASSWORD, IdentityTestCase
 

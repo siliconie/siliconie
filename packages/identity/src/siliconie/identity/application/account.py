@@ -1,0 +1,193 @@
+"""A person's own account. Every use case acts on the signed-in person; none takes another person's id."""
+from __future__ import annotations
+
+from typing import Any
+from uuid import UUID
+
+from siliconie.kernel import Conflict, Context, Forbidden, Invalid, NotFound
+from siliconie.kernel.ids import new_id
+
+from ..domain import rules, totp
+from ..domain.entities import CLOSED, Identifier, Person
+from ..domain.identifiers import code_method
+from . import challenges
+from .authenticators import confirm_totp, new_recovery_codes, start_totp
+from .events import AccountClosed, CredentialChanged, IdentifierVerified
+from .identifiers import deliverable, parse
+from .passwords import check_policy, matches
+from .ports import as_invalid, now, store
+from .sessions import end_sessions, session_of
+from .signin import set_password
+
+
+def me(ctx: Context) -> Person:
+    person = store().people.get(ctx.actor.id) if ctx.actor.kind == "person" else None
+    if person is None:
+        raise Forbidden(code="person_required")
+    return person
+
+
+def profile(person: Person) -> dict[str, Any]:
+    s = store()
+    return {
+        "id": person.id, "display_name": person.display_name, "locale": person.locale,
+        "time_zone": person.time_zone, "status": person.status,
+        "identifiers": [{"id": i.id, "kind": i.kind, "value": i.value, "verified": i.verified}
+                        for i in s.identifiers.of(person.id)],
+        "methods": s.credentials.methods(person.id),
+    }
+
+
+def update(ctx: Context, *, display_name: str | None, locale: str | None, time_zone: str | None) -> Person:
+    person = me(ctx)
+    changed = []
+    with as_invalid():
+        if display_name is not None:
+            person.display_name = rules.check_display_name(display_name)
+            changed.append("display_name")
+        if locale is not None:
+            person.locale = rules.check_locale(locale)
+            changed.append("locale")
+        if time_zone is not None:
+            person.time_zone = rules.check_time_zone(time_zone)
+            changed.append("time_zone")
+    if changed:
+        store().people.save(person)
+    ctx.changed(*changed, resource=person.id)
+    return person
+
+
+# Identifiers --------------------------------------------------------------------------------------------------
+
+def add_identifier(ctx: Context, identifier: str) -> dict[str, Any]:
+    person = me(ctx)
+    kind, value = parse(identifier)
+    deliverable(kind)
+    challenges.throttle(ctx, value)
+    taken = store().identifiers.find(value) is not None
+    ch = challenges.new(ctx, "verify", code_method(kind), person=person.id, data={"kind": kind, "value": value})
+    return {"challenge": ch.id, **challenges.send_code(ctx, ch, kind, value, not taken)}
+
+
+def verify_identifier(ctx: Context, challenge: UUID, code: str) -> Identifier:
+    person = me(ctx)
+    ch = challenges.load(challenge, {"verify"})
+    challenges.attempt(ctx, ch)
+    if ch.person_id != person.id or not challenges.code_matches(ch, code):
+        raise challenges.failed()
+    s = store()
+    if s.identifiers.find(ch.data["value"]) is not None:
+        raise challenges.failed()
+    at = now()
+    ident = Identifier(id=new_id(), person_id=person.id, kind=ch.data["kind"], value=ch.data["value"],
+                       verified_at=at, created_at=at)
+    s.identifiers.add(ident)
+    challenges.used(ch)
+    ctx.changed("identifiers", resource=person.id)
+    ctx.emit(IdentifierVerified(person=person.id, identifier=ident.id, kind=ident.kind))
+    return ident
+
+
+def remove_identifier(ctx: Context, identifier_id: UUID) -> None:
+    person, s = me(ctx), store()
+    ident = s.identifiers.get(identifier_id, person.id)
+    if ident is None:
+        raise NotFound()
+    others = [i for i in s.identifiers.of(person.id, verified=True) if i.id != ident.id]
+    if ident.verified and not others:
+        raise Conflict(code="last_identifier")
+    s.identifiers.remove(ident.id)
+    ctx.changed("identifiers", resource=person.id)
+
+
+# Credentials --------------------------------------------------------------------------------------------------
+
+def change_password(ctx: Context, new_password: str, current_password: str) -> None:
+    person = me(ctx)
+    cred = store().credentials.get(person.id, "password", confirmed=None)
+    if cred is not None and not matches(current_password, cred.data.get("hash")):
+        raise Invalid(fields={"current_password": "wrong"})
+    check_policy(ctx, new_password, "new_password")
+    set_password(person.id, new_password)
+    end_sessions(person.id, keep=session_of(ctx.actor))
+    ctx.changed("password", resource=person.id)
+    ctx.emit(CredentialChanged(person=person.id, method="password", change="set"))
+
+
+def enroll(ctx: Context, method: str) -> dict[str, Any]:
+    person = me(ctx)
+    if method != "totp" or "totp" not in (ctx.settings("identity.methods.second") or []):
+        raise Invalid(fields={"method": "not_offered"})
+    secret = start_totp(person.id)
+    idents = store().identifiers.of(person.id)
+    account = idents[0].value if idents else str(person.id)
+    return {"method": "totp", "secret": secret, "uri": totp.uri(secret, account)}
+
+
+def confirm(ctx: Context, method: str, code: str) -> dict[str, Any]:
+    person, s = me(ctx), store()
+    cred = s.credentials.get(person.id, method, confirmed=False)
+    if cred is None or method != "totp" or not confirm_totp(cred, code):
+        raise Invalid(fields={"code": "wrong"})
+    cred.confirmed = True
+    s.credentials.save(cred)
+    out: dict[str, Any] = {"method": method, "confirmed": True}
+    if s.credentials.get(person.id, "recovery_code", confirmed=None) is None:
+        out["recovery_codes"] = new_recovery_codes(person.id)
+    ctx.changed("second_factor", resource=person.id)
+    ctx.emit(CredentialChanged(person=person.id, method=method, change="set"))
+    return out
+
+
+def remove_factor(ctx: Context, method: str) -> None:
+    person, s = me(ctx), store()
+    if ctx.actor.assurance < 2:
+        raise Forbidden(code="second_factor_required")
+    if method == "password" or not s.credentials.remove(person.id, [method]):
+        raise Invalid(fields={"method": "not_enrolled"})
+    if s.credentials.get(person.id, "totp", confirmed=None) is None:
+        s.credentials.remove(person.id, ["recovery_code"])
+    ctx.changed("second_factor", resource=person.id)
+    ctx.emit(CredentialChanged(person=person.id, method=method, change="removed"))
+
+
+def renew_recovery_codes(ctx: Context) -> list[str]:
+    person = me(ctx)
+    if store().credentials.get(person.id, "totp") is None:
+        raise Conflict(code="no_second_factor")
+    codes = new_recovery_codes(person.id)
+    ctx.changed("recovery_codes", resource=person.id)
+    ctx.emit(CredentialChanged(person=person.id, method="recovery_code", change="set"))
+    return codes
+
+
+# Sessions and closing -----------------------------------------------------------------------------------------
+
+def sessions(ctx: Context) -> list[dict[str, Any]]:
+    person, current = me(ctx), session_of(ctx.actor)
+    return [{"id": s.id, "audience": s.audience, "assurance": s.assurance, "methods": s.methods,
+             "created_at": s.created_at, "last_seen_at": s.last_seen_at, "expires_at": s.expires_at,
+             "current": s.id == current} for s in store().sessions.current(person.id, now())]
+
+
+def end_session(ctx: Context, session_id: UUID) -> None:
+    person = me(ctx)
+    if not store().sessions.end(person.id, now(), only=session_id):
+        raise NotFound()
+
+
+def close(person: Person) -> None:
+    """Close an account: identifiers, credentials and sessions go; a nameless tombstone stays."""
+    s = store()
+    s.identifiers.remove_all(person.id)
+    s.credentials.remove_all(person.id)
+    end_sessions(person.id)
+    person.status, person.display_name, person.closed_at = CLOSED, "", now()
+    s.people.save(person)
+
+
+def close_account(ctx: Context) -> None:
+    person = me(ctx)
+    close(person)
+    ctx.changed("status", resource=person.id)
+    ctx.emit(AccountClosed(person=person.id))

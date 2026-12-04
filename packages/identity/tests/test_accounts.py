@@ -8,12 +8,14 @@ from siliconie.kernel import ActorRef, Conflict, Credentials, Forbidden, Invalid
 from siliconie.kernel.conformance import AuthenticationConformance, AuthorizerConformance
 from siliconie.kernel.models import SettingValue
 from siliconie.kernel.settings import changed
-from siliconie.kernel.testing import AttackTests
+from siliconie.kernel.testing import AttackTests, LayerTests
 
-from siliconie.identity import totp
-from siliconie.identity.identifiers import normalise
+from siliconie.identity.domain import totp
+from siliconie.identity.domain.errors import Rejected
+from siliconie.identity.domain.identifiers import normalise
 from siliconie.identity.models import ApiKey, Identifier, Person, ServiceAccount, Session
-from siliconie.identity.sessions import ApiKeyAuthentication, AssuranceAuthorizer, SessionAuthentication, issue_key
+from siliconie.identity.application.sessions import (ApiKeyAuthentication, AssuranceAuthorizer, SessionAuthentication,
+                                                      issue_key)
 from support import PASSWORD, IdentityTestCase
 
 
@@ -106,7 +108,7 @@ class Identifiers(IdentityTestCase):
         self.assertEqual(normalise(" Asha@Example.COM "), ("email", "asha@example.com"))
         self.assertEqual(normalise("+255 (712) 345-678"), ("phone", "+255712345678"))
         for bad in ("0712345678", "not an address", ""):
-            with self.assertRaises(Invalid):
+            with self.assertRaises(Rejected):
                 normalise(bad)
 
 
@@ -264,3 +266,7 @@ class AssuranceConforms(AuthorizerConformance, TestCase):
 
 class IdentityAttacks(AttackTests):
     packages = ["identity"]
+
+
+class IdentityLayers(LayerTests):
+    package = "siliconie.identity"

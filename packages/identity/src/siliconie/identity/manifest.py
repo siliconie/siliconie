@@ -1,18 +1,21 @@
-"""Identity's manifest."""
+"""Identity's manifest: the root wiring that brings its four layers together."""
 from siliconie.kernel import (CONTAINER, PLATFORM, Bool, Choice, Duration, Manifest, Many, Number, PersonalData, Role,
                               Settings, Template, registry)
 
 from . import __version__
-from .account import OPERATIONS as ACCOUNT
-from .admin import OPERATIONS as ADMIN
-from .authenticators import (AuthenticatorApp, Authenticator, EmailCode, PasswordAuthenticator, RecoveryCode,
-                             SmsCode)
-from .events import ALL as EVENTS
-from .passwords import BreachedPasswords, PwnedPasswordsRange
-from .personal import erase_person, export_person
-from .sessions import ApiKeyAuthentication, AssuranceAuthorizer, SessionAuthentication
-from .settings_types import ByAudience
-from .signin import OPERATIONS as SIGN_IN
+from .application.authenticators import PLUGINS as AUTHENTICATORS, Authenticator
+from .application.events import ALL as EVENTS
+from .application.passwords import BreachedPasswords
+from .application.personal import erase_person, export_person
+from .application.ports import PasswordHasher, Store
+from .application.sessions import PLUGINS as ACTORS
+from .application.settings_types import ByAudience
+from .infrastructure.hasher import Argon2Hasher
+from .infrastructure.hibp import PwnedPasswordsRange
+from .infrastructure.store import DjangoStore
+from .interface.account import OPERATIONS as ACCOUNT
+from .interface.admin import OPERATIONS as ADMIN
+from .interface.signin import OPERATIONS as SIGN_IN
 
 
 def _methods(factor: str):
@@ -54,9 +57,8 @@ manifest = Manifest(
     name="identity",
     version=__version__,
     requires={"kernel": ">=0.1,<0.2"},
-    contracts=[Authenticator, BreachedPasswords],
-    plugins=[PasswordAuthenticator, EmailCode, SmsCode, AuthenticatorApp, RecoveryCode, PwnedPasswordsRange,
-             SessionAuthentication, ApiKeyAuthentication, AssuranceAuthorizer],
+    contracts=[Store, PasswordHasher, Authenticator, BreachedPasswords],
+    plugins=[DjangoStore, Argon2Hasher, *AUTHENTICATORS, PwnedPasswordsRange, *ACTORS],
     commands=[*SIGN_IN, *ACCOUNT, *ADMIN],
     events=EVENTS,
     permissions=[*ANONYMOUS, *ME, *SERVICE, *PEOPLE],

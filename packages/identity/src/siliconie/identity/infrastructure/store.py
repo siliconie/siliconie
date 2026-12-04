@@ -1,0 +1,188 @@
+"""The Django store: identity's repositories on its own tables. Records cross into the application as the
+domain's dataclasses, whose field names are the models' column names."""
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import fields
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from siliconie.kernel import plugin
+
+from ..application.ports import Store
+from ..domain import entities as e
+from . import models as m
+
+
+class _Repository:
+    model: Any
+    entity: Any
+
+    def _record(self, row: Any) -> Any:
+        return self.entity(**{f.name: getattr(row, f.name) for f in fields(self.entity)})
+
+    def _one(self, rows: Any) -> Any:
+        row = rows.first()
+        return None if row is None else self._record(row)
+
+    def _all(self, rows: Any) -> list[Any]:
+        return [self._record(row) for row in rows]
+
+    @staticmethod
+    def _values(record: Any) -> dict[str, Any]:
+        return {f.name: getattr(record, f.name) for f in fields(record) if f.name != "id"}
+
+    def add(self, record: Any) -> None:
+        self.model.objects.create(id=record.id, **self._values(record))
+
+    def save(self, record: Any) -> None:
+        self.model.objects.filter(id=record.id).update(**self._values(record))
+
+
+class People(_Repository):
+    model, entity = m.Person, e.Person
+
+    def get(self, person_id: UUID) -> e.Person | None:
+        return self._one(m.Person.objects.filter(id=person_id))
+
+
+class Identifiers(_Repository):
+    model, entity = m.Identifier, e.Identifier
+
+    def find(self, value: str, *, verified: bool = False) -> e.Identifier | None:
+        rows = m.Identifier.objects.filter(value=value)
+        return self._one(rows.filter(verified_at__isnull=False) if verified else rows)
+
+    def get(self, identifier_id: UUID, person_id: UUID | None = None) -> e.Identifier | None:
+        rows = m.Identifier.objects.filter(id=identifier_id)
+        return self._one(rows.filter(person_id=person_id) if person_id else rows)
+
+    def of(self, person_id: UUID, *, kind: str | None = None, verified: bool = False) -> list[e.Identifier]:
+        rows = m.Identifier.objects.filter(person_id=person_id)
+        if kind:
+            rows = rows.filter(kind=kind)
+        if verified:
+            rows = rows.filter(verified_at__isnull=False)
+        return self._all(rows.order_by("created_at", "id"))
+
+    def remove(self, identifier_id: UUID) -> None:
+        m.Identifier.objects.filter(id=identifier_id).delete()
+
+    def remove_all(self, person_id: UUID) -> None:
+        m.Identifier.objects.filter(person_id=person_id).delete()
+
+
+class Credentials(_Repository):
+    model, entity = m.Credential, e.Credential
+
+    def get(self, person_id: UUID, method: str, *, confirmed: bool | None = True) -> e.Credential | None:
+        rows = m.Credential.objects.filter(person_id=person_id, method=method)
+        return self._one(rows if confirmed is None else rows.filter(confirmed=confirmed))
+
+    def methods(self, person_id: UUID, *, unconfirmed: bool = False) -> list[str]:
+        rows = m.Credential.objects.filter(person_id=person_id)
+        if not unconfirmed:
+            rows = rows.filter(confirmed=True)
+        return sorted(rows.values_list("method", flat=True))
+
+    def put(self, credential: e.Credential) -> None:
+        values = self._values(credential)
+        row, _created = m.Credential.objects.update_or_create(
+            person_id=values.pop("person_id"), method=values.pop("method"), defaults=values,
+            create_defaults={"id": credential.id, **values})
+        credential.id = row.id
+
+    def remove(self, person_id: UUID, methods: Iterable[str], *, confirmed: bool | None = None) -> int:
+        rows = m.Credential.objects.filter(person_id=person_id, method__in=list(methods))
+        if confirmed is not None:
+            rows = rows.filter(confirmed=confirmed)
+        deleted, _by_model = rows.delete()
+        return deleted
+
+    def remove_all(self, person_id: UUID) -> None:
+        m.Credential.objects.filter(person_id=person_id).delete()
+
+
+class Challenges(_Repository):
+    model, entity = m.Challenge, e.Challenge
+
+    def get(self, challenge_id: UUID, purposes: Iterable[str]) -> e.Challenge | None:
+        return self._one(m.Challenge.objects.filter(id=challenge_id, purpose__in=list(purposes),
+                                                    used_at__isnull=True))
+
+
+class Sessions(_Repository):
+    model, entity = m.Session, e.Session
+
+    def _open(self) -> Any:
+        return m.Session.objects.filter(ended_at__isnull=True)
+
+    def by_token(self, token_hash: str) -> e.Session | None:
+        return self._one(self._open().filter(token_hash=token_hash))
+
+    def get(self, session_id: UUID, person_id: UUID | None = None) -> e.Session | None:
+        rows = self._open().filter(id=session_id)
+        return self._one(rows.filter(person_id=person_id) if person_id else rows)
+
+    def touch(self, session_id: UUID, at: datetime) -> None:
+        m.Session.objects.filter(id=session_id).update(last_seen_at=at)
+
+    def end(self, person_id: UUID, at: datetime, *, only: UUID | None = None, keep: UUID | None = None) -> int:
+        rows = self._open().filter(person_id=person_id)
+        if only is not None:
+            rows = rows.filter(id=only)
+        if keep is not None:
+            rows = rows.exclude(id=keep)
+        return rows.update(ended_at=at)
+
+    def current(self, person_id: UUID, at: datetime) -> list[e.Session]:
+        return self._all(self._open().filter(person_id=person_id, expires_at__gt=at).order_by("-created_at"))
+
+    def of(self, person_id: UUID) -> list[e.Session]:
+        return self._all(m.Session.objects.filter(person_id=person_id).order_by("created_at"))
+
+    def remove_all(self, person_id: UUID) -> None:
+        m.Session.objects.filter(person_id=person_id).delete()
+
+
+class ServiceAccounts(_Repository):
+    model, entity = m.ServiceAccount, e.ServiceAccount
+
+    def get(self, account_id: UUID, container_id: UUID | None = None) -> e.ServiceAccount | None:
+        rows = m.ServiceAccount.objects.filter(id=account_id)
+        return self._one(rows.filter(container_id=container_id) if container_id else rows)
+
+    def of(self, container_id: UUID) -> list[e.ServiceAccount]:
+        return self._all(m.ServiceAccount.objects.filter(container_id=container_id).order_by("id"))
+
+
+class ApiKeys(_Repository):
+    model, entity = m.ApiKey, e.ApiKey
+
+    def by_hash(self, key_hash: str) -> e.ApiKey | None:
+        return self._one(m.ApiKey.objects.filter(key_hash=key_hash, revoked_at__isnull=True))
+
+    def get(self, key_id: UUID, container_id: UUID) -> e.ApiKey | None:
+        return self._one(m.ApiKey.objects.filter(id=key_id, service_account__container_id=container_id))
+
+    def of(self, account_id: UUID) -> list[e.ApiKey]:
+        return self._all(m.ApiKey.objects.filter(service_account_id=account_id).order_by("id"))
+
+    def touch(self, key_id: UUID, at: datetime) -> None:
+        m.ApiKey.objects.filter(id=key_id).update(last_used_at=at)
+
+    def revoke_all(self, account_id: UUID, at: datetime) -> None:
+        m.ApiKey.objects.filter(service_account_id=account_id, revoked_at__isnull=True).update(revoked_at=at)
+
+
+@plugin("django", default=True)
+class DjangoStore(Store):
+    def __init__(self) -> None:
+        self.people = People()
+        self.identifiers = Identifiers()
+        self.credentials = Credentials()
+        self.challenges = Challenges()
+        self.sessions = Sessions()
+        self.service_accounts = ServiceAccounts()
+        self.api_keys = ApiKeys()

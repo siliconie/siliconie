@@ -5,30 +5,31 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from .models import Credential, Person
+from .account import close
+from .ports import store
 
 
 def export_person(ctx: Any, person_id: UUID) -> dict[str, Any] | None:
-    person = Person.objects.filter(id=person_id).first()
+    s = store()
+    person = s.people.get(person_id)
     if person is None:
         return None
     return {
         "id": person.id, "status": person.status, "display_name": person.display_name, "locale": person.locale,
         "time_zone": person.time_zone, "created_at": person.created_at,
         "identifiers": [{"kind": i.kind, "value": i.value, "verified_at": i.verified_at}
-                        for i in person.identifiers.order_by("created_at")],
-        "methods": sorted(Credential.objects.filter(person=person).values_list("method", flat=True)),
-        "sessions": [{"created_at": s.created_at, "last_seen_at": s.last_seen_at, "ended_at": s.ended_at,
-                      "audience": s.audience} for s in person.sessions.order_by("created_at")],
+                        for i in s.identifiers.of(person.id)],
+        "methods": s.credentials.methods(person.id, unconfirmed=True),
+        "sessions": [{"created_at": x.created_at, "last_seen_at": x.last_seen_at, "ended_at": x.ended_at,
+                      "audience": x.audience} for x in s.sessions.of(person.id)],
     }
 
 
 def erase_person(ctx: Any, person_id: UUID) -> int:
-    from .account import close
-
-    person = Person.objects.filter(id=person_id).first()
+    s = store()
+    person = s.people.get(person_id)
     if person is None:
         return 0
     close(person)
-    person.sessions.all().delete()
+    s.sessions.remove_all(person.id)
     return 1

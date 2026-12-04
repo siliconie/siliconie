@@ -10,16 +10,15 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
-from django.utils import timezone
-
 from siliconie.kernel import ActorRef, Decision, Unauthenticated, plugin
 from siliconie.kernel.contracts import Authentication, Authorizer, Credentials
+from siliconie.kernel.ids import new_id
+from siliconie.kernel.settings import seconds
 
-from .crypto import keyed_hash, new_token
-from .models import ACTIVE, ApiKey, Person, Session
-
-TOUCH_EVERY = timedelta(minutes=1)
-KEY_PREFIX = "sk_"
+from ..domain.codes import new_key, new_token
+from ..domain.entities import Session
+from ..domain.rules import TOUCH_EVERY
+from .ports import digest, now, store
 
 
 def by_audience(ctx: Any, key: str, audience: str | None = None) -> Any:
@@ -29,36 +28,38 @@ def by_audience(ctx: Any, key: str, audience: str | None = None) -> Any:
     return values.get(audience, values.get("member"))
 
 
-def _seconds(value: Any) -> int:
-    from siliconie.kernel.settings import seconds
-
-    return seconds(value)
+def needed_assurance(ctx: Any) -> int:
+    return int(by_audience(ctx, "identity.assurance.minimum") or 1)
 
 
-def issue(ctx: Any, person: Person, methods: list[str], assurance: int) -> tuple[Session, str]:
-    """A new session. The token is returned once and only its keyed hash is kept."""
+def issue(ctx: Any, person_id: UUID, methods: list[str], assurance: int) -> tuple[Session, str]:
+    """A new session. The token is returned once and only its digest is kept."""
     token = new_token()
-    now = timezone.now()
+    at = now()
     audience = ctx.audience or "member"
-    session = Session.objects.create(
-        person=person, token_hash=keyed_hash("session", token), audience=audience, assurance=assurance,
-        methods=methods, created_at=now, last_seen_at=now,
-        expires_at=now + timedelta(seconds=_seconds(by_audience(ctx, "identity.session.lifetime", audience))),
-        idle_seconds=_seconds(by_audience(ctx, "identity.session.idle", audience)))
+    session = Session(
+        id=new_id(), person_id=person_id, token_hash=digest("session", token), audience=audience,
+        assurance=assurance, methods=methods, created_at=at, last_seen_at=at,
+        expires_at=at + timedelta(seconds=seconds(by_audience(ctx, "identity.session.lifetime", audience))),
+        idle_seconds=seconds(by_audience(ctx, "identity.session.idle", audience)))
+    store().sessions.add(session)
     return session, token
 
 
-def end_sessions(person: Person | UUID, *, keep: UUID | None = None) -> int:
-    rows = Session.objects.filter(person=person, ended_at__isnull=True)
-    if keep is not None:
-        rows = rows.exclude(id=keep)
-    return rows.update(ended_at=timezone.now())
+def end_sessions(person_id: UUID, *, keep: UUID | None = None) -> int:
+    return store().sessions.end(person_id, now(), keep=keep)
 
 
 def session_of(actor: ActorRef) -> UUID | None:
     if actor.kind == "person" and actor.proof.startswith("session:"):
         return UUID(actor.proof.removeprefix("session:"))
     return None
+
+
+def issue_key() -> tuple[str, str, str]:
+    """``(key, prefix, digest)``: the key is shown once."""
+    key, prefix = new_key()
+    return key, prefix, digest("api_key", key)
 
 
 def _bearer(credentials: Credentials, scheme: str) -> str | None:
@@ -74,15 +75,13 @@ class SessionAuthentication(Authentication):
         token = _bearer(credentials, "Bearer")
         if token is None:
             return None
-        now = timezone.now()
-        session = (Session.objects.select_related("person")
-                   .filter(token_hash=keyed_hash("session", token), ended_at__isnull=True).first())
-        if (session is None or session.expires_at <= now
-                or session.last_seen_at + timedelta(seconds=session.idle_seconds) <= now
-                or session.person.status != ACTIVE):
+        at, s = now(), store()
+        session = s.sessions.by_token(digest("session", token))
+        person = s.people.get(session.person_id) if session is not None else None
+        if session is None or not session.usable(at) or person is None or not person.active:
             raise Unauthenticated(code="invalid_session")
-        if now - session.last_seen_at >= TOUCH_EVERY:
-            Session.objects.filter(id=session.id).update(last_seen_at=now)
+        if at - session.last_seen_at >= TOUCH_EVERY:
+            s.sessions.touch(session.id, at)
         return ActorRef(session.person_id, "person", proof=f"session:{session.id}", assurance=session.assurance)
 
 
@@ -92,20 +91,14 @@ class ApiKeyAuthentication(Authentication):
         key = _bearer(credentials, "Key")
         if key is None:
             return None
-        now = timezone.now()
-        found = (ApiKey.objects.select_related("service_account")
-                 .filter(key_hash=keyed_hash("api_key", key), revoked_at__isnull=True).first())
-        if found is None or found.expires_at <= now or found.service_account.disabled_at is not None:
+        at, s = now(), store()
+        found = s.api_keys.by_hash(digest("api_key", key))
+        account = s.service_accounts.get(found.service_account_id) if found is not None else None
+        if found is None or not found.usable(at) or account is None or account.disabled_at is not None:
             raise Unauthenticated(code="invalid_api_key")
-        if found.last_used_at is None or now - found.last_used_at >= TOUCH_EVERY:
-            ApiKey.objects.filter(id=found.id).update(last_used_at=now)
+        if found.last_used_at is None or at - found.last_used_at >= TOUCH_EVERY:
+            s.api_keys.touch(found.id, at)
         return ActorRef(found.service_account_id, "service", proof=f"api_key:{found.id}", assurance=1)
-
-
-def issue_key() -> tuple[str, str, str]:
-    """``(key, prefix, hash)``: the key is shown once."""
-    key = KEY_PREFIX + new_token()
-    return key, key[:10], keyed_hash("api_key", key)
 
 
 # Permissions a person needs to raise their assurance, so they are never refused for lacking it.
@@ -123,13 +116,13 @@ class AssuranceAuthorizer(Authorizer):
     def decide(self, ctx: Any, permission: str, resource: Any) -> Decision | None:
         actor = ctx.actor
         if actor.kind == "person" and ctx.audience and permission not in STEP_UP:
-            needed = int(by_audience(ctx, "identity.assurance.minimum") or 1)
-            if actor.assurance < needed:
+            if actor.assurance < needed_assurance(ctx):
                 return SECOND_FACTOR_REQUIRED
         if actor.kind == "service":
-            from .models import ServiceAccount
-
-            home = ServiceAccount.objects.filter(id=actor.id).values_list("container_id", flat=True).first()
-            if home is None or home not in ctx.container.path:
+            home = store().service_accounts.get(actor.id)
+            if home is None or home.container_id not in ctx.container.path:
                 return OUTSIDE_CONTAINER
         return None
+
+
+PLUGINS = [SessionAuthentication, ApiKeyAuthentication, AssuranceAuthorizer]

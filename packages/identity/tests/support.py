@@ -10,8 +10,8 @@ from siliconie.kernel.testing import GrantAuthorizer, StaticDirectory
 
 from siliconie.identity.manifest import ANONYMOUS as ANONYMOUS_PERMISSIONS, ME
 from siliconie.identity.models import Credential, Identifier, Person
-from siliconie.identity.passwords import BreachedPasswords, hash_password
-from siliconie.identity.sessions import AssuranceAuthorizer
+from siliconie.identity.application.passwords import BreachedPasswords, hash_password
+from siliconie.identity.application.sessions import AssuranceAuthorizer
 
 PASSWORD = "correct horse battery staple"
 
