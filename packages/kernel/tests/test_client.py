@@ -88,7 +88,7 @@ class PagingFromAFunction(KernelTestCase):
             def __init__(self, i):
                 self.id = i
 
-        rows = [Row(str(new_id())) for _ in range(5)]  # ids grow with time
+        rows = sorted((Row(str(new_id())) for _ in range(5)), key=lambda r: r.id)  # a source in id order
 
         def fetch(after, limit):
             return [r for r in rows if after is None or r.id > after][:limit]
