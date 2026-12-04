@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from siliconie.kernel import (CONTAINER, Template, PLATFORM, Bool, Conflict, Context, Duration, Limit, Manifest, Number,
-                              Settings, Text, command, event, on, query, visible)
+                              Page, ResourceRef, Settings, Text, can, command, event, on, paginate, query, visible)
 
 from .models import Note, Seen
 
@@ -45,10 +45,18 @@ def boom(ctx: Context) -> None:
     raise RuntimeError("the sample package fails on purpose")
 
 
+@dataclass
+class ListNotes(Page):
+    pass
+
+
 @query("sample.note.list", permission="sample.note.read")
-def list_notes(ctx: Context) -> list:
-    rows = visible(ctx, "sample.note.read", Note.objects.order_by("title"))
-    return [{"id": n.id, "title": n.title} for n in rows]
+def list_notes(ctx: Context, data: ListNotes) -> dict:
+    rows = visible(ctx, "sample.note.read", Note.objects.all())
+    return paginate(ctx, rows, data, lambda n: {
+        "id": n.id, "title": n.title,
+        "can": can(ctx, {"delete": "sample.note.delete"}, ResourceRef("sample.note", n.id)),
+    })
 
 
 @query("sample.ping", permission="sample.ping", anonymous=True, limits=(Limit(3, 60, per="address"),))

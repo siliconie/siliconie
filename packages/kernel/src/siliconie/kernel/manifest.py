@@ -3,8 +3,8 @@ from . import __version__
 from .builtins import DatabaseAuditSink, DjangoCache, DatabaseEventBus, DatabaseIdempotencyStore, MemoryRateLimiter
 from .contracts import (AuditSink, Authentication, Cache, Authorizer, ContainerDirectory, Entitlements, EventBus,
                         IdempotencyStore, RateLimiter)
-from .kernel_operations import (SecretChanged, SettingChanged, delete_secret, dispatch, list_secrets, set_secret, set_setting,
-                                show_settings, unset_setting)
+from .kernel_operations import (SecretChanged, SettingChanged, delete_secret, dispatch, list_secrets, set_secret,
+                                set_setting, show_capabilities, show_settings, unset_setting)
 from .delivery import Console, DeliveryChannel, DjangoEmail
 from .jobs import DatabaseJobQueue, JobQueue
 from .packages import Manifest, installed
@@ -26,9 +26,9 @@ manifest = Manifest(
              DatabaseSecretStore, DatabaseSigningKeys, DatabaseJobQueue, DjangoEmail,
              Console],
     commands=[set_setting, unset_setting, show_settings, set_secret, delete_secret, list_secrets,
-              dispatch],
+              dispatch, show_capabilities],
     events=[SettingChanged, SecretChanged],
     settings=settings,
     permissions=["kernel.settings.change", "kernel.settings.read", "kernel.secrets.change", "kernel.secrets.read",
-                 "kernel.delivery.dispatch"],
+                 "kernel.delivery.dispatch", "kernel.capabilities.read"],
 )

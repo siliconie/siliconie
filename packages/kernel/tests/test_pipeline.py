@@ -66,8 +66,8 @@ class Pipeline(KernelTestCase):
         self.create("Mine")
         other = self.directory.add()
         self.grants.grant(self.actor, "sample.note.read", other)
-        self.assertEqual(len(self.call("sample.note.list", token=self.token, container=self.org).data), 1)
-        self.assertEqual(self.call("sample.note.list", token=self.token, container=other).data, [])
+        self.assertEqual(len(self.call("sample.note.list", token=self.token, container=self.org).data["items"]), 1)
+        self.assertEqual(self.call("sample.note.list", token=self.token, container=other).data["items"], [])
 
     def test_a_record_cannot_be_reached_from_another_container(self):
         note_id = self.create("Mine").data["id"]
@@ -84,7 +84,7 @@ class Pipeline(KernelTestCase):
         with self.assertRaises(Conflict):
             self.create("Doomed", fail=True)
         self.assertFalse(OutboxEvent.objects.exists())
-        self.assertEqual(self.call("sample.note.list", token=self.token, container=self.org).data, [])
+        self.assertEqual(self.call("sample.note.list", token=self.token, container=self.org).data["items"], [])
         self.assertEqual(AuditRecord.objects.get().code, "sample_failure")
 
     def test_idempotency_key_replays_the_first_response(self):
@@ -92,7 +92,7 @@ class Pipeline(KernelTestCase):
         again = self.call("sample.note.create", {"title": "Once"}, token=self.token, container=self.org, key="k1")
         self.assertTrue(again.replayed)
         self.assertEqual(first.data, again.data)
-        self.assertEqual(len(self.call("sample.note.list", token=self.token, container=self.org).data), 1)
+        self.assertEqual(len(self.call("sample.note.list", token=self.token, container=self.org).data["items"]), 1)
         with self.assertRaises(Conflict):
             self.call("sample.note.create", {"title": "Other"}, token=self.token, container=self.org, key="k1")
 

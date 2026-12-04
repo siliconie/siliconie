@@ -181,3 +181,12 @@ def dispatch(ctx: Context, data: Dispatch) -> dict[str, Any]:
     impl = channel_for(data.channel)
     impl.send(Message(data.channel, data.to, data.subject, data.body))
     return {"channel": data.channel, "sent_by": impl.plugin}
+
+
+@query("kernel.capabilities", permission="kernel.capabilities.read", anonymous=True)
+def show_capabilities(ctx: Context) -> list[dict[str, str]]:
+    """What this actor may do in this container, so a client shows only what will work. An authority package
+    normally grants ``kernel.capabilities.read`` to everyone."""
+    from .client import capabilities
+
+    return capabilities(ctx)
