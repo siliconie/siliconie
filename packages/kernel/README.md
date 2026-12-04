@@ -9,7 +9,11 @@ The kernel of the Siliconie Framework. It holds mechanisms, never features:
 - the audit log (append-only, hash-chained) and the event outbox;
 - container-scoped models, with Postgres row-level security behind them;
 - a cache, a secret store and signing keys;
-- jobs and schedules, and outbound delivery (email and more) from templates.
+- jobs and schedules, and outbound delivery (email and more) from templates;
+- the client contract: what an actor may do (`can`, `kernel.capabilities`), signed cursor paging, and a JSON
+  Schema of every operation;
+- soft delete, personal data export and erasure, and error messages in the caller's language;
+- conformance suites that every replacement plug-in runs against itself.
 
 ```python
 from dataclasses import dataclass

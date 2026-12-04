@@ -16,3 +16,12 @@ Each guarantee is backed by tests in the conformance suite. Breaking one is a se
 | 10 | Secrets never appear in responses, events, audit entries or idempotency records | `Secrets.test_the_value_is_never_returned`, `test_the_value_is_encrypted_at_rest_and_never_recorded` |
 | 11 | Internal operations run only as the system actor | `Delivery.test_dispatch_is_for_the_system_only` |
 | 12 | A one-time code sent by delivery is never stored | `Delivery.test_a_sensitive_message_is_never_stored` |
+| 13 | A paging cursor cannot be altered or used in another container or operation | `ClientContract.test_a_cursor_cannot_be_altered_or_moved` |
+| 14 | Clients are offered only operations that will work: never internal ones, nor those of a turned-off package | `ClientContract.test_capabilities_leave_out_internal_operations_and_disabled_packages` |
+| 15 | Erasing a person's data removes it for good, soft-deleted records included, and the erasure is audited | `PersonalDataRequests.test_erase_removes_for_good_and_is_recorded` |
+
+## Plug-in conformance
+
+Every replacement for a kernel plug-in MUST pass the suite for its contract in `siliconie.kernel.conformance`
+(for example `CacheConformance` or `SigningKeysConformance`). The kernel runs the same suites against its own
+plug-ins in `tests/test_conformance.py`.
