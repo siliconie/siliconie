@@ -59,6 +59,7 @@ class Decision:
     allowed: bool
     reason: str = ""
     by: str = ""  # the authorizer that decided; filled in by the pipeline
+    code: str = ""  # for a refusal: the error code the client sees, such as "second_factor_required"
 
 
 ALLOW = Decision(True)

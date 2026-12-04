@@ -15,6 +15,7 @@ class ActorRef:
     id: UUID | None
     kind: str
     proof: str = ""  # how the actor was proved, such as "password" or "token"
+    assurance: int = 0  # how strongly: 1 for one factor, 2 for two. Set by identity; the kernel only carries it
 
     def __post_init__(self) -> None:
         if self.kind not in ACTOR_KINDS:

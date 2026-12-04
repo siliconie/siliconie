@@ -203,7 +203,7 @@ def authorize(ctx: Context, permission: str, resource: ResourceRef | None = None
             continue
         decision = replace(decision, by=authorizer.plugin or type(authorizer).__name__)
         if not decision.allowed:
-            exc = Forbidden()
+            exc = Forbidden(code=decision.code or None)
             exc.decided_by = decision.by
             raise exc
         allowed = allowed or decision
