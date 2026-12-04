@@ -198,12 +198,46 @@ class Resolved:
     locked_by: UUID | None  # the container that locked it, if any
 
 
-def explain(key: str, container: Any, *, check_default: bool = True) -> Resolved:
+CACHE_SECONDS = 300
+
+
+def _cache():
+    from .contracts import registry
+
+    return registry.one("kernel.cache")
+
+
+def _version(key: str) -> int:
+    return _cache().get(f"setting-version:{key}") or 0
+
+
+def changed(key: str) -> None:
+    """Make cached values of ``key`` stale: now, and again when the transaction commits, so a value read by
+    another request before the commit is not kept."""
+    from django.db import transaction
+
+    _cache().incr(f"setting-version:{key}")
+    transaction.on_commit(lambda: _cache().incr(f"setting-version:{key}"))
+
+
+def explain(key: str, container: Any) -> Resolved:
+    from .builtins import cache_key
+
+    if declared.get(key) is None:
+        raise LookupError(f"no installed package declares the setting {key!r}")
+    ck = cache_key(container, "setting", key, _version(key))
+    found = _cache().get(ck)
+    if found is None:
+        found = _explain(key, container)
+        _cache().set(ck, found, CACHE_SECONDS)
+    return found
+
+
+def _explain(key: str, container: Any) -> Resolved:
     from .models import SettingValue
 
     setting = declared.get(key)
-    if setting is None:
-        raise LookupError(f"no installed package declares the setting {key!r}")
+    assert setting is not None
     rows = {r.container_id: r for r in SettingValue.objects.filter(key=key, container_id__in=container.path)}
     value, source, locked_by = setting.default, None, None
     for cid in container.path:  # root first

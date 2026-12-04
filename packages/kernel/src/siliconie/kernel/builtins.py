@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from .audit import AuditEntry
 from .context import Context, bind
-from .contracts import AuditSink, EventBus, IdempotencyStore, RateLimiter, plugin
+from .contracts import AuditSink, Cache, EventBus, IdempotencyStore, RateLimiter, plugin
 from .errors import Conflict
 from .ids import new_id
 from .refs import SYSTEM
@@ -178,6 +178,50 @@ class DatabaseIdempotencyStore(IdempotencyStore):
                     fingerprint=fingerprint, response=response, created_at=timezone.now())
         except IntegrityError:
             raise Conflict("This request is already being processed.", code="idempotency_key_in_use") from None
+
+
+# Cache --------------------------------------------------------------------------------------------------------
+
+@plugin("django", default=True)
+class DjangoCache(Cache):
+    """Django's cache framework: in-process memory by default, Redis or Memcached through Django's CACHES."""
+
+    prefix = "siliconie:"
+
+    def _cache(self):
+        from django.conf import settings
+        from django.core.cache import caches
+
+        return caches[getattr(settings, "SILICONIE", {}).get("cache", "default")]
+
+    def get(self, key: str) -> Any | None:
+        return self._cache().get(self.prefix + key)
+
+    def set(self, key: str, value: Any, seconds: int) -> None:
+        self._cache().set(self.prefix + key, value, seconds)
+
+    def delete(self, key: str) -> None:
+        self._cache().delete(self.prefix + key)
+
+    def incr(self, key: str) -> int:
+        cache = self._cache()
+        if cache.add(self.prefix + key, 1, None):
+            return 1
+        try:
+            return cache.incr(self.prefix + key)
+        except ValueError:  # evicted between add and incr
+            cache.set(self.prefix + key, 1, None)
+            return 1
+
+    def clear(self) -> None:
+        self._cache().clear()
+
+
+def cache_key(container: Any, *parts: Any) -> str:
+    """A cache key for container data: the container's id comes first, so one container's entries can never be
+    read under another's key."""
+    cid = getattr(container, "id", container)
+    return ":".join([str(cid), *(str(p) for p in parts)])
 
 
 # Rate limits --------------------------------------------------------------------------------------------------

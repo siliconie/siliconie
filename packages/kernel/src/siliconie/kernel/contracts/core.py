@@ -141,6 +141,30 @@ class RateLimiter(Contract):
 
 
 @contract
+class Cache(Contract):
+    """Short-lived values. Keys that hold container data MUST include the container's id (see ``cache_key``)."""
+
+    name = "kernel.cache"
+    mode = Mode.ONE
+
+    def get(self, key: str) -> Any | None:
+        raise NotImplementedError
+
+    def set(self, key: str, value: Any, seconds: int) -> None:
+        raise NotImplementedError
+
+    def delete(self, key: str) -> None:
+        raise NotImplementedError
+
+    def incr(self, key: str) -> int:
+        """Add one to a counter, starting from 1, and return it. Counters never expire on their own."""
+        raise NotImplementedError
+
+    def clear(self) -> None:
+        raise NotImplementedError
+
+
+@contract
 class IdempotencyStore(Contract):
     """Remembers the response to a write by its idempotency key, so a repeat returns the first response."""
 

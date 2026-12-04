@@ -107,6 +107,7 @@ class KernelTestCase(TestCase):
         self._stack.enter_context(registry.use("kernel.authentication", self.auth))
         self._stack.enter_context(registry.use("kernel.authorizer", self.grants))
         self.addCleanup(self._stack.close)
+        registry.one("kernel.cache").clear()  # the database rolls back between tests; the cache must too
         limiter = registry.one("kernel.rate_limiter")
         if hasattr(limiter, "reset"):
             limiter.reset()

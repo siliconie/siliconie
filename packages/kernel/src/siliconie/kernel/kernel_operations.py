@@ -12,7 +12,7 @@ from .errors import Forbidden, Invalid
 from .events import event
 from .operations import command, query
 from .pipeline import authorize
-from .settings import PLATFORM, declared, explain
+from .settings import PLATFORM, changed, declared, explain
 
 
 @event("kernel.setting.changed")
@@ -77,6 +77,7 @@ def set_setting(ctx: Context, data: SetSetting) -> dict[str, Any]:
     SettingValue.objects.update_or_create(
         container_id=ctx.container.id, key=data.key,
         defaults={"value": value, "locked": data.locked, "updated_by": ctx.actor.id, "updated_at": timezone.now()})
+    changed(data.key)
     ctx.emit(SettingChanged(key=data.key, container=ctx.container.id, locked=data.locked))
     return _view(data.key, ctx)
 
@@ -88,6 +89,7 @@ def unset_setting(ctx: Context, data: UnsetSetting) -> dict[str, Any]:
     _check_change(ctx, data.key)
     deleted, _ = SettingValue.objects.filter(container_id=ctx.container.id, key=data.key).delete()
     if deleted:
+        changed(data.key)
         ctx.emit(SettingChanged(key=data.key, container=ctx.container.id, locked=False))
     return _view(data.key, ctx)
 

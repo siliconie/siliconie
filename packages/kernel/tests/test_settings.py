@@ -67,6 +67,22 @@ class Settings(KernelTestCase):
         event = OutboxEvent.objects.get(name="kernel.setting.changed")
         self.assertEqual(event.payload["key"], "sample.greeting")
 
+    def test_values_are_cached_until_changed(self):
+        from siliconie.kernel.models import SettingValue
+        from siliconie.kernel.settings import changed, resolve
+
+        self.set(self.org, "sample.greeting", "habari")
+        self.assertEqual(resolve("sample.greeting", self.team), "habari")
+        SettingValue.objects.filter(key="sample.greeting").update(value="behind the cache's back")
+        self.assertEqual(resolve("sample.greeting", self.team), "habari")
+        changed("sample.greeting")
+        self.assertEqual(resolve("sample.greeting", self.team), "behind the cache's back")
+
+    def test_cache_keys_start_with_the_container(self):
+        from siliconie.kernel.builtins import cache_key
+
+        self.assertTrue(cache_key(self.org, "setting", "x").startswith(str(self.org.id) + ":"))
+
     def test_changing_needs_permission(self):
         token, _ = self.auth.issue()
         with self.assertRaises(Forbidden):
