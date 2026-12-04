@@ -1,0 +1,24 @@
+# siliconie-identity
+
+The identity package of the Siliconie Framework: who is calling, and how sure we are.
+
+- people, identifiers (email, phone) and service accounts, with no user types: being an administrator or a member
+  is a relation the authority package holds;
+- sign-in methods as plug-ins (`identity.authenticator`): password (Argon2id), email and SMS codes, authenticator
+  apps, recovery codes; which ones a container offers is a setting;
+- sign-in, sign-up and recovery that answer the same way for unknown identifiers;
+- opaque sessions and API keys, stored only as keyed hashes, given to the kernel through its
+  `kernel.authentication` contract;
+- sign-in rules per audience: platform staff need two factors by default, containers can ask more of their own
+  administrators, and a session steps up without signing in again;
+- personal-data export and erasure, and a command to invite the first administrator without any password.
+
+```python
+INSTALLED_APPS = [..., "siliconie.kernel", "siliconie.identity"]
+```
+
+```
+python manage.py siliconie_identity_invite --email admin@example.com
+```
+
+Licensed under the Apache License 2.0.

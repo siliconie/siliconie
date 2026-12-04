@@ -1,0 +1,92 @@
+"""Identity's manifest."""
+from siliconie.kernel import (CONTAINER, PLATFORM, Bool, Choice, Duration, Manifest, Many, Number, PersonalData, Role,
+                              Settings, Template, registry)
+
+from . import __version__
+from .account import OPERATIONS as ACCOUNT
+from .admin import OPERATIONS as ADMIN
+from .authenticators import (AuthenticatorApp, Authenticator, EmailCode, PasswordAuthenticator, RecoveryCode,
+                             SmsCode)
+from .events import ALL as EVENTS
+from .passwords import BreachedPasswords, PwnedPasswordsRange
+from .personal import erase_person, export_person
+from .sessions import ApiKeyAuthentication, AssuranceAuthorizer, SessionAuthentication
+from .settings_types import ByAudience
+from .signin import OPERATIONS as SIGN_IN
+
+
+def _methods(factor: str):
+    def choices():
+        return [name for name, cls in registry.plugins("identity.authenticator").items() if factor in cls.factors]
+    return choices
+
+
+HOUR, DAY = 3600, 86400
+
+settings = Settings("identity", [
+    Many("methods.first", default=["password", "email_code"], choices=_methods("first"),
+         label="Ways to sign in"),
+    Many("methods.second", default=["totp", "email_code", "recovery_code"], choices=_methods("second"),
+         label="Second factors"),
+    Choice("methods.default", default="password", choices=_methods("first"), label="Default way to sign in"),
+    Bool("signup.open", default=False, label="Anyone can sign up here"),
+    ByAudience("assurance.minimum", default={"platform": 2, "manage": 1, "member": 1}, minimum=1, maximum=2,
+               label="Factors needed, by audience"),
+    ByAudience("session.lifetime", kind="duration", default={"platform": 12 * HOUR, "manage": 30 * DAY,
+                                                             "member": 30 * DAY},
+               minimum=300, maximum=365 * DAY, label="Session lifetime, by audience"),
+    ByAudience("session.idle", kind="duration", default={"platform": HOUR, "manage": 7 * DAY, "member": 7 * DAY},
+               minimum=300, maximum=365 * DAY, label="Idle time before a session ends, by audience"),
+    Number("password.min_length", default=12, minimum=8, maximum=128, scope=PLATFORM),
+    Bool("password.check_breached", default=True, scope=PLATFORM, label="Refuse passwords known from breaches"),
+    Duration("code.lifetime", default="10m", minimum="1m", maximum="1h", scope=PLATFORM),
+    Number("code.attempts", default=5, minimum=1, maximum=20, scope=PLATFORM),
+    Duration("api_key.max_lifetime", default="365d", minimum="1d", maximum="3650d", scope=CONTAINER),
+])
+
+ME = ["identity.me.read", "identity.me.update", "identity.me.factors", "identity.me.sessions", "identity.me.close",
+      "identity.session.step_up", "identity.session.end"]
+ANONYMOUS = ["identity.sign_in", "identity.sign_up", "identity.recovery"]
+SERVICE = ["identity.service_account.manage", "identity.service_account.read", "identity.api_key.manage"]
+PEOPLE = ["identity.person.read", "identity.person.lock", "identity.person.sessions", "identity.person.factors"]
+
+manifest = Manifest(
+    name="identity",
+    version=__version__,
+    requires={"kernel": ">=0.1,<0.2"},
+    contracts=[Authenticator, BreachedPasswords],
+    plugins=[PasswordAuthenticator, EmailCode, SmsCode, AuthenticatorApp, RecoveryCode, PwnedPasswordsRange,
+             SessionAuthentication, ApiKeyAuthentication, AssuranceAuthorizer],
+    commands=[*SIGN_IN, *ACCOUNT, *ADMIN],
+    events=EVENTS,
+    permissions=[*ANONYMOUS, *ME, *SERVICE, *PEOPLE],
+    settings=settings,
+    roles=[
+        Role("member", "member", ME, label="Member"),
+        Role("owner", "manage", SERVICE, label="Owner"),
+        Role("manager", "manage", ["identity.service_account.read"], label="Manager"),
+        Role("super_admin", "platform", PEOPLE, label="Super administrator"),
+        Role("support", "platform", ["identity.person.read", "identity.person.sessions"], label="Support"),
+    ],
+    personal_data=[PersonalData("identity.person", export_person, erase_person,
+                                "Profile, identifiers, sign-in methods and sessions")],
+    templates=[
+        Template("identity.code", subject="Your code: {{ code }}",
+                 body="Your code is {{ code }}. It expires in a few minutes. If you did not ask for it, ignore this "
+                      "message.",
+                 translations={"sw": ("Nambari yako: {{ code }}",
+                                      "Nambari yako ni {{ code }}. Itaisha muda wake baada ya dakika chache. Kama "
+                                      "hukuiomba, puuza ujumbe huu.")}),
+        Template("identity.already_registered", subject="You already have an account",
+                 body="Someone tried to sign up with this address, which already has an account. To get in, sign in "
+                      "or recover your account. If this was not you, ignore this message.",
+                 translations={"sw": ("Tayari una akaunti",
+                                      "Mtu amejaribu kujisajili kwa anwani hii, ambayo tayari ina akaunti. Ili "
+                                      "kuingia, ingia au rejesha akaunti yako. Kama si wewe, puuza ujumbe huu.")}),
+        Template("identity.invite", subject="You are invited",
+                 body="Sign in with this address and the code {{ code }}. It expires in {{ minutes }} minutes.",
+                 translations={"sw": ("Umealikwa",
+                                      "Ingia kwa anwani hii na nambari {{ code }}. Itaisha muda baada ya dakika "
+                                      "{{ minutes }}.")}),
+    ],
+)

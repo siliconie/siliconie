@@ -1,7 +1,8 @@
-"""Run the framework's tests on PostgreSQL.
+"""Run the framework's tests on PostgreSQL, one package at a time, each with only what it needs installed.
 
-    python tools/run_tests.py            # every package
-    python tools/run_tests.py test_pipeline
+    python tools/run_tests.py                     # every package
+    python tools/run_tests.py kernel              # one package
+    python tools/run_tests.py identity test_signin
 """
 import os
 import pathlib
@@ -9,16 +10,29 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-TESTS = ROOT / "packages" / "kernel" / "tests"
+PACKAGES = {  # package -> its test settings
+    "kernel": "testproject.settings",
+    "identity": "testproject.identity_settings",
+}
+
+
+def run(package: str, labels: list[str]) -> int:
+    tests = ROOT / "packages" / package / "tests"
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join([str(ROOT / "tools"), str(tests), env.get("PYTHONPATH", "")])
+    print(f"== {package}", flush=True)
+    cmd = [sys.executable, "-m", "django", "test", f"--settings={PACKAGES[package]}", "--noinput",
+           "--top-level-directory", str(tests), *(labels or [str(tests)])]
+    return subprocess.run(cmd, env=env, cwd=ROOT).returncode
 
 
 def main() -> int:
-    env = dict(os.environ)
-    env["PYTHONPATH"] = os.pathsep.join([str(ROOT / "tools"), str(TESTS), env.get("PYTHONPATH", "")])
-    labels = sys.argv[1:] or [str(TESTS)]
-    cmd = [sys.executable, "-m", "django", "test", "--settings=testproject.settings", "--noinput",
-           "--top-level-directory", str(TESTS), *labels]
-    return subprocess.run(cmd, env=env, cwd=ROOT).returncode
+    args = sys.argv[1:]
+    if args and args[0] in PACKAGES:
+        return run(args[0], args[1:])
+    if args:
+        return run("kernel", args)
+    return max(run(p, []) for p in PACKAGES)
 
 
 if __name__ == "__main__":
