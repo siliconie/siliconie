@@ -100,7 +100,7 @@ class Pipeline(KernelTestCase):
         self.grants.grant(ANONYMOUS, "sample.ping", self.org)
         for _ in range(3):
             out = self.call("sample.ping", container=self.org, address="10.0.0.1").data
-            self.assertEqual(out, {"pong": True, "actor": "anonymous"})
+            self.assertEqual(out, {"pong": True, "actor": "anonymous", "audience": ""})
         with self.assertRaises(Limited):
             self.call("sample.ping", container=self.org, address="10.0.0.1")
         self.call("sample.ping", container=self.org, address="10.0.0.2")

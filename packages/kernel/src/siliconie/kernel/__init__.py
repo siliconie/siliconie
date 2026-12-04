@@ -3,6 +3,7 @@
 Container-scoped models live in ``siliconie.kernel.data`` and test helpers in ``siliconie.kernel.testing``; both
 are imported from there, after Django has started.
 """
+from .audiences import Audience, Role
 from .client import Page, allowed, can, paginate
 from .context import Context, current
 from .contracts import (ALLOW, DENY, Contract, Credentials, Decision, Mode, contract, installed, plugin, registry)
@@ -24,7 +25,7 @@ __all__ = [
     "ALLOW", "ANONYMOUS", "Address", "Template", "CONTAINER", "DENY", "PLATFORM", "SYSTEM", "ActorRef", "Bool", "Choice", "ConfigurationError",
     "Conflict", "ContainerRef", "Context", "Contract", "Credentials", "Decision", "Duration", "Forbidden", "Invalid",
     "Json", "KernelError", "Limit", "Limited", "Manifest", "Many", "Mode", "NotEntitled", "NotFound", "Number",
-    "Page", "PersonalData", "Request", "ResourceRef", "Response", "SecretRef", "Settings", "Text", "Unauthenticated", "authorize", "command",
+    "Audience", "Page", "PersonalData", "Role", "Request", "ResourceRef", "Response", "SecretRef", "Settings", "Text", "Unauthenticated", "authorize", "command",
     "contract", "current", "deliver", "event", "execute", "installed", "new_id", "on", "plugin", "query", "registry",
     "visible", "allowed", "can", "paginate",
 ]

@@ -29,6 +29,7 @@ class Context:
     channel: str = "python"
     locale: str = "en"
     operation: str = ""
+    audience: str = ""  # the interface the request came through, such as "member"; empty when called directly
     notes: AuditNotes = field(default_factory=AuditNotes, compare=False, repr=False)
 
     def changed(self, *fields: str, resource: Any = None) -> None:

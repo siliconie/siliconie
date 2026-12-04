@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from siliconie.kernel import (CONTAINER, Template, PLATFORM, Bool, Conflict, Context, Duration, Limit, Manifest, Number,
+from siliconie.kernel import (CONTAINER, Audience, Role, Template, PLATFORM, Bool, Conflict, Context, Duration, Limit, Manifest, Number,
                               Page, PersonalData, ResourceRef, Settings, Text, can, command, event, on, paginate, query, visible)
 
 from .models import Note, Seen
@@ -25,7 +25,7 @@ class NoteId:
     id: UUID
 
 
-@command("sample.note.create", permission="sample.note.create", resource="sample.note")
+@command("sample.note.create", permission="sample.note.create", resource="sample.note", audiences=["member"])
 def create_note(ctx: Context, data: NewNote) -> dict:
     note = Note.objects.create(title=data.title, created_by=ctx.actor.id)
     ctx.changed("title", resource=note.id)
@@ -35,7 +35,8 @@ def create_note(ctx: Context, data: NewNote) -> dict:
     return {"id": note.id, "title": note.title}
 
 
-@command("sample.note.delete", permission="sample.note.delete", resource="sample.note")
+@command("sample.note.delete", permission="sample.note.delete", resource="sample.note",
+         audiences=["member", "manage"])
 def delete_note(ctx: Context, data: NoteId) -> None:
     Note.objects.get(id=data.id).delete()
 
@@ -50,7 +51,7 @@ class ListNotes(Page):
     pass
 
 
-@query("sample.note.list", permission="sample.note.read")
+@query("sample.note.list", permission="sample.note.read", audiences=["member", "partner"])
 def list_notes(ctx: Context, data: ListNotes) -> dict:
     rows = visible(ctx, "sample.note.read", Note.objects.all())
     return paginate(ctx, rows, data, lambda n: {
@@ -61,7 +62,7 @@ def list_notes(ctx: Context, data: ListNotes) -> dict:
 
 @query("sample.ping", permission="sample.ping", anonymous=True, limits=(Limit(3, 60, per="address"),))
 def ping(ctx: Context) -> dict:
-    return {"pong": True, "actor": ctx.actor.kind}
+    return {"pong": True, "actor": ctx.actor.kind, "audience": ctx.audience}
 
 
 def export_notes(ctx: Context, person: UUID) -> list:
@@ -95,6 +96,10 @@ manifest = Manifest(
     listeners=[remember],
     permissions=["sample.note.create", "sample.note.delete", "sample.note.read", "sample.ping", "sample.boom"],
     settings=settings,
+    audiences=[Audience("partner", "Partners", description="Outside organisations a container works with.")],
+    roles=[Role("member", "member", ["sample.note.create", "sample.note.read"]),
+           Role("owner", "manage", ["sample.note.delete"]),
+           Role("viewer", "partner", ["sample.note.read"], label="Viewer")],
     personal_data=[PersonalData("sample.notes", export_notes, erase_notes, "Notes a person wrote")],
     templates=[Template("sample.welcome", subject="Welcome, {{ name }}", body="Your code is {{ code }}.",
                         translations={"sw": ("Karibu, {{ name }}", "Nambari yako ni {{ code }}.")})],

@@ -22,6 +22,7 @@ class AuditEntry:
     outcome: Literal["ok", "refused", "failed"]
     request_id: UUID
     channel: str
+    audience: str = ""  # the interface the request came through
     actor_id: UUID | None = None
     actor_kind: str = ""
     container_id: UUID | None = None

@@ -25,3 +25,10 @@ Each guarantee is backed by tests in the conformance suite. Breaking one is a se
 Every replacement for a kernel plug-in MUST pass the suite for its contract in `siliconie.kernel.conformance`
 (for example `CacheConformance` or `SigningKeysConformance`). The kernel runs the same suites against its own
 plug-ins in `tests/test_conformance.py`.
+
+## Audiences
+
+| # | Guarantee | Tested by |
+| --- | --- | --- |
+| 16 | A request through one audience's interface reaches only that audience's operations, and the ones naming no audience | `Interfaces.test_an_interface_offers_only_its_audiences_operations` |
+| 17 | An audience never grants anything: the authorizers decide every call | `Interfaces.test_the_context_knows_the_interface` (refused until granted) |

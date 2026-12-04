@@ -20,7 +20,7 @@ def describe_operation(op: Operation) -> dict[str, Any]:
     doc = (op.handler.__doc__ or "").strip()
     out: dict[str, Any] = {
         "name": op.name, "kind": op.kind, "package": op.package, "permission": op.permission,
-        "anonymous": op.anonymous, "input": input_schema, "output": json_schema(output_type(op.handler)),
+        "anonymous": op.anonymous, "audiences": list(op.audiences), "input": input_schema, "output": json_schema(output_type(op.handler)),
         "limits": [{"count": lim.count, "seconds": lim.seconds, "per": lim.per} for lim in op.limits],
     }
     if op.resource:
@@ -30,9 +30,19 @@ def describe_operation(op: Operation) -> dict[str, Any]:
     return out
 
 
-def describe(packages: list[str] | None = None) -> dict[str, Any]:
+def describe(packages: list[str] | None = None, audience: str | None = None) -> dict[str, Any]:
+    """Every operation clients can call, optionally only one audience's interface, with the audiences and the
+    roles packages suggest for them."""
     from . import __version__
+    from .audiences import audiences, offered
 
-    ops = [op for op in operations.all() if not op.internal and (not packages or op.package in packages)]
-    return {"siliconie": __version__, "error": {"$ref": ERROR},
-            "operations": [describe_operation(op) for op in ops]}
+    ops = [op for op in operations.all() if not op.internal and (not packages or op.package in packages)
+           and (audience is None or offered(op, audience))]
+    return {
+        "siliconie": __version__, "error": {"$ref": ERROR},
+        "audiences": [{"name": a.name, "label": a.label, "scope": a.scope, "description": a.description}
+                      for a in audiences.all() if audience is None or a.name == audience],
+        "roles": [{"name": r.name, "audience": r.audience, "label": r.label, "permissions": sorted(r.permissions)}
+                  for r in audiences.roles(audience)],
+        "operations": [describe_operation(op) for op in ops],
+    }

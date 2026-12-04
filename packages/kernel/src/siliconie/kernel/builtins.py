@@ -32,7 +32,7 @@ def _entry_hash(prev: str, seq: int, record: dict[str, Any]) -> str:
 def _hashed_fields(r: Any) -> dict[str, Any]:
     return {
         "id": r.id, "chain": r.chain, "at": r.at.astimezone(dt.UTC), "operation": r.operation, "outcome": r.outcome, "code": r.code,
-        "request_id": r.request_id, "channel": r.channel, "actor_id": r.actor_id, "actor_kind": r.actor_kind,
+        "request_id": r.request_id, "channel": r.channel, "audience": r.audience, "actor_id": r.actor_id, "actor_kind": r.actor_kind,
         "container_id": r.container_id, "resource_type": r.resource_type, "resource_id": r.resource_id,
         "decided_by": r.decided_by, "changed": list(r.changed),
     }
@@ -53,6 +53,7 @@ class DatabaseAuditSink(AuditSink):
             record = AuditRecord(
                 id=entry.id, chain=entry.chain, seq=seq, at=entry.at, operation=entry.operation,
                 outcome=entry.outcome, code=entry.code, request_id=entry.request_id, channel=entry.channel,
+                audience=entry.audience,
                 actor_id=entry.actor_id, actor_kind=entry.actor_kind, container_id=entry.container_id,
                 resource_type=entry.resource_type, resource_id=entry.resource_id, decided_by=entry.decided_by,
                 changed=list(entry.changed), prev_hash=chain.head)

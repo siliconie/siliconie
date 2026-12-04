@@ -42,6 +42,7 @@ class Request:
     credentials: Credentials = field(default_factory=Credentials)
     channel: str = "python"
     locale: str = "en"
+    audience: str = ""  # the interface the request came through; empty for code calling the kernel directly
     idempotency_key: str = ""
     request_id: UUID = field(default_factory=new_id)
 
@@ -77,6 +78,11 @@ def execute(request: Request, *, system: bool = False) -> Response:
         if op is None:
             raise NotFound(_("No such operation."), code="unknown_operation")
         trace.op = op
+        if request.audience:
+            from .audiences import audiences, offered
+
+            if audiences.get(request.audience) is None or not offered(op, request.audience):
+                raise NotFound(_("No such operation."), code="unknown_operation")
 
         actor = SYSTEM if system else authenticate(request.credentials)                 # 2
         trace.actor = actor
@@ -88,7 +94,8 @@ def execute(request: Request, *, system: bool = False) -> Response:
         if not enabled(op.package, container):
             raise NotFound(_("No such operation."), code="unknown_operation")
         ctx = Context(actor=actor, container=container, request_id=request.request_id, now=timezone.now(),
-                      channel=request.channel, locale=request.locale, operation=op.name)
+                      channel=request.channel, locale=request.locale, operation=op.name,
+                      audience=request.audience)
         trace.ctx = ctx
 
         data = _input(op, request.input)                                                # 4
@@ -239,7 +246,7 @@ def _audit(trace: _Trace, outcome: str, *, code: str = "", decided_by: str = "")
         resource_id = notes.resource_id
     entry = AuditEntry(
         at=timezone.now(), operation=op.name if op else trace.request.operation[:200], outcome=outcome,  # type: ignore[arg-type]
-        request_id=trace.request.request_id, channel=trace.request.channel,
+        request_id=trace.request.request_id, channel=trace.request.channel, audience=trace.request.audience[:30],
         actor_id=actor.id if actor else None, actor_kind=actor.kind if actor else "",
         container_id=container.id if container else None,
         chain=container.boundary if container else UNSCOPED_CHAIN,

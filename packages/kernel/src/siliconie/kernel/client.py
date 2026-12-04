@@ -78,6 +78,7 @@ def paginate(ctx: Context, rows: Any, page: Page, shape: Callable[[Any], Any] = 
 
 def capabilities(ctx: Context) -> list[dict[str, str]]:
     """The operations this actor may run in this container: what the client can offer here."""
+    from .audiences import offered
     from .errors import NotEntitled
     from .operations import operations
     from .packages import enabled
@@ -87,6 +88,8 @@ def capabilities(ctx: Context) -> list[dict[str, str]]:
     for op in sorted(operations.all(), key=lambda o: o.name):
         if op.internal or not enabled(op.package, ctx.container):
             continue
+        if ctx.audience and not offered(op, ctx.audience):
+            continue
         if ctx.actor.anonymous and not op.anonymous:
             continue
         if not allowed(ctx, op.permission):
@@ -95,5 +98,5 @@ def capabilities(ctx: Context) -> list[dict[str, str]]:
             _entitle(ctx, op)
         except NotEntitled:
             continue
-        out.append({"operation": op.name, "kind": op.kind})
+        out.append({"operation": op.name, "kind": op.kind, "audiences": list(op.audiences)})
     return out

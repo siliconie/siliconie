@@ -10,6 +10,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("packages", nargs="*", help="only these packages")
+        parser.add_argument("--audience", default=None, help="only this audience's interface")
 
-    def handle(self, *args, packages, **options):
-        self.stdout.write(json.dumps(describe(packages or None), indent=2, sort_keys=True))
+    def handle(self, *args, packages, audience, **options):
+        self.stdout.write(json.dumps(describe(packages or None, audience=audience), indent=2, sort_keys=True))

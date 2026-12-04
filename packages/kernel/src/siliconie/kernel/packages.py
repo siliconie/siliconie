@@ -44,6 +44,8 @@ class Manifest:
     plugins: Sequence[type] = ()  # implementations this package provides
     templates: Sequence[Any] = ()  # delivery.Template objects
     personal_data: Sequence[Any] = ()  # personal.PersonalData: how to export and erase a person's data
+    audiences: Sequence[Any] = ()  # audiences.Audience: interfaces this package adds
+    roles: Sequence[Any] = ()  # audiences.Role: suggested bundles of this package's permissions
 
 
 installed: dict[str, Manifest] = {}
@@ -82,6 +84,10 @@ def install(manifest: Manifest) -> None:
         _owned(manifest, t.name, "template")
     for item in manifest.personal_data:
         _owned(manifest, item.name, "personal data")
+    for role in manifest.roles:
+        for p in role.permissions:
+            if p not in permissions:
+                raise ConfigurationError(f"{manifest.name}: the role {role.name!r} names {p!r}, which it does not declare")
 
     for cls in manifest.contracts:
         registry.declare(cls)
@@ -100,6 +106,13 @@ def install(manifest: Manifest) -> None:
 
         for t in manifest.templates:
             templates.declare(t)
+    if manifest.audiences or manifest.roles:
+        from .audiences import audiences
+
+        for a in manifest.audiences:
+            audiences.declare(a)
+        for role in manifest.roles:
+            audiences.suggest(manifest.name, role)
     if manifest.personal_data:
         from .personal import personal_data
 
@@ -109,7 +122,10 @@ def install(manifest: Manifest) -> None:
 
 
 def check_requirements() -> None:
+    from .audiences import audiences
     from .versions import satisfies
+
+    audiences.check()
 
     for manifest in installed.values():
         for name, spec in manifest.requires.items():

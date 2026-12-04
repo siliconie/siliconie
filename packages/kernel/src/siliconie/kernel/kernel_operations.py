@@ -16,6 +16,8 @@ from .operations import command, query
 from .pipeline import authorize
 from .settings import PLATFORM, changed, declared, explain
 
+ADMIN = ("platform", "manage")  # the kernel's administration operations
+
 
 @event("kernel.setting.changed")
 class SettingChanged:
@@ -67,7 +69,7 @@ def _check_change(ctx: Context, key: str):
     return setting
 
 
-@command("kernel.settings.set", permission="kernel.settings.change")
+@command("kernel.settings.set", permission="kernel.settings.change", audiences=ADMIN)
 def set_setting(ctx: Context, data: SetSetting) -> dict[str, Any]:
     from .models import SettingValue
 
@@ -84,7 +86,7 @@ def set_setting(ctx: Context, data: SetSetting) -> dict[str, Any]:
     return _view(data.key, ctx)
 
 
-@command("kernel.settings.unset", permission="kernel.settings.change")
+@command("kernel.settings.unset", permission="kernel.settings.change", audiences=ADMIN)
 def unset_setting(ctx: Context, data: UnsetSetting) -> dict[str, Any]:
     from .models import SettingValue
 
@@ -96,7 +98,7 @@ def unset_setting(ctx: Context, data: UnsetSetting) -> dict[str, Any]:
     return _view(data.key, ctx)
 
 
-@query("kernel.settings.show", permission="kernel.settings.read")
+@query("kernel.settings.show", permission="kernel.settings.read", audiences=ADMIN)
 def show_settings(ctx: Context, data: ShowSettings) -> list[dict[str, Any]]:
     return [_view(key, ctx) for key in declared.keys(data.prefix)]
 
@@ -132,7 +134,7 @@ def _secret_name(raw: str) -> str:
         raise Invalid(fields={"name": str(exc)}) from None
 
 
-@command("kernel.secrets.set", permission="kernel.secrets.change")
+@command("kernel.secrets.set", permission="kernel.secrets.change", audiences=ADMIN)
 def set_secret(ctx: Context, data: SetSecret) -> dict[str, Any]:
     """Write-only: the response says when the secret was set, never what it is."""
     from .contracts import registry
@@ -145,7 +147,7 @@ def set_secret(ctx: Context, data: SetSecret) -> dict[str, Any]:
     return {"name": info.name, "container": info.container, "updated_at": info.updated_at}
 
 
-@command("kernel.secrets.delete", permission="kernel.secrets.change")
+@command("kernel.secrets.delete", permission="kernel.secrets.change", audiences=ADMIN)
 def delete_secret(ctx: Context, data: SecretName) -> dict[str, Any]:
     from .contracts import registry
 
@@ -156,7 +158,7 @@ def delete_secret(ctx: Context, data: SecretName) -> dict[str, Any]:
     return {"name": name, "removed": removed}
 
 
-@query("kernel.secrets.list", permission="kernel.secrets.read")
+@query("kernel.secrets.list", permission="kernel.secrets.read", audiences=ADMIN)
 def list_secrets(ctx: Context) -> list[dict[str, Any]]:
     """The names of this container's secrets and when they were set. Never the values."""
     from .contracts import registry
@@ -204,7 +206,7 @@ def describe_operations(ctx: Context, data: DescribeOperations) -> dict[str, Any
     """The JSON Schema of every operation clients can call, for generated clients."""
     from .describe import describe
 
-    return describe([data.package] if data.package else None)
+    return describe([data.package] if data.package else None, audience=ctx.audience or None)
 
 
 @dataclass
@@ -219,7 +221,8 @@ class PersonalDataErased:
     erased: dict[str, int]
 
 
-@query("kernel.personal_data.export", permission="kernel.personal_data.export", resource="kernel.person")
+@query("kernel.personal_data.export", permission="kernel.personal_data.export", resource="kernel.person",
+       audiences=ADMIN)
 def export_personal_data(ctx: Context, data: Person) -> dict[str, Any]:
     """Everything the installed packages hold about a person in this container."""
     from .personal import personal_data
@@ -228,7 +231,8 @@ def export_personal_data(ctx: Context, data: Person) -> dict[str, Any]:
             "data": {item.name: item.export(ctx, data.id) for item in personal_data.all()}}
 
 
-@command("kernel.personal_data.erase", permission="kernel.personal_data.erase", resource="kernel.person")
+@command("kernel.personal_data.erase", permission="kernel.personal_data.erase", resource="kernel.person",
+         audiences=ADMIN)
 def erase_personal_data(ctx: Context, data: Person) -> dict[str, Any]:
     """Remove, for good, everything the installed packages hold about a person in this container."""
     from .personal import personal_data

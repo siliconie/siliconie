@@ -1,5 +1,6 @@
 """The kernel's own manifest: its contracts, built-in plug-ins, operations and events."""
 from . import __version__
+from .audiences import MANAGE, MEMBER, PLATFORM, Role
 from .builtins import DatabaseAuditSink, DjangoCache, DatabaseEventBus, DatabaseIdempotencyStore, MemoryRateLimiter
 from .contracts import (AuditSink, Authentication, Cache, Authorizer, ContainerDirectory, Entitlements, EventBus,
                         IdempotencyStore, RateLimiter)
@@ -31,6 +32,19 @@ manifest = Manifest(
               dispatch, show_capabilities, describe_operations, export_personal_data, erase_personal_data],
     events=[SettingChanged, SecretChanged, PersonalDataErased],
     settings=settings,
+    audiences=[PLATFORM, MANAGE, MEMBER],
+    roles=[
+        Role("super_admin", "platform", ["kernel.settings.change", "kernel.settings.read", "kernel.secrets.change",
+                                         "kernel.secrets.read", "kernel.personal_data.export",
+                                         "kernel.personal_data.erase", "kernel.capabilities.read"],
+             label="Super administrator"),
+        Role("support", "platform", ["kernel.settings.read", "kernel.capabilities.read"], label="Support"),
+        Role("owner", "manage", ["kernel.settings.change", "kernel.settings.read", "kernel.secrets.change",
+                                 "kernel.secrets.read", "kernel.personal_data.export", "kernel.personal_data.erase",
+                                 "kernel.capabilities.read"], label="Owner"),
+        Role("manager", "manage", ["kernel.settings.read", "kernel.capabilities.read"], label="Manager"),
+        Role("member", "member", ["kernel.capabilities.read"], label="Member"),
+    ],
     permissions=["kernel.settings.change", "kernel.settings.read", "kernel.secrets.change", "kernel.secrets.read",
                  "kernel.delivery.dispatch", "kernel.capabilities.read",
                  "kernel.personal_data.export", "kernel.personal_data.erase"],

@@ -44,6 +44,7 @@ class AuditRecord(models.Model):
     code = models.CharField(max_length=100, blank=True)
     request_id = models.UUIDField()
     channel = models.CharField(max_length=30)
+    audience = models.CharField(max_length=30, blank=True, default="")
     actor_id = models.UUIDField(null=True)
     actor_kind = models.CharField(max_length=20, blank=True)
     container_id = models.UUIDField(null=True)

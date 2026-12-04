@@ -29,6 +29,7 @@ class Operation:
     limits: tuple[Limit, ...]
     anonymous: bool
     internal: bool = False  # only the system actor may run it; never offered through generated interfaces
+    audiences: tuple[str, ...] = ()  # the interfaces it belongs to; none means every interface
 
     @property
     def package(self) -> str:
@@ -36,31 +37,32 @@ class Operation:
 
 
 def _declare(kind: Literal["command", "query"], name: str, permission: str, resource: str | None,
-             limits: tuple[Limit, ...] | list[Limit], anonymous: bool, internal: bool = False):
+             limits: tuple[Limit, ...] | list[Limit], anonymous: bool, internal: bool = False,
+             audiences: tuple[str, ...] | list[str] = ()):
     if not permission:
         raise ConfigurationError(f"{name}: every operation names the permission it needs")
 
     def mark(fn: Callable[..., Any]) -> Callable[..., Any]:
         fn.operation = Operation(name=name, kind=kind, handler=fn, permission=permission,  # type: ignore[attr-defined]
                                  input=input_type(fn), resource=resource, limits=tuple(limits), anonymous=anonymous,
-                                 internal=internal)
+                                 internal=internal, audiences=tuple(audiences))
         return fn
 
     return mark
 
 
 def command(name: str, *, permission: str, resource: str | None = None, limits: tuple[Limit, ...] = (),
-            anonymous: bool = False, internal: bool = False):
+            anonymous: bool = False, internal: bool = False, audiences: tuple[str, ...] | list[str] = ()):
     """Declare a command handler: ``def handler(ctx, data: InputDataclass) -> result``."""
     if anonymous and internal:
         raise ConfigurationError(f"{name}: an internal operation cannot be anonymous")
-    return _declare("command", name, permission, resource, limits, anonymous, internal)
+    return _declare("command", name, permission, resource, limits, anonymous, internal, audiences)
 
 
 def query(name: str, *, permission: str, resource: str | None = None, limits: tuple[Limit, ...] = (),
-          anonymous: bool = False):
+          anonymous: bool = False, audiences: tuple[str, ...] | list[str] = ()):
     """Declare a query handler: ``def handler(ctx, data: InputDataclass) -> result``."""
-    return _declare("query", name, permission, resource, limits, anonymous)
+    return _declare("query", name, permission, resource, limits, anonymous, audiences=audiences)
 
 
 class Operations:
