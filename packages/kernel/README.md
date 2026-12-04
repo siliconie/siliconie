@@ -7,7 +7,9 @@ The kernel of the Siliconie Framework. It holds mechanisms, never features:
   handle, record, respond);
 - settings declared by each package and resolved along the container tree;
 - the audit log (append-only, hash-chained) and the event outbox;
-- container-scoped models.
+- container-scoped models, with Postgres row-level security behind them;
+- a cache, a secret store and signing keys;
+- jobs and schedules, and outbound delivery (email and more) from templates.
 
 ```python
 from dataclasses import dataclass

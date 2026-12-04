@@ -161,3 +161,23 @@ def list_secrets(ctx: Context) -> list[dict[str, Any]]:
 
     return [{"name": i.name, "updated_at": i.updated_at, "updated_by": i.updated_by}
             for i in registry.one("kernel.secret_store").list(ctx.container.id)]
+
+
+# Delivery -----------------------------------------------------------------------------------------------------
+
+@dataclass
+class Dispatch:
+    channel: str
+    to: str
+    subject: str
+    body: str
+
+
+@command("kernel.delivery.dispatch", permission="kernel.delivery.dispatch", internal=True)
+def dispatch(ctx: Context, data: Dispatch) -> dict[str, Any]:
+    """Send a message rendered by delivery.send(). Run by jobs, as the system actor only."""
+    from .delivery import Message, channel_for
+
+    impl = channel_for(data.channel)
+    impl.send(Message(data.channel, data.to, data.subject, data.body))
+    return {"channel": data.channel, "sent_by": impl.plugin}

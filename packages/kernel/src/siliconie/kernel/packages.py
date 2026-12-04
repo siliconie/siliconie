@@ -42,6 +42,7 @@ class Manifest:
     settings: Settings | None = None
     contracts: Sequence[type] = ()  # extension points this package offers
     plugins: Sequence[type] = ()  # implementations this package provides
+    templates: Sequence[Any] = ()  # delivery.Template objects
 
 
 installed: dict[str, Manifest] = {}
@@ -76,6 +77,8 @@ def install(manifest: Manifest) -> None:
         raise ConfigurationError(f"{manifest.name}: its settings are declared for {manifest.settings.package!r}")
     for cls in manifest.contracts:
         _owned(manifest, cls.name, "contract")
+    for t in manifest.templates:
+        _owned(manifest, t.name, "template")
 
     for cls in manifest.contracts:
         registry.declare(cls)
@@ -89,6 +92,11 @@ def install(manifest: Manifest) -> None:
         operations.register(op)
     if manifest.settings is not None:
         declared.add(manifest.settings)
+    if manifest.templates:
+        from .delivery import templates
+
+        for t in manifest.templates:
+            templates.declare(t)
     installed[manifest.name] = manifest
 
 

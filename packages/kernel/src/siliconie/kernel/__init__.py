@@ -5,6 +5,7 @@ are imported from there, after Django has started.
 """
 from .context import Context, current
 from .contracts import (ALLOW, DENY, Contract, Credentials, Decision, Mode, contract, installed, plugin, registry)
+from .delivery import Address, Template
 from .errors import (ConfigurationError, Conflict, Forbidden, Invalid, KernelError, Limited, NotEntitled, NotFound,
                      Unauthenticated)
 from .events import deliver, event, on
@@ -18,7 +19,7 @@ from .settings import (CONTAINER, PLATFORM, Bool, Choice, Duration, Json, Many, 
 __version__ = "0.1.0.dev0"
 
 __all__ = [
-    "ALLOW", "ANONYMOUS", "CONTAINER", "DENY", "PLATFORM", "SYSTEM", "ActorRef", "Bool", "Choice", "ConfigurationError",
+    "ALLOW", "ANONYMOUS", "Address", "Template", "CONTAINER", "DENY", "PLATFORM", "SYSTEM", "ActorRef", "Bool", "Choice", "ConfigurationError",
     "Conflict", "ContainerRef", "Context", "Contract", "Credentials", "Decision", "Duration", "Forbidden", "Invalid",
     "Json", "KernelError", "Limit", "Limited", "Manifest", "Many", "Mode", "NotEntitled", "NotFound", "Number",
     "Request", "ResourceRef", "Response", "SecretRef", "Settings", "Text", "Unauthenticated", "authorize", "command",

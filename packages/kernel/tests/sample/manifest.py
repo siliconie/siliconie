@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from siliconie.kernel import (CONTAINER, PLATFORM, Bool, Conflict, Context, Duration, Limit, Manifest, Number,
+from siliconie.kernel import (CONTAINER, Template, PLATFORM, Bool, Conflict, Context, Duration, Limit, Manifest, Number,
                               Settings, Text, command, event, on, query, visible)
 
 from .models import Note, Seen
@@ -76,4 +76,6 @@ manifest = Manifest(
     listeners=[remember],
     permissions=["sample.note.create", "sample.note.delete", "sample.note.read", "sample.ping", "sample.boom"],
     settings=settings,
+    templates=[Template("sample.welcome", subject="Welcome, {{ name }}", body="Your code is {{ code }}.",
+                        translations={"sw": ("Karibu, {{ name }}", "Nambari yako ni {{ code }}.")})],
 )

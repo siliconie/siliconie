@@ -29,6 +29,7 @@ class Contract:
     # Set on plug-in classes by @plugin.
     plugin: ClassVar[str] = ""
     plugin_default: ClassVar[bool] = False
+    plugin_opt_in: ClassVar[bool] = False  # active only when chosen in SILICONIE["plugins"]
     contract_version: ClassVar[int | None] = None  # the contract version a plug-in implements; None = current
 
 
@@ -40,12 +41,14 @@ def contract(cls: type[Contract]) -> type[Contract]:
     return cls
 
 
-def plugin(name: str, *, default: bool = False):
-    """Mark a class as the plug-in ``name`` of the contract it subclasses. Its package's manifest registers it."""
+def plugin(name: str, *, default: bool = False, opt_in: bool = False):
+    """Mark a class as the plug-in ``name`` of the contract it subclasses. Its package's manifest registers it.
+    ``default`` picks it when a single implementation is needed; ``opt_in`` keeps it inactive until chosen."""
 
     def mark(cls: type[Contract]) -> type[Contract]:
         cls.plugin = name
         cls.plugin_default = default
+        cls.plugin_opt_in = opt_in
         return cls
 
     return mark
@@ -110,11 +113,12 @@ class Registry:
         cls = self.contract(name)
         chosen = _configured(name)
         if chosen is None:
+            available = [n for n, p in self._plugins[name].items() if not p.plugin_opt_in]
             if cls.mode == Mode.ONE:
-                defaults = [n for n, p in self._plugins[name].items() if p.plugin_default]
-                chosen = defaults or list(self._plugins[name])
+                defaults = [n for n in available if self._plugins[name][n].plugin_default]
+                chosen = defaults or available
             else:
-                chosen = list(self._plugins[name])
+                chosen = available
         if cls.mode == Mode.ONE and len(chosen) != 1:
             raise ConfigurationError(
                 f"{name} needs exactly one implementation; found {len(chosen)}: {', '.join(chosen) or 'none'}. "

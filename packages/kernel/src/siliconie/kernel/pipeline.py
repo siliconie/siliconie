@@ -96,6 +96,8 @@ def execute(request: Request, *, system: bool = False) -> Response:
 
         resource = ResourceRef(op.resource, getattr(data, "id", None)) if op.resource else None
         trace.resource = resource
+        if op.internal and not actor.system:
+            raise Forbidden("Only the system runs this operation.", code="internal_operation")
         decision = authorize(ctx, op.permission, resource)                              # 6
         _entitle(ctx, op)
 
