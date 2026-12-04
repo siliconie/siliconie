@@ -1,0 +1,58 @@
+"""The context of one request: who acts, in which container, and when. The pipeline builds it once, after
+authentication and container resolution, and binds it for the handler."""
+from __future__ import annotations
+
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Iterator
+from uuid import UUID
+
+from .refs import ActorRef, ContainerRef
+
+
+@dataclass(frozen=True)
+class Context:
+    actor: ActorRef
+    container: ContainerRef
+    request_id: UUID
+    now: datetime
+    channel: str = "python"
+    locale: str = "en"
+    operation: str = ""
+
+    def settings(self, key: str) -> Any:
+        """The value of a declared setting, resolved for this context's container."""
+        from .settings import resolve
+
+        return resolve(key, self.container)
+
+    def emit(self, event: Any) -> None:
+        """Publish an event. Inside a command it is written to the outbox in the command's transaction."""
+        from .events import publish
+
+        publish(self, event)
+
+
+_current: ContextVar[Context | None] = ContextVar("siliconie_context", default=None)
+
+
+def current() -> Context:
+    ctx = _current.get()
+    if ctx is None:
+        raise RuntimeError("no Siliconie context is active: run this inside a command, query or listener")
+    return ctx
+
+
+def current_or_none() -> Context | None:
+    return _current.get()
+
+
+@contextmanager
+def bind(ctx: Context) -> Iterator[Context]:
+    token = _current.set(ctx)
+    try:
+        yield ctx
+    finally:
+        _current.reset(token)

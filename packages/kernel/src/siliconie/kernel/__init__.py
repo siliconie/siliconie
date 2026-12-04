@@ -1,0 +1,27 @@
+"""The Siliconie Framework kernel.
+
+Container-scoped models live in ``siliconie.kernel.data`` and test helpers in ``siliconie.kernel.testing``; both
+are imported from there, after Django has started.
+"""
+from .context import Context, current
+from .contracts import (ALLOW, DENY, Contract, Credentials, Decision, Mode, contract, installed, plugin, registry)
+from .errors import (ConfigurationError, Conflict, Forbidden, Invalid, KernelError, Limited, NotEntitled, NotFound,
+                     Unauthenticated)
+from .events import deliver, event, on
+from .ids import new_id
+from .operations import Limit, command, query
+from .packages import Manifest
+from .pipeline import Request, Response, authorize, execute, visible
+from .refs import ANONYMOUS, SYSTEM, ActorRef, ContainerRef, ResourceRef
+from .settings import (CONTAINER, PLATFORM, Bool, Choice, Duration, Json, Many, Number, SecretRef, Settings, Text)
+
+__version__ = "0.1.0.dev0"
+
+__all__ = [
+    "ALLOW", "ANONYMOUS", "CONTAINER", "DENY", "PLATFORM", "SYSTEM", "ActorRef", "Bool", "Choice", "ConfigurationError",
+    "Conflict", "ContainerRef", "Context", "Contract", "Credentials", "Decision", "Duration", "Forbidden", "Invalid",
+    "Json", "KernelError", "Limit", "Limited", "Manifest", "Many", "Mode", "NotEntitled", "NotFound", "Number",
+    "Request", "ResourceRef", "Response", "SecretRef", "Settings", "Text", "Unauthenticated", "authorize", "command",
+    "contract", "current", "deliver", "event", "execute", "installed", "new_id", "on", "plugin", "query", "registry",
+    "visible",
+]

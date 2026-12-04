@@ -1,0 +1,115 @@
+"""The kernel's own tables: settings values, the audit log, the event outbox and idempotency records."""
+from __future__ import annotations
+
+from django.db import models
+
+from .ids import new_id
+
+
+class SettingValue(models.Model):
+    id = models.UUIDField(primary_key=True, default=new_id, editable=False)
+    container_id = models.UUIDField()
+    key = models.CharField(max_length=200)
+    value = models.JSONField(null=True)
+    locked = models.BooleanField(default=False)
+    updated_by = models.UUIDField(null=True)
+    updated_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "siliconie_setting"
+        constraints = [models.UniqueConstraint(fields=["container_id", "key"], name="siliconie_setting_once")]
+        indexes = [models.Index(fields=["key", "container_id"], name="siliconie_setting_key")]
+
+
+class AuditChain(models.Model):
+    """The head of one hash chain: one chain per isolation boundary."""
+
+    key = models.UUIDField(primary_key=True)
+    head = models.CharField(max_length=64, default="")
+    length = models.BigIntegerField(default=0)
+
+    class Meta:
+        db_table = "siliconie_audit_chain"
+
+
+class AuditRecord(models.Model):
+    """One audit entry. Append-only: the database refuses updates and deletes (see migration 0002)."""
+
+    id = models.UUIDField(primary_key=True, editable=False)
+    chain = models.UUIDField()
+    seq = models.BigIntegerField()
+    at = models.DateTimeField()
+    operation = models.CharField(max_length=200)
+    outcome = models.CharField(max_length=10)
+    code = models.CharField(max_length=100, blank=True)
+    request_id = models.UUIDField()
+    channel = models.CharField(max_length=30)
+    actor_id = models.UUIDField(null=True)
+    actor_kind = models.CharField(max_length=20, blank=True)
+    container_id = models.UUIDField(null=True)
+    resource_type = models.CharField(max_length=200, blank=True)
+    resource_id = models.CharField(max_length=200, blank=True)
+    decided_by = models.CharField(max_length=100, blank=True)
+    changed = models.JSONField(default=list)
+    prev_hash = models.CharField(max_length=64)
+    hash = models.CharField(max_length=64)
+
+    class Meta:
+        db_table = "siliconie_audit"
+        constraints = [models.UniqueConstraint(fields=["chain", "seq"], name="siliconie_audit_seq")]
+        indexes = [models.Index(fields=["container_id", "at"], name="siliconie_audit_container")]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise PermissionError("audit entries cannot be changed")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("audit entries cannot be deleted")
+
+
+class OutboxEvent(models.Model):
+    id = models.UUIDField(primary_key=True, editable=False)
+    name = models.CharField(max_length=200)
+    version = models.PositiveIntegerField()
+    container_id = models.UUIDField()
+    actor_id = models.UUIDField(null=True)
+    actor_kind = models.CharField(max_length=20)
+    request_id = models.UUIDField(null=True)
+    payload = models.JSONField()
+    created_at = models.DateTimeField()
+    completed_at = models.DateTimeField(null=True)
+
+    class Meta:
+        db_table = "siliconie_outbox"
+        indexes = [models.Index(fields=["completed_at", "id"], name="siliconie_outbox_pending")]
+
+
+class ListenerDelivery(models.Model):
+    """One listener's progress on one event, so a listener that succeeded is not run again."""
+
+    event = models.ForeignKey(OutboxEvent, on_delete=models.CASCADE, related_name="deliveries")
+    listener = models.CharField(max_length=300)
+    attempts = models.PositiveIntegerField(default=0)
+    delivered_at = models.DateTimeField(null=True)
+    last_error = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        db_table = "siliconie_outbox_delivery"
+        constraints = [models.UniqueConstraint(fields=["event", "listener"], name="siliconie_delivery_once")]
+
+
+class IdempotencyRecord(models.Model):
+    id = models.UUIDField(primary_key=True, default=new_id, editable=False)
+    actor_id = models.UUIDField(null=True)
+    container_id = models.UUIDField()
+    key = models.CharField(max_length=200)
+    operation = models.CharField(max_length=200)
+    fingerprint = models.CharField(max_length=64)
+    response = models.JSONField(null=True)
+    created_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "siliconie_idempotency"
+        constraints = [models.UniqueConstraint(fields=["actor_id", "container_id", "key"],
+                                               name="siliconie_idempotency_once", nulls_distinct=False)]

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://siliconie.com/spec/kernel/audit-entry.schema.json",
+  "title": "Audit entry",
+  "type": "object",
+  "required": ["id", "chain", "seq", "at", "operation", "outcome", "request_id", "channel", "prev_hash", "hash"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {"type": "string", "format": "uuid"},
+    "chain": {"type": "string", "format": "uuid", "description": "The container's isolation boundary"},
+    "seq": {"type": "integer", "minimum": 1},
+    "at": {"type": "string", "format": "date-time"},
+    "operation": {"type": "string"},
+    "outcome": {"enum": ["ok", "refused", "failed"]},
+    "code": {"type": "string"},
+    "request_id": {"type": "string", "format": "uuid"},
+    "channel": {"type": "string"},
+    "actor_id": {"type": ["string", "null"], "format": "uuid"},
+    "actor_kind": {"type": "string"},
+    "container_id": {"type": ["string", "null"], "format": "uuid"},
+    "resource_type": {"type": "string"},
+    "resource_id": {"type": "string"},
+    "decided_by": {"type": "string"},
+    "changed": {"type": "array", "items": {"type": "string"}, "description": "Field names only, never values"},
+    "prev_hash": {"type": "string"},
+    "hash": {"type": "string", "description": "SHA-256 of prev_hash, seq and the entry's canonical JSON"}
+  }
+}

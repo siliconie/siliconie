@@ -1,0 +1,116 @@
+"""Packages and their manifests. A package declares everything the kernel needs to know in one manifest; the
+kernel reads manifests and never inspects a package's code to find out what it offers.
+
+    # notes/manifest.py
+    manifest = Manifest(
+        name="notes", version="1.0.0",
+        requires={"kernel": ">=0.1"},
+        commands=[create_note, list_notes],
+        events=[NoteCreated],
+        listeners=[index_note],
+        permissions=["notes.note.create", "notes.note.read"],
+        settings=settings,
+    )
+
+A Django app ``notes`` with a ``notes.manifest`` module is loaded when the kernel starts.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from importlib import import_module
+from typing import Any, Callable, Mapping, Sequence
+
+from .contracts import registry
+from .errors import ConfigurationError
+from .events import events
+from .operations import operation_of, operations
+from .settings import Settings, declared
+
+_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
+@dataclass
+class Manifest:
+    name: str
+    version: str
+    requires: Mapping[str, str] = field(default_factory=dict)
+    commands: Sequence[Callable[..., Any]] = ()  # handlers marked with @command or @query
+    events: Sequence[type] = ()
+    listeners: Sequence[Callable[..., Any]] = ()
+    permissions: Sequence[str] = ()
+    settings: Settings | None = None
+    contracts: Sequence[type] = ()  # extension points this package offers
+    plugins: Sequence[type] = ()  # implementations this package provides
+
+
+installed: dict[str, Manifest] = {}
+
+
+def _owned(manifest: Manifest, name: str, what: str) -> None:
+    if not name.startswith(manifest.name + "."):
+        raise ConfigurationError(f"{manifest.name}: the {what} {name!r} must start with '{manifest.name}.'")
+
+
+def install(manifest: Manifest) -> None:
+    """Check a manifest and register what it declares."""
+    if not _NAME.match(manifest.name):
+        raise ConfigurationError(f"{manifest.name!r} is not a valid package name")
+    known = installed.get(manifest.name)
+    if known is manifest:
+        return
+    if known is not None:
+        raise ConfigurationError(f"two packages are named {manifest.name!r}")
+
+    permissions = set(manifest.permissions)
+    for p in permissions:
+        _owned(manifest, p, "permission")
+    ops = [operation_of(fn) for fn in manifest.commands]
+    for op in ops:
+        _owned(manifest, op.name, "operation")
+        if op.permission not in permissions:
+            raise ConfigurationError(f"{op.name} needs {op.permission!r}, which {manifest.name} does not declare")
+    for cls in manifest.events:
+        _owned(manifest, getattr(cls, "event_name", "?"), "event")
+    if manifest.settings is not None and manifest.settings.package != manifest.name:
+        raise ConfigurationError(f"{manifest.name}: its settings are declared for {manifest.settings.package!r}")
+    for cls in manifest.contracts:
+        _owned(manifest, cls.name, "contract")
+
+    for cls in manifest.contracts:
+        registry.declare(cls)
+    for cls in manifest.plugins:
+        registry.register(cls)
+    for cls in manifest.events:
+        events.declare(cls)
+    for fn in manifest.listeners:
+        events.listen(fn)
+    for op in ops:
+        operations.register(op)
+    if manifest.settings is not None:
+        declared.add(manifest.settings)
+    installed[manifest.name] = manifest
+
+
+def check_requirements() -> None:
+    for manifest in installed.values():
+        for name in manifest.requires:
+            if name not in installed:
+                raise ConfigurationError(f"{manifest.name} needs the package {name!r}, which is not installed")
+
+
+def load_installed() -> None:
+    """Install the manifest of every Django app that has one, the kernel first."""
+    from django.apps import apps
+
+    for app in apps.get_app_configs():
+        try:
+            module = import_module(f"{app.name}.manifest")
+        except ModuleNotFoundError as exc:
+            if exc.name == f"{app.name}.manifest":
+                continue
+            raise
+        manifest = getattr(module, "manifest", None)
+        if isinstance(manifest, Manifest):
+            install(manifest)
+    check_requirements()

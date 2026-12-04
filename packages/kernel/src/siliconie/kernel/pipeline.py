@@ -1,0 +1,217 @@
+"""The command pipeline. Every command and query runs through it, whatever channel it came from:
+
+1. Receive       the interface turns the request into an operation name and input
+2. Authenticate  the active authenticators prove the actor
+3. Container     the container is resolved with its path to the root, and must be active
+4. Validate      input is read into the operation's dataclass; unknown fields are refused
+5. Limit         rate limits and idempotency keys
+6. Authorize     every active authorizer is asked; any refusal wins; entitlements are checked
+7. Handle        the handler runs in one transaction, with the context bound and isolation set
+8. Record        the audit entry (and the handler's events) are written in that transaction
+9. Respond       the result as JSON-safe data
+
+A refusal at any step stops the operation and is audited. No plug-in can skip steps 2, 3, 6, 7 or 8.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+from typing import Any, Mapping
+from uuid import UUID
+
+from django.db import connection, transaction
+from django.utils import timezone
+
+from .audit import UNSCOPED_CHAIN, AuditEntry
+from .context import Context, bind
+from .contracts import Credentials, Decision, registry
+from .errors import Forbidden, Invalid, KernelError, Limited, NotEntitled, NotFound, Unauthenticated
+from .ids import new_id
+from .operations import Operation, operations
+from .refs import ANONYMOUS, ActorRef, ContainerRef, ResourceRef
+from .schema import dump, fingerprint, load
+
+
+@dataclass(frozen=True)
+class Request:
+    operation: str
+    input: Mapping[str, Any] | None = None
+    container: UUID | str | None = None
+    credentials: Credentials = field(default_factory=Credentials)
+    channel: str = "python"
+    locale: str = "en"
+    idempotency_key: str = ""
+    request_id: UUID = field(default_factory=new_id)
+
+
+@dataclass(frozen=True)
+class Response:
+    data: Any
+    request_id: UUID
+    replayed: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"data": self.data, "request_id": str(self.request_id)}
+
+
+@dataclass
+class _Trace:
+    """What is known so far, for the audit entry of a refusal."""
+
+    request: Request
+    op: Operation | None = None
+    actor: ActorRef | None = None
+    container: ContainerRef | None = None
+    resource: ResourceRef | None = None
+
+
+def execute(request: Request) -> Response:
+    trace = _Trace(request)
+    try:
+        op = operations.get(request.operation)
+        if op is None:
+            raise NotFound("No such operation.", code="unknown_operation")
+        trace.op = op
+
+        actor = authenticate(request.credentials)                                       # 2
+        trace.actor = actor
+        if actor.anonymous and not op.anonymous:
+            raise Unauthenticated()
+
+        container = _container(request.container)                                       # 3
+        trace.container = container
+        ctx = Context(actor=actor, container=container, request_id=request.request_id, now=timezone.now(),
+                      channel=request.channel, locale=request.locale, operation=op.name)
+
+        data = _input(op, request.input)                                                # 4
+
+        _limit(ctx, op, request)                                                        # 5
+        key, print_ = request.idempotency_key, ""
+        if op.kind == "command" and key:
+            print_ = fingerprint(op.name, request.input or {})
+            stored = registry.one("kernel.idempotency").recall(ctx, key, op.name, print_)
+            if stored is not None:
+                return Response(stored["response"], request.request_id, replayed=True)
+
+        resource = ResourceRef(op.resource, getattr(data, "id", None)) if op.resource else None
+        trace.resource = resource
+        decision = authorize(ctx, op.permission, resource)                              # 6
+        _entitle(ctx, op)
+
+        with transaction.atomic():                                                      # 7
+            isolate(ctx)
+            with bind(ctx):
+                result = op.handler(ctx, data) if op.input is not None else op.handler(ctx)
+                out = dump(result)
+                if op.kind == "command":                                                # 8
+                    _audit(trace, "ok", decided_by=decision.by)
+                    if key:
+                        registry.one("kernel.idempotency").remember(ctx, key, op.name, print_, out)
+        return Response(out, request.request_id)                                        # 9
+    except KernelError as exc:
+        _audit(trace, "refused", code=exc.code, decided_by=exc.decided_by)
+        raise
+    except Exception:
+        _audit(trace, "failed", code="internal")
+        raise
+
+
+# Steps --------------------------------------------------------------------------------------------------------
+
+def authenticate(credentials: Credentials) -> ActorRef:
+    for authenticator in registry.active("kernel.authentication"):
+        actor = authenticator.authenticate(credentials)
+        if actor is not None:
+            return actor
+    return ANONYMOUS
+
+
+def _container(raw: UUID | str | None) -> ContainerRef:
+    if raw is None or raw == "":
+        raise Invalid("Every request names its container.", code="container_required",
+                      fields={"container": "required"})
+    try:
+        cid = raw if isinstance(raw, UUID) else UUID(str(raw))
+    except ValueError:
+        raise Invalid(fields={"container": "uuid_expected"}) from None
+    found = registry.one("kernel.container_directory").resolve(cid)
+    if found is None or not found.active:
+        raise NotFound("No such container.", code="container_not_found")
+    return found
+
+
+def _input(op: Operation, raw: Mapping[str, Any] | None) -> Any:
+    if op.input is None:
+        if raw:
+            raise Invalid(fields={name: "unknown_field" for name in raw})
+        return None
+    return load(op.input, raw or {})
+
+
+def _limit(ctx: Context, op: Operation, request: Request) -> None:
+    if not op.limits:
+        return
+    limiter = registry.one("kernel.rate_limiter")
+    for limit in op.limits:
+        if limit.per == "container":
+            who = str(ctx.container.id)
+        elif limit.per == "address" or ctx.actor.anonymous:
+            who = request.credentials.address or "unknown"
+        else:
+            who = str(ctx.actor.id)
+        if not limiter.hit(f"{op.name}|{limit.per}|{who}|{limit.seconds}", limit.count, limit.seconds):
+            raise Limited()
+
+
+def authorize(ctx: Context, permission: str, resource: ResourceRef | None = None) -> Decision:
+    """Ask every active authorizer. Any refusal wins; if nobody allows, the answer is no."""
+    allowed: Decision | None = None
+    for authorizer in registry.active("kernel.authorizer"):
+        decision = authorizer.decide(ctx, permission, resource)
+        if decision is None:
+            continue
+        decision = replace(decision, by=authorizer.plugin or type(authorizer).__name__)
+        if not decision.allowed:
+            exc = Forbidden()
+            exc.decided_by = decision.by
+            raise exc
+        allowed = allowed or decision
+    if allowed is None:
+        exc = Forbidden()
+        exc.decided_by = "none"
+        raise exc
+    return allowed
+
+
+def visible(ctx: Context, permission: str, rows: Any) -> Any:
+    """Narrow a query's rows to those every active authorizer lets this actor see."""
+    for authorizer in registry.active("kernel.authorizer"):
+        rows = authorizer.filter(ctx, permission, rows)
+    return rows
+
+
+def _entitle(ctx: Context, op: Operation) -> None:
+    for judge in registry.active("kernel.entitlements"):
+        if judge.entitled(ctx, op.name) is False:
+            raise NotEntitled()
+
+
+def isolate(ctx: Context) -> None:
+    """Tell the database which container this transaction works in, for row-level security."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT set_config('siliconie.container', %s, true), set_config('siliconie.boundary', %s, true)",
+                       [str(ctx.container.id), str(ctx.container.boundary)])
+
+
+def _audit(trace: _Trace, outcome: str, *, code: str = "", decided_by: str = "") -> None:
+    """Write the audit entry: for every command that succeeded, and for every refusal or failure."""
+    op, actor, container, resource = trace.op, trace.actor, trace.container, trace.resource
+    entry = AuditEntry(
+        at=timezone.now(), operation=op.name if op else trace.request.operation[:200], outcome=outcome,  # type: ignore[arg-type]
+        request_id=trace.request.request_id, channel=trace.request.channel,
+        actor_id=actor.id if actor else None, actor_kind=actor.kind if actor else "",
+        container_id=container.id if container else None,
+        chain=container.boundary if container else UNSCOPED_CHAIN,
+        resource_type=resource.type if resource else "",
+        resource_id=str(resource.id) if resource and resource.id is not None else "",
+        code=code, decided_by=decided_by)
+    registry.one("kernel.audit_sink").write(entry)

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://siliconie.com/spec/kernel/error.schema.json",
+  "title": "Error",
+  "type": "object",
+  "required": ["error"],
+  "additionalProperties": false,
+  "properties": {
+    "error": {
+      "type": "object",
+      "required": ["code", "status", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {"type": "string", "description": "Stable code, such as forbidden or crm.contact.duplicate_email"},
+        "status": {"type": "integer", "enum": [401, 402, 403, 404, 409, 422, 429, 500]},
+        "message": {"type": "string", "description": "Translated, safe to show"},
+        "fields": {"type": "object", "additionalProperties": {"type": "string"}},
+        "request_id": {"type": "string", "format": "uuid"}
+      }
+    }
+  }
+}

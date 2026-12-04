@@ -1,0 +1,155 @@
+"""The contracts the kernel itself calls. The pipeline calls these on every request; packages implement them.
+
+- Authentication, container directory and authorizer are implemented by the identity, container and authority
+  packages. The kernel defines them because the pipeline must call them.
+- Audit sink, event bus, rate limiter and idempotency store have built-in implementations in the kernel.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Mapping
+from uuid import UUID
+
+from ..refs import ActorRef, ContainerRef, ResourceRef
+from .registry import Contract, Mode, contract
+
+if TYPE_CHECKING:
+    from ..audit import AuditEntry
+    from ..context import Context
+
+
+@dataclass(frozen=True)
+class Credentials:
+    """What a request carries to prove its actor: header-like values (such as ``authorization``) and the
+    caller's network address."""
+
+    values: Mapping[str, str] = field(default_factory=dict)
+    address: str = ""
+
+    def get(self, name: str, default: str = "") -> str:
+        return self.values.get(name.lower(), default)
+
+
+@contract
+class Authentication(Contract):
+    """Proves who the actor is. Implementations are tried in order; the first that recognises the credentials
+    answers. Return ``None`` when the credentials are not yours; raise ``Unauthenticated`` when they are yours
+    but wrong."""
+
+    name = "kernel.authentication"
+    mode = Mode.FIRST
+
+    def authenticate(self, credentials: Credentials) -> ActorRef | None:
+        raise NotImplementedError
+
+
+@contract
+class ContainerDirectory(Contract):
+    """Finds a container and its path to the root."""
+
+    name = "kernel.container_directory"
+    mode = Mode.ONE
+
+    def resolve(self, container_id: UUID) -> ContainerRef | None:
+        raise NotImplementedError
+
+
+@dataclass(frozen=True)
+class Decision:
+    allowed: bool
+    reason: str = ""
+    by: str = ""  # the authorizer that decided; filled in by the pipeline
+
+
+ALLOW = Decision(True)
+DENY = Decision(False)
+
+
+@contract
+class Authorizer(Contract):
+    """Decides whether an actor may use a permission, on a resource, in a container.
+
+    Every active authorizer is asked. ``None`` means no opinion. Any refusal wins; if nobody allows, the answer
+    is no.
+    """
+
+    name = "kernel.authorizer"
+    mode = Mode.ALL
+
+    def decide(self, ctx: Context, permission: str, resource: ResourceRef | None) -> Decision | None:
+        raise NotImplementedError
+
+    def filter(self, ctx: Context, permission: str, rows: Any) -> Any:
+        """Narrow a query to the rows this actor may see. The default allows all rows or none."""
+        decision = self.decide(ctx, permission, None)
+        if decision is None or decision.allowed:
+            return rows
+        return rows.none()
+
+
+@contract
+class Entitlements(Contract):
+    """Decides whether a container's entitlements include an operation. ``None`` means no opinion; with no
+    entitlements package installed, everything is included."""
+
+    name = "kernel.entitlements"
+    mode = Mode.ALL
+
+    def entitled(self, ctx: Context, operation: str) -> bool | None:
+        raise NotImplementedError
+
+
+@contract
+class AuditSink(Contract):
+    """Stores audit entries. Append-only."""
+
+    name = "kernel.audit_sink"
+    mode = Mode.ONE
+
+    def write(self, entry: AuditEntry) -> None:
+        raise NotImplementedError
+
+    def verify(self, chain: UUID) -> bool:
+        raise NotImplementedError
+
+
+@contract
+class EventBus(Contract):
+    """Carries events from the command that caused them to their listeners, at least once."""
+
+    name = "kernel.event_bus"
+    mode = Mode.ONE
+
+    def publish(self, ctx: Context, name: str, version: int, payload: dict[str, Any]) -> UUID:
+        raise NotImplementedError
+
+    def deliver(self, limit: int = 100) -> int:
+        """Hand pending events to their listeners. Returns how many events were completed."""
+        raise NotImplementedError
+
+
+@contract
+class RateLimiter(Contract):
+    """Counts hits per key within a window."""
+
+    name = "kernel.rate_limiter"
+    mode = Mode.ONE
+
+    def hit(self, key: str, limit: int, seconds: int) -> bool:
+        """Count one hit. Return False when the limit is already reached."""
+        raise NotImplementedError
+
+
+@contract
+class IdempotencyStore(Contract):
+    """Remembers the response to a write by its idempotency key, so a repeat returns the first response."""
+
+    name = "kernel.idempotency"
+    mode = Mode.ONE
+
+    def recall(self, ctx: Context, key: str, operation: str, fingerprint: str) -> Any | None:
+        """The stored response, or None. Raise ``Conflict`` when the key was used for a different request."""
+        raise NotImplementedError
+
+    def remember(self, ctx: Context, key: str, operation: str, fingerprint: str, response: Any) -> None:
+        raise NotImplementedError
