@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, command, query
+from siliconie.kernel import Context, Page, command, query
 
 from ..application import admin, profiles
 from ..domain.entities import ServiceAccount
@@ -116,6 +116,64 @@ def show_person(ctx: Context, data: PersonId) -> dict[str, Any]:
     return admin.describe(admin.person(data.id))
 
 
+@dataclass
+class PeopleQuery(Page):
+    status: str | None = None
+    text: str | None = None
+
+
+@query("identity.person.list", permission="identity.person.read", audiences=PLATFORM)
+def list_people(ctx: Context, data: PeopleQuery) -> dict[str, Any]:
+    """People across the platform, oldest first, a page at a time. ``text`` matches a name anywhere, or the
+    start of an email address, phone number or handle."""
+    return admin.people(ctx, data, status=data.status, text=data.text)
+
+
+@dataclass
+class NewPerson:
+    email: str
+    display_name: str = ""
+
+
+@command("identity.person.create", permission="identity.person.manage", audiences=PLATFORM)
+def create_person(ctx: Context, data: NewPerson) -> dict[str, Any]:
+    """Make an account for someone by email address. They are told, and sign in with a code sent there."""
+    found, created = admin.create_person(ctx, data.email, data.display_name)
+    return {"id": found.id, "created": created}
+
+
+@dataclass
+class UpdatePerson:
+    id: UUID
+    display_name: str | None = None
+    handle: str | None = None
+    locale: str | None = None
+
+
+@command("identity.person.update", permission="identity.person.manage", resource="identity.person",
+         audiences=PLATFORM)
+def update_person(ctx: Context, data: UpdatePerson) -> dict[str, Any]:
+    """Correct a person's name, handle or language. Not for your own account."""
+    found = admin.update_person(ctx, data.id, display_name=data.display_name, handle=data.handle,
+                                locale=data.locale)
+    return admin.describe(found)
+
+
+@command("identity.person.close", permission="identity.person.manage", resource="identity.person",
+         audiences=PLATFORM)
+def close_person(ctx: Context, data: PersonId) -> dict[str, Any]:
+    """Close a person's account for good, leaving a nameless record. Not for your own account."""
+    found = admin.close_person(ctx, data.id)
+    return {"id": found.id, "status": found.status}
+
+
+@query("identity.person.sessions.list", permission="identity.person.sessions", resource="identity.person",
+       audiences=PLATFORM)
+def person_sessions(ctx: Context, data: PersonId) -> list[dict[str, Any]]:
+    """A person's open sessions: when, from which device and address."""
+    return admin.person_sessions(ctx, data.id)
+
+
 @command("identity.person.lock", permission="identity.person.lock", resource="identity.person", audiences=PLATFORM)
 def lock_person(ctx: Context, data: PersonId) -> dict[str, Any]:
     """Lock a person out: they cannot sign in, and their sessions end now."""
@@ -146,5 +204,5 @@ def reset_factors(ctx: Context, data: PersonId) -> dict[str, Any]:
 
 
 OPERATIONS = [create_service_account, list_service_accounts, disable_service_account, issue_api_key, list_api_keys,
-              revoke_api_key, find_person, find_handle, show_person, lock_person, unlock_person, end_person_sessions,
-              reset_factors]
+              revoke_api_key, find_person, find_handle, show_person, list_people, create_person, update_person,
+              close_person, person_sessions, lock_person, unlock_person, end_person_sessions, reset_factors]

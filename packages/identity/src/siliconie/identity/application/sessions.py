@@ -39,7 +39,8 @@ def issue(ctx: Any, person_id: UUID, methods: list[str], assurance: int) -> tupl
     audience = ctx.audience or "member"
     session = Session(
         id=new_id(), person_id=person_id, token_hash=digest("session", token), audience=audience,
-        assurance=assurance, methods=methods, created_at=at, last_seen_at=at,
+        assurance=assurance, methods=methods, created_at=at, last_seen_at=at, device=ctx.user_agent[:200],
+        address=ctx.address[:64],
         expires_at=at + timedelta(seconds=seconds(by_audience(ctx, "identity.session.lifetime", audience))),
         idle_seconds=seconds(by_audience(ctx, "identity.session.idle", audience)))
     store().sessions.add(session)

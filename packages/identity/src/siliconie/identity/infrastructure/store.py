@@ -9,6 +9,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 
 from siliconie.kernel import plugin
 
@@ -50,6 +51,20 @@ class People(_Repository):
 
     def many(self, person_ids: Iterable[UUID]) -> list[e.Person]:
         return self._all(m.Person.objects.filter(id__in=list(person_ids)))
+
+    def page(self, after: str | None, limit: int, *, status: str | None = None,
+             text: str | None = None) -> list[e.Person]:
+        rows = m.Person.objects.all()
+        if status:
+            rows = rows.filter(status=status)
+        if text:
+            start = text.strip().lower()
+            handles = m.Handle.objects.filter(owner_kind=e.PERSON, value__startswith=start.removeprefix("@"))
+            rows = rows.filter(Q(display_name__icontains=text.strip()) | Q(identifiers__value__startswith=start)
+                               | Q(id__in=handles.values("owner_id"))).distinct()
+        if after:
+            rows = rows.filter(id__gt=after)
+        return self._all(rows.order_by("id")[:limit])
 
 
 class Handles:
@@ -216,6 +231,10 @@ class Sessions(_Repository):
 
     def of(self, person_id: UUID) -> list[e.Session]:
         return self._all(m.Session.objects.filter(person_id=person_id).order_by("created_at"))
+
+    def seen(self, person_id: UUID, *, since: datetime, other_than: UUID, device: str | None = None) -> bool:
+        rows = m.Session.objects.filter(person_id=person_id, created_at__gte=since).exclude(id=other_than)
+        return (rows.filter(device=device) if device is not None else rows).exists()
 
     def remove_all(self, person_id: UUID) -> None:
         m.Session.objects.filter(person_id=person_id).delete()

@@ -48,8 +48,8 @@ class IdentityTestCase(TestCase):
 
     # Calling -----------------------------------------------------------------------------------------------
 
-    def call(self, operation, data=None, *, token=None, key=None, audience="member", container=None):
-        values = {}
+    def call(self, operation, data=None, *, token=None, key=None, audience="member", container=None, agent=""):
+        values = {"user-agent": agent} if agent else {}
         if token:
             values["authorization"] = f"Bearer {token}"
         if key:
@@ -73,7 +73,7 @@ class IdentityTestCase(TestCase):
                                       created_at=now)
         return person
 
-    def sign_in(self, email="asha@example.com", password=PASSWORD, audience="member"):
+    def sign_in(self, email="asha@example.com", password=PASSWORD, audience="member", agent=""):
         ch = self.call("identity.sign_in.start", {"identifier": email}, audience=audience)
         return self.call("identity.sign_in.prove", {"challenge": ch["challenge"], "proof": password},
-                         audience=audience)
+                         audience=audience, agent=agent)

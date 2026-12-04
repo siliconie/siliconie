@@ -5,13 +5,16 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, Invalid, NotFound
+from siliconie.kernel import Address, Context, Forbidden, Invalid, NotFound, Page, page_of
+from siliconie.kernel.delivery import send
 from siliconie.kernel.ids import new_id
 
 from ..domain import rules
-from ..domain.entities import ACTIVE, LOCKED, PERSON, ApiKey, Person, ServiceAccount
-from .events import ApiKeyIssued, ApiKeyRevoked, CredentialChanged, PersonLocked, PersonUnlocked
+from ..domain.entities import ACTIVE, CLOSED, EMAIL, LOCKED, PERSON, ApiKey, Person, ServiceAccount
+from . import account as accounts, profiles
+from .events import AccountClosed, ApiKeyIssued, ApiKeyRevoked, CredentialChanged, PersonLocked, PersonUnlocked
 from .identifiers import parse
+from .signin import register
 from .ports import as_invalid, now, store
 from .sessions import end_sessions, issue_key
 from .tokens import revoke_all
@@ -95,6 +98,77 @@ def find_person(ctx: Context, identifier: str) -> UUID | None:
     return found.person_id if found else None
 
 
+def not_yourself(ctx: Context, person_id: UUID) -> None:
+    """Staff do not act on their own account through staff tools: they use their own account's operations."""
+    if ctx.actor.kind == "person" and ctx.actor.id == person_id:
+        raise Forbidden(code="not_on_yourself")
+
+
+def people(ctx: Context, page: Page, *, status: str | None, text: str | None) -> dict[str, Any]:
+    if status is not None and status not in (ACTIVE, LOCKED, CLOSED):
+        raise Invalid(fields={"status": "invalid"})
+    if text is not None and not 1 <= len(text.strip()) <= 100:
+        raise Invalid(fields={"text": "invalid"})
+    handles: dict[UUID, str] = {}
+
+    def fetch(after: str | None, limit: int) -> list[Person]:
+        found = store().people.page(after, limit, status=status, text=text)
+        handles.update(store().handles.of_many(PERSON, [p.id for p in found]))
+        return found
+
+    return page_of(ctx, fetch, page, lambda p: {"id": p.id, "display_name": p.display_name, "status": p.status,
+                                                "handle": handles.get(p.id), "created_at": p.created_at})
+
+
+def create_person(ctx: Context, email: str, display_name: str) -> tuple[Person, bool]:
+    """A person with this email address, made if there is none, and told they can sign in with it."""
+    kind, value = parse(email)
+    if kind != EMAIL:
+        raise Invalid(fields={"email": "identifier_expected"})
+    with as_invalid():
+        display_name = rules.check_display_name(display_name)
+    found = store().identifiers.find(value)
+    if found is not None:
+        return person(found.person_id), False
+    created, _ident = register(ctx, kind, value, display_name)
+    ctx.changed("person", resource=created.id)
+    send(ctx, Address("email", value), "identity.welcome", {"name": display_name})
+    return created, True
+
+
+def update_person(ctx: Context, person_id: UUID, *, display_name: str | None, handle: str | None,
+                  locale: str | None) -> Person:
+    not_yourself(ctx, person_id)
+    found, fields = person(person_id), []
+    with as_invalid():
+        if display_name is not None:
+            found.display_name = rules.check_display_name(display_name)
+            fields.append("display_name")
+        if locale is not None:
+            found.locale = rules.check_locale(locale)
+            fields.append("locale")
+    store().people.save(found)
+    if handle is not None:
+        profiles.set_handle(PERSON, found.id, handle)
+        fields.append("handle")
+    profiles.changed(ctx, PERSON, found.id, fields)
+    return found
+
+
+def close_person(ctx: Context, person_id: UUID) -> Person:
+    not_yourself(ctx, person_id)
+    found = person(person_id)
+    if found.status != CLOSED:
+        accounts.close(found)
+        ctx.emit(AccountClosed(person=found.id))
+    ctx.changed("status", resource=found.id)
+    return found
+
+
+def person_sessions(ctx: Context, person_id: UUID) -> list[dict[str, Any]]:
+    return [accounts.shown_session(s) for s in store().sessions.current(person(person_id).id, now())]
+
+
 def person(person_id: UUID) -> Person:
     found = store().people.get(person_id)
     if found is None:
@@ -116,6 +190,7 @@ def describe(found: Person) -> dict[str, Any]:
 
 
 def lock(ctx: Context, person_id: UUID) -> Person:
+    not_yourself(ctx, person_id)
     found = person(person_id)
     if found.status == ACTIVE:
         found.status = LOCKED
@@ -127,6 +202,7 @@ def lock(ctx: Context, person_id: UUID) -> Person:
 
 
 def unlock(ctx: Context, person_id: UUID) -> Person:
+    not_yourself(ctx, person_id)
     found = person(person_id)
     if found.status == LOCKED:
         found.status = ACTIVE
@@ -137,10 +213,12 @@ def unlock(ctx: Context, person_id: UUID) -> Person:
 
 
 def end_person_sessions(ctx: Context, person_id: UUID) -> int:
+    not_yourself(ctx, person_id)
     return end_sessions(person(person_id).id)
 
 
 def reset_factors(ctx: Context, person_id: UUID) -> None:
+    not_yourself(ctx, person_id)
     found = person(person_id)
     store().credentials.remove(found.id, ["totp", "recovery_code"])
     end_sessions(found.id)

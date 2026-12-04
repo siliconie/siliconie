@@ -13,6 +13,10 @@ from .entities import ApiKey, Challenge, Credential, Identifier, Link, Person, P
 class People(Protocol):
     def get(self, person_id: UUID) -> Person | None: ...
     def many(self, person_ids: Iterable[UUID]) -> list[Person]: ...
+    def page(self, after: str | None, limit: int, *, status: str | None = None,
+             text: str | None = None) -> list[Person]:
+        """People in id order after ``after``. ``text`` matches a name anywhere, or the start of an identifier
+        or handle."""
     def add(self, person: Person) -> None: ...
     def save(self, person: Person) -> None: ...
 
@@ -90,6 +94,8 @@ class Sessions(Protocol):
         """Sessions not ended or expired, newest first."""
     def of(self, person_id: UUID) -> list[Session]:
         """Every session, oldest first."""
+    def seen(self, person_id: UUID, *, since: datetime, other_than: UUID, device: str | None = None) -> bool:
+        """Whether the person had another session since then (from this device, if one is named)."""
     def remove_all(self, person_id: UUID) -> None: ...
 
 

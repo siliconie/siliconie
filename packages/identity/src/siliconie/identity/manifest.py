@@ -5,6 +5,7 @@ from siliconie.kernel import (CONTAINER, PLATFORM, Bool, Choice, Duration, Manif
 from . import __version__
 from .application.authenticators import PLUGINS as AUTHENTICATORS, Authenticator
 from .application.events import ALL as EVENTS
+from .application.notices import KINDS as NOTICES, LISTENERS
 from .application.oidc import OidcClient
 from .application.passwords import BreachedPasswords
 from .application.personal import erase_person, export_person
@@ -49,13 +50,16 @@ settings = Settings("identity", [
     Number("code.attempts", default=5, minimum=1, maximum=20, scope=PLATFORM),
     Duration("api_key.max_lifetime", default="365d", minimum="1d", maximum="3650d", scope=CONTAINER),
     Duration("personal_token.max_lifetime", default="90d", minimum="1d", maximum="365d", scope=PLATFORM),
+    Many("notices", default=list(NOTICES), choices=NOTICES, scope=PLATFORM,
+         label="Security notices people are sent"),
 ])
 
 ME = ["identity.me.read", "identity.me.update", "identity.me.factors", "identity.me.sessions", "identity.me.close",
       "identity.me.tokens", "identity.session.step_up", "identity.session.end"]
 ANONYMOUS = ["identity.sign_in", "identity.sign_up", "identity.recovery"]
 SERVICE = ["identity.service_account.manage", "identity.service_account.read", "identity.api_key.manage"]
-PEOPLE = ["identity.person.read", "identity.person.lock", "identity.person.sessions", "identity.person.factors"]
+PEOPLE = ["identity.person.read", "identity.person.manage", "identity.person.lock", "identity.person.sessions",
+          "identity.person.factors"]
 
 manifest = Manifest(
     name="identity",
@@ -65,6 +69,7 @@ manifest = Manifest(
     plugins=[DjangoStore, Argon2Hasher, *AUTHENTICATORS, PwnedPasswordsRange, HttpOidcClient, *ACTORS],
     commands=[*SIGN_IN, *ACCOUNT, *ADMIN],
     events=EVENTS,
+    listeners=LISTENERS,
     permissions=[*ANONYMOUS, *ME, *SERVICE, *PEOPLE],
     settings=settings,
     roles=[
@@ -94,5 +99,36 @@ manifest = Manifest(
                  translations={"sw": ("Umealikwa",
                                       "Ingia kwa anwani hii na nambari {{ code }}. Itaisha muda baada ya dakika "
                                       "{{ minutes }}.")}),
+        Template("identity.welcome", subject="An account was made for you",
+                 body="Hello {{ name }}. An account was made for you with this address. To sign in, enter this "
+                      "address and ask for a code to be sent here.",
+                 translations={"sw": ("Akaunti imeundwa kwa ajili yako",
+                                      "Habari {{ name }}. Akaunti imeundwa kwa ajili yako kwa anwani hii. Ili "
+                                      "kuingia, weka anwani hii na uombe nambari itumwe hapa.")}),
+        Template("identity.notice.new_device", subject="New sign-in to your account",
+                 body="Your account was signed in to from {{ device }} at {{ address }} on {{ when }}. If this was "
+                      "you, there is nothing to do. If not, change your password and end your other sessions.",
+                 translations={"sw": ("Kuingia kupya kwenye akaunti yako",
+                                      "Akaunti yako imeingiwa kutoka {{ device }} kwenye {{ address }} tarehe "
+                                      "{{ when }}. Kama ni wewe, hakuna la kufanya. Kama si wewe, badilisha "
+                                      "nenosiri lako na umalize vipindi vingine.")}),
+        Template("identity.notice.credentials", subject="How you sign in has changed",
+                 body="On {{ when }} your sign-in method \"{{ method }}\" was changed ({{ change }}). If this was "
+                      "not you, recover your account now.",
+                 translations={"sw": ("Njia yako ya kuingia imebadilika",
+                                      "Tarehe {{ when }} njia yako ya kuingia \"{{ method }}\" ilibadilishwa "
+                                      "({{ change }}). Kama si wewe, rejesha akaunti yako sasa.")}),
+        Template("identity.notice.identifier", subject="An address was added to your account",
+                 body="On {{ when }} a new {{ kind }} was added to your account. If this was not you, recover your "
+                      "account now.",
+                 translations={"sw": ("Anwani imeongezwa kwenye akaunti yako",
+                                      "Tarehe {{ when }} {{ kind }} mpya iliongezwa kwenye akaunti yako. Kama si "
+                                      "wewe, rejesha akaunti yako sasa.")}),
+        Template("identity.notice.token", subject="An access token was made",
+                 body="On {{ when }} an access token was made for your account. If this was not you, revoke it and "
+                      "recover your account now.",
+                 translations={"sw": ("Tokeni ya ufikiaji imeundwa",
+                                      "Tarehe {{ when }} tokeni ya ufikiaji iliundwa kwa akaunti yako. Kama si "
+                                      "wewe, ifute na urejeshe akaunti yako sasa.")}),
     ],
 )

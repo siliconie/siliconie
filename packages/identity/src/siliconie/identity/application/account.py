@@ -177,9 +177,13 @@ def renew_recovery_codes(ctx: Context) -> list[str]:
 
 def sessions(ctx: Context) -> list[dict[str, Any]]:
     person, current = me(ctx), session_of(ctx.actor)
-    return [{"id": s.id, "audience": s.audience, "assurance": s.assurance, "methods": s.methods,
-             "created_at": s.created_at, "last_seen_at": s.last_seen_at, "expires_at": s.expires_at,
-             "current": s.id == current} for s in store().sessions.current(person.id, now())]
+    return [{**shown_session(s), "current": s.id == current} for s in store().sessions.current(person.id, now())]
+
+
+def shown_session(s: Any) -> dict[str, Any]:
+    return {"id": s.id, "audience": s.audience, "assurance": s.assurance, "methods": s.methods,
+            "device": s.device, "address": s.address, "created_at": s.created_at, "last_seen_at": s.last_seen_at,
+            "expires_at": s.expires_at}
 
 
 def end_session(ctx: Context, session_id: UUID) -> None:
