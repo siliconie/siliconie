@@ -223,3 +223,60 @@ def input_type(fn: Any) -> type | None:
     if tp is None or not dataclasses.is_dataclass(tp):
         raise TypeError(f"{fn.__qualname__}: the input parameter must be annotated with a dataclass")
     return tp
+
+
+def json_schema(tp: Any) -> dict[str, Any]:
+    """The JSON Schema (draft 2020-12) of a type ``load`` reads or ``dump`` writes. Unknown fields are refused,
+    as ``load`` refuses them."""
+    if tp is Any or tp is None:
+        return {}
+    if tp is type(None):
+        return {"type": "null"}
+    origin = get_origin(tp)
+    if origin in (Union, types.UnionType):
+        arms = [json_schema(a) for a in get_args(tp)]
+        return {"anyOf": arms}
+    if origin is Literal:
+        return {"enum": list(get_args(tp))}
+    if origin in (list, tuple, set, frozenset) or tp in (list, tuple, set, frozenset):
+        args = get_args(tp)
+        out: dict[str, Any] = {"type": "array", "items": json_schema(args[0] if args else Any)}
+        if origin in (set, frozenset):
+            out["uniqueItems"] = True
+        return out
+    if origin is dict or tp is dict:
+        args = get_args(tp)
+        return {"type": "object", "additionalProperties": json_schema(args[1] if len(args) == 2 else Any)}
+    if dataclasses.is_dataclass(tp):
+        hints = get_type_hints(tp)
+        props: dict[str, Any] = {}
+        required = []
+        for f in dataclasses.fields(tp):
+            if not f.init:
+                continue
+            prop = json_schema(hints[f.name])
+            if f.default is not dataclasses.MISSING:
+                prop["default"] = dump(f.default)
+            elif f.default_factory is dataclasses.MISSING:
+                required.append(f.name)
+            props[f.name] = prop
+        out = {"type": "object", "properties": props, "additionalProperties": False}
+        if required:
+            out["required"] = required
+        if tp.__doc__ and not tp.__doc__.startswith(tp.__name__ + "("):
+            out["description"] = tp.__doc__.strip()
+        return out
+    if isinstance(tp, type) and issubclass(tp, enum.Enum):
+        return {"enum": [dump(m.value) for m in tp]}
+    simple = {bool: {"type": "boolean"}, int: {"type": "integer"}, float: {"type": "number"},
+              str: {"type": "string"}, UUID: {"type": "string", "format": "uuid"},
+              Decimal: {"type": "string", "pattern": r"^-?\d+(\.\d+)?$"},
+              datetime: {"type": "string", "format": "date-time"}, date: {"type": "string", "format": "date"}}
+    if tp in simple:
+        return dict(simple[tp])
+    raise TypeError(f"the kernel cannot describe the type {tp!r}")
+
+
+def output_type(fn: Any) -> Any:
+    """The declared result type of a handler, or ``Any`` when it does not say."""
+    return typing.get_type_hints(fn).get("return", Any)

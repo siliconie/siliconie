@@ -190,3 +190,16 @@ def show_capabilities(ctx: Context) -> list[dict[str, str]]:
     from .client import capabilities
 
     return capabilities(ctx)
+
+
+@dataclass
+class DescribeOperations:
+    package: str = ""
+
+
+@query("kernel.operations.describe", permission="kernel.capabilities.read", anonymous=True)
+def describe_operations(ctx: Context, data: DescribeOperations) -> dict[str, Any]:
+    """The JSON Schema of every operation clients can call, for generated clients."""
+    from .describe import describe
+
+    return describe([data.package] if data.package else None)
