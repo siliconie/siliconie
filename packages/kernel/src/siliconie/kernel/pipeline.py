@@ -26,7 +26,8 @@ from .context import Context, bind
 from .contracts import Credentials, Decision, registry
 from .errors import Forbidden, Invalid, KernelError, Limited, NotEntitled, NotFound, Unauthenticated
 from .ids import new_id
-from .operations import Operation, operations
+from .operations import Limit, Operation, operations
+from .packages import enabled
 from .refs import ANONYMOUS, SYSTEM, ActorRef, ContainerRef, ResourceRef
 from .schema import dump, fingerprint, load
 
@@ -62,6 +63,7 @@ class _Trace:
     actor: ActorRef | None = None
     container: ContainerRef | None = None
     resource: ResourceRef | None = None
+    ctx: Context | None = None
 
 
 def execute(request: Request, *, system: bool = False) -> Response:
@@ -81,8 +83,11 @@ def execute(request: Request, *, system: bool = False) -> Response:
 
         container = _container(request.container)                                       # 3
         trace.container = container
+        if not enabled(op.package, container):
+            raise NotFound("No such operation.", code="unknown_operation")
         ctx = Context(actor=actor, container=container, request_id=request.request_id, now=timezone.now(),
                       channel=request.channel, locale=request.locale, operation=op.name)
+        trace.ctx = ctx
 
         data = _input(op, request.input)                                                # 4
 
@@ -151,11 +156,24 @@ def _input(op: Operation, raw: Mapping[str, Any] | None) -> Any:
     return load(op.input, raw or {})
 
 
+def _limits(ctx: Context, op: Operation) -> list[Limit]:
+    """The operation's declared limits, plus a tighter one a container may set in ``kernel.rate_limits``:
+    ``{"notes.note.create": {"count": 10, "seconds": 60}}``. A container can tighten a limit, never loosen it."""
+    from .settings import resolve
+
+    limits = list(op.limits)
+    extra = (resolve("kernel.rate_limits", ctx.container) or {}).get(op.name)
+    if isinstance(extra, dict) and isinstance(extra.get("count"), int) and isinstance(extra.get("seconds"), int):
+        limits.append(Limit(max(extra["count"], 1), max(extra["seconds"], 1), "actor"))
+    return limits
+
+
 def _limit(ctx: Context, op: Operation, request: Request) -> None:
-    if not op.limits:
+    limits = _limits(ctx, op)
+    if not limits:
         return
     limiter = registry.one("kernel.rate_limiter")
-    for limit in op.limits:
+    for limit in limits:
         if limit.per == "container":
             who = str(ctx.container.id)
         elif limit.per == "address" or ctx.actor.anonymous:
@@ -212,6 +230,10 @@ def isolate(ctx: Context) -> None:
 def _audit(trace: _Trace, outcome: str, *, code: str = "", decided_by: str = "") -> None:
     """Write the audit entry: for every command that succeeded, and for every refusal or failure."""
     op, actor, container, resource = trace.op, trace.actor, trace.container, trace.resource
+    notes = trace.ctx.notes if trace.ctx is not None and outcome == "ok" else None
+    resource_id = str(resource.id) if resource and resource.id is not None else ""
+    if notes is not None and notes.resource_id:
+        resource_id = notes.resource_id
     entry = AuditEntry(
         at=timezone.now(), operation=op.name if op else trace.request.operation[:200], outcome=outcome,  # type: ignore[arg-type]
         request_id=trace.request.request_id, channel=trace.request.channel,
@@ -219,6 +241,6 @@ def _audit(trace: _Trace, outcome: str, *, code: str = "", decided_by: str = "")
         container_id=container.id if container else None,
         chain=container.boundary if container else UNSCOPED_CHAIN,
         resource_type=resource.type if resource else "",
-        resource_id=str(resource.id) if resource and resource.id is not None else "",
-        code=code, decided_by=decided_by)
+        resource_id=resource_id[:200], code=code, decided_by=decided_by,
+        changed=tuple(sorted(notes.changed)) if notes is not None else ())
     registry.one("kernel.audit_sink").write(entry)

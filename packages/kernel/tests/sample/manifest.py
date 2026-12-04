@@ -28,6 +28,7 @@ class NoteId:
 @command("sample.note.create", permission="sample.note.create", resource="sample.note")
 def create_note(ctx: Context, data: NewNote) -> dict:
     note = Note.objects.create(title=data.title)
+    ctx.changed("title", resource=note.id)
     ctx.emit(NoteCreated(note=note.id, title=note.title))
     if data.fail:
         raise Conflict(code="sample_failure")

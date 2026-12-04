@@ -101,10 +101,26 @@ def install(manifest: Manifest) -> None:
 
 
 def check_requirements() -> None:
+    from .versions import satisfies
+
     for manifest in installed.values():
-        for name in manifest.requires:
-            if name not in installed:
+        for name, spec in manifest.requires.items():
+            found = installed.get(name)
+            if found is None:
                 raise ConfigurationError(f"{manifest.name} needs the package {name!r}, which is not installed")
+            if spec and not satisfies(found.version, spec):
+                raise ConfigurationError(
+                    f"{manifest.name} needs {name} {spec}, but {name} {found.version} is installed")
+
+
+def enabled(package: str, container: Any) -> bool:
+    """Whether a package's operations are offered in a container. The kernel is always on; others can be turned
+    off per container with the setting ``kernel.packages.disabled``, which containers below inherit."""
+    if package == "kernel":
+        return True
+    from .settings import resolve
+
+    return package not in (resolve("kernel.packages.disabled", container) or [])
 
 
 def load_installed() -> None:

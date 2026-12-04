@@ -1,0 +1,63 @@
+from django.test import SimpleTestCase
+
+from siliconie.kernel import ConfigurationError, Limited, NotFound, Invalid
+from siliconie.kernel.models import AuditRecord
+from siliconie.kernel.packages import Manifest, check_requirements, installed
+from siliconie.kernel.testing import KernelTestCase
+from siliconie.kernel.versions import satisfies
+
+
+class Versions(SimpleTestCase):
+    def test_ranges(self):
+        self.assertTrue(satisfies("1.2.0", ">=1.0,<2"))
+        self.assertFalse(satisfies("2.0", ">=1.0,<2"))
+        self.assertTrue(satisfies("1.0.0", "==1"))
+        self.assertTrue(satisfies("0.1.0.dev0", "<0.1"))
+        self.assertFalse(satisfies("1.0rc1", ">=1.0"))
+        self.assertTrue(satisfies("1.4", "!=1.3"))
+        with self.assertRaises(ConfigurationError):
+            satisfies("1.0", "~1.0")
+
+    def test_a_requirement_out_of_range_is_refused(self):
+        installed["needy"] = Manifest(name="needy", version="1.0", requires={"kernel": ">=9"})
+        try:
+            with self.assertRaises(ConfigurationError):
+                check_requirements()
+        finally:
+            del installed["needy"]
+
+
+class PerContainer(KernelTestCase):
+    def setUp(self):
+        super().setUp()
+        self.org = self.directory.add()
+        self.team = self.directory.add("team", parent=self.org, isolating=False)
+        self.token, self.actor = self.auth.issue()
+        for c in (self.org, self.team):
+            for p in ("sample.note.create", "sample.note.read", "kernel.settings.change"):
+                self.grants.grant(self.actor, p, c)
+
+    def set(self, container, key, value):
+        self.call("kernel.settings.set", {"key": key, "value": value}, token=self.token, container=container)
+
+    def test_a_package_turned_off_is_hidden_below(self):
+        self.set(self.org, "kernel.packages.disabled", ["sample"])
+        for c in (self.org, self.team):
+            with self.assertRaises(NotFound):
+                self.call("sample.note.list", token=self.token, container=c)
+
+    def test_the_kernel_cannot_be_turned_off(self):
+        with self.assertRaises(Invalid):
+            self.set(self.org, "kernel.packages.disabled", ["kernel"])
+
+    def test_handlers_add_detail_to_the_audit_entry(self):
+        out = self.call("sample.note.create", {"title": "x"}, token=self.token, container=self.org).data
+        entry = AuditRecord.objects.get(operation="sample.note.create")
+        self.assertEqual((entry.changed, entry.resource_id), (["title"], out["id"]))
+
+    def test_a_container_can_tighten_a_rate_limit(self):
+        self.set(self.org, "kernel.rate_limits", {"sample.note.create": {"count": 2, "seconds": 60}})
+        for _ in range(2):
+            self.call("sample.note.create", {"title": "x"}, token=self.token, container=self.team)
+        with self.assertRaises(Limited):
+            self.call("sample.note.create", {"title": "x"}, token=self.token, container=self.team)

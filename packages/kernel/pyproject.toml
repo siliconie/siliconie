@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-kernel"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "The Siliconie Framework kernel: contracts, the command pipeline, settings, audit and events."
 readme = "README.md"
 license = "Apache-2.0"

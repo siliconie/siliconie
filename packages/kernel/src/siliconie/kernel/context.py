@@ -4,12 +4,20 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Iterator
 from uuid import UUID
 
 from .refs import ActorRef, ContainerRef
+
+
+@dataclass
+class AuditNotes:
+    """What a handler tells the audit entry: the names of fields it changed, and the id of a record it made."""
+
+    changed: set[str] = field(default_factory=set)
+    resource_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -21,6 +29,13 @@ class Context:
     channel: str = "python"
     locale: str = "en"
     operation: str = ""
+    notes: AuditNotes = field(default_factory=AuditNotes, compare=False, repr=False)
+
+    def changed(self, *fields: str, resource: Any = None) -> None:
+        """Record what this command changed, for its audit entry: field names only, never values."""
+        self.notes.changed.update(fields)
+        if resource is not None:
+            self.notes.resource_id = str(resource)
 
     def settings(self, key: str) -> Any:
         """The value of a declared setting, resolved for this context's container."""
