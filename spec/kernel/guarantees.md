@@ -32,3 +32,20 @@ plug-ins in `tests/test_conformance.py`.
 | --- | --- | --- |
 | 16 | A request through one audience's interface reaches only that audience's operations, and the ones naming no audience | `Interfaces.test_an_interface_offers_only_its_audiences_operations` |
 | 17 | An audience never grants anything: the authorizers decide every call | `Interfaces.test_the_context_knows_the_interface` (refused until granted) |
+
+## Package layers
+
+Every package keeps its code in four layers: `domain`, `application`, `infrastructure` and `interface`. Wiring
+(`manifest.py`, `apps.py`, `models.py`, `migrations/`, `management/`) stays at the package root. Dependencies
+point inward:
+
+| Layer | May import |
+| --- | --- |
+| `domain` | The standard library and its own `domain` |
+| `application` | Its own `domain` and `application`, and the kernel |
+| `infrastructure` | Its own `domain`, `application` and `infrastructure`, the kernel, Django and third-party libraries |
+| `interface` | Its own `domain`, `application` and `interface`, and the kernel |
+
+No layer imports the root wiring. Another Siliconie package is reached only through its `interface`, and never
+from the domain. A package MUST include a subclass of `siliconie.kernel.testing.LayerTests` naming itself, which
+fails on any missing layer or any import that breaks these rules.

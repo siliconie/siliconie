@@ -273,3 +273,16 @@ def sign(purpose: str, data: bytes) -> str:
 
 def verify(purpose: str, data: bytes, signature: str) -> bool:
     return registry.one("kernel.signing_keys").verify(purpose, data, signature)
+
+
+# Digests -----------------------------------------------------------------------------------------------------
+
+def digest(purpose: str, value: str | bytes) -> str:
+    """A keyed one-way hash, for looking up tokens and codes without storing them. The key comes from
+    ``SECRET_KEY`` and the purpose, so the same value under two purposes gives unrelated digests."""
+    from django.conf import settings
+
+    _check_purpose(purpose)
+    key = hashlib.sha256(f"siliconie|{purpose}|{settings.SECRET_KEY}".encode()).digest()
+    data = value.encode() if isinstance(value, str) else value
+    return hmac.new(key, data, hashlib.sha256).hexdigest()

@@ -6,11 +6,12 @@ can be tested without the core packages. ``AttackTests`` generates security test
 from __future__ import annotations
 
 import secrets
+import unittest
 from contextlib import ExitStack
 from typing import Any
 from uuid import UUID
 
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
 from .contracts import (ALLOW, Authentication, Authorizer, ContainerDirectory, Credentials, Decision, plugin,
                         registry)
@@ -194,3 +195,29 @@ class AttackTests(KernelTestCase):
                     self.call(op.name, {}, token=token, container=None)
                 with self.assertRaises(NotFound):
                     self.call(op.name, {}, token=token, container=new_id())
+
+
+class LayerTests(SimpleTestCase):
+    """Checks a package keeps to its four layers (see ``siliconie.kernel.layers``). Subclass it and name the package:
+
+        class IdentityLayers(LayerTests):
+            package = "siliconie.identity"
+    """
+
+    package = ""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if not cls.package:
+            raise unittest.SkipTest("no package named")
+        super().setUpClass()
+
+    def test_every_layer_is_present(self) -> None:
+        from .layers import missing_layers
+
+        self.assertEqual(missing_layers(self.package), [])
+
+    def test_dependencies_point_inward(self) -> None:
+        from .layers import check
+
+        self.assertEqual([str(v) for v in check(self.package)], [])
