@@ -1,5 +1,6 @@
 """The kernel's own manifest: its contracts, built-in plug-ins, operations and events."""
 from . import __version__
+from .messages import FIELD_MESSAGES, MESSAGES
 from .audiences import MANAGE, MEMBER, PLATFORM, Role
 from .builtins import DatabaseAuditSink, DjangoCache, DatabaseEventBus, DatabaseIdempotencyStore, MemoryRateLimiter
 from .contracts import (AuditSink, Authentication, Cache, Authorizer, ContainerDirectory, Entitlements, EventBus,
@@ -24,6 +25,8 @@ settings = Settings("kernel", [
 ])
 
 manifest = Manifest(
+    messages=MESSAGES,
+    field_messages=FIELD_MESSAGES,
     name="kernel",
     version=__version__,
     contracts=[Authentication, ContainerDirectory, Authorizer, Entitlements, AuditSink, EventBus, RateLimiter,

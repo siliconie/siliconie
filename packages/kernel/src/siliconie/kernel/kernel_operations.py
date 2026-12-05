@@ -51,9 +51,11 @@ def _setting(key: str):
 
 
 def _view(key: str, ctx: Context) -> dict[str, Any]:
+    from .settings import describe
+
     r = explain(key, ctx.container)
     return {"key": r.key, "value": r.value, "source": r.source, "locked_by": r.locked_by,
-            "locked_here": r.locked_by == ctx.container.id}
+            "locked_here": r.locked_by == ctx.container.id, **describe(_setting(key))}
 
 
 def _check_change(ctx: Context, key: str):

@@ -2,8 +2,10 @@
 from siliconie.kernel import Manifest
 
 from . import __version__
+from .messages import MESSAGES
 
 manifest = Manifest(
+    messages=MESSAGES,
     name="http",
     summary="Every operation over one JSON endpoint, with browser sessions and a generated TypeScript SDK.",
     tier="supporting",

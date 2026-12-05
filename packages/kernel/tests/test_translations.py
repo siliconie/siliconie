@@ -3,7 +3,7 @@ from pathlib import Path
 
 from django.test import SimpleTestCase
 
-from siliconie.kernel import Forbidden, NotFound
+from siliconie.kernel import ConfigurationError, Conflict, Forbidden, Invalid, NotFound
 from siliconie.kernel.testing import KernelTestCase
 
 KERNEL = Path(__import__("siliconie.kernel", fromlist=["x"]).__file__).parent
@@ -36,3 +36,41 @@ class ErrorLanguage(KernelTestCase):
                             locale="sw"))
         self.assertEqual(caught.exception.to_dict()["error"]["message"], "Operesheni hii haipo.")
         self.assertEqual(str(caught.exception), "No such operation.")
+
+
+class Explained(KernelTestCase):
+    """Packages explain their codes in their manifests; an error raised with only a code still has words."""
+
+    def setUp(self):
+        from siliconie.kernel import errors
+
+        self.errors = errors
+        self.saved = dict(errors.messages), dict(errors.field_messages)
+        errors.explain(errors.messages, "sample", {"sample_taken": "This sample is taken."})
+
+    def tearDown(self):
+        self.errors.messages.clear()
+        self.errors.messages.update(self.saved[0])
+        self.errors.field_messages.clear()
+        self.errors.field_messages.update(self.saved[1])
+
+    def test_a_code_alone_gets_its_packages_message(self):
+        self.assertEqual(Conflict(code="sample_taken").to_dict()["error"]["message"], "This sample is taken.")
+        self.assertEqual(str(Conflict(code="sample_taken")), "This sample is taken.")
+        # a message given where the error is raised still wins, and unknown codes keep the class's own
+        self.assertEqual(Conflict("Given.", code="sample_taken").to_dict()["error"]["message"], "Given.")
+        self.assertEqual(Conflict(code="nobody_knows").to_dict()["error"]["message"],
+                         "This conflicts with the current state.")
+
+    def test_each_refused_field_is_explained_in_the_callers_language(self):
+        body = Invalid(fields={"name": "required", "size": "very odd", "x": "no_such_code"}).to_dict()["error"]
+        self.assertEqual(body["fields"], {"name": "required", "size": "very odd", "x": "no_such_code"})
+        self.assertEqual(body["field_messages"], {"name": "This is required.", "size": "very odd",
+                                                  "x": "This value is not valid."})
+        sw = Invalid(fields={"name": "required"}).to_dict(locale="sw")["error"]
+        self.assertEqual(sw["field_messages"], {"name": "Hii inahitajika."})
+
+    def test_two_packages_cannot_explain_a_code_differently(self):
+        self.errors.explain(self.errors.messages, "other", {"sample_taken": "This sample is taken."})
+        with self.assertRaises(ConfigurationError):
+            self.errors.explain(self.errors.messages, "other", {"sample_taken": "Something else."})

@@ -253,3 +253,12 @@ def _explain(key: str, container: Any) -> Resolved:
 
 def resolve(key: str, container: Any) -> Any:
     return explain(key, container).value
+
+
+def describe(setting: Setting) -> dict[str, Any]:
+    """What a client needs to show and edit a setting: its type, words, scope, default and choices."""
+    out: dict[str, Any] = {"type": type(setting).__name__.lower(), "label": str(setting.label or setting.key),
+                           "scope": setting.scope, "default": setting.default}
+    if isinstance(setting, (Choice, Many)):
+        out["choices"] = _options(setting.choices)
+    return out

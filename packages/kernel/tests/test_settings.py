@@ -28,6 +28,11 @@ class Settings(KernelTestCase):
         self.assertIsNone(rows["sample.greeting"]["source"])
         self.assertEqual(rows["sample.session"]["value"], 86400)
 
+    def test_each_setting_says_how_to_edit_it(self):
+        row = self.show(self.team)["sample.greeting"]
+        self.assertEqual((row["type"], row["default"], row["scope"]), ("text", "hello", "container"))
+        self.assertTrue(row["label"])
+
     def test_the_nearest_value_wins(self):
         self.set(self.platform, "sample.greeting", "karibu")
         self.set(self.org, "sample.greeting", "habari")

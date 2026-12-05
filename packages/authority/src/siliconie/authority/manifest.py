@@ -2,6 +2,7 @@
 from siliconie.kernel import Bool, Choice, Duration, Many, Manifest, PersonalData, Role, Settings
 
 from . import __version__
+from .messages import FIELD_MESSAGES, MESSAGES
 from .application import events, personal
 from .application.catalogue import catalogue
 from .application.listeners import LISTENERS
@@ -28,6 +29,8 @@ MEMBER, MANAGE, PLATFORM = member.PERMISSIONS, manage.PERMISSIONS, platform.PERM
 LINKS = {"source": "https://github.com/siliconie/siliconie", "issues": "https://github.com/siliconie/siliconie/issues"}
 
 manifest = Manifest(
+    messages=MESSAGES,
+    field_messages=FIELD_MESSAGES,
     name="authority",
     summary="Who may do what, where: roles, assignments, ownership and entitlements.",
     tier="core",

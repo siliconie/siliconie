@@ -3,6 +3,11 @@ Internal details never reach the client.
 
 Codes are stable and meant for programs; messages are for people and are translated into the caller's language
 (``Request.locale``) when the error is written out. Give a message with ``gettext_lazy`` so it can be translated.
+
+A package explains its codes once, in its manifest (``messages`` for error codes, ``field_messages`` for the codes
+in ``fields``), so an error raised with only a code still reaches people as a sentence, and every client shows
+the same words. Each refused field is written out twice: its code in ``fields``, its sentence in
+``field_messages``.
 """
 from __future__ import annotations
 
@@ -16,6 +21,38 @@ class ConfigurationError(Exception):
     Raised at start-up or first use; never shown to a client."""
 
 
+# Filled from manifests by packages.install: code -> message, for error codes and for field codes.
+messages: dict[str, Any] = {}
+field_messages: dict[str, Any] = {}
+FIELD_FALLBACK = _("This value is not valid.")
+
+
+def explain(table: dict[str, Any], package: str, entries: Mapping[str, Any]) -> None:
+    """Add a package's messages. Two packages may explain the same code only in the same words."""
+    for code, text in entries.items():
+        known = table.get(code)
+        if known is not None and str(known) != str(text):
+            raise ConfigurationError(f"{package}: the code {code!r} is already explained differently")
+        table[code] = text
+
+
+def _in(locale: str | None, message: Any) -> str:
+    from django.utils import translation
+
+    if not locale:
+        return str(message)
+    with translation.override(locale):
+        return str(message)
+
+
+def field_text(code: str, locale: str | None = None) -> str:
+    """What a field code means, for people. Text a check wrote itself (it has spaces) is kept as it is."""
+    found = field_messages.get(code)
+    if found is not None:
+        return _in(locale, found)
+    return code if " " in code else _in(locale, FIELD_FALLBACK)
+
+
 class KernelError(Exception):
     code = "error"
     status = 500
@@ -23,8 +60,9 @@ class KernelError(Exception):
 
     def __init__(self, message: Any = None, *, code: str | None = None,
                  fields: Mapping[str, str] | None = None) -> None:
-        self.message = message or type(self).message
+        self.given = message
         self.code = code or type(self).code
+        self.message = message or messages.get(self.code) or type(self).message
         self.fields = dict(fields or {})
         self.decided_by = ""  # set by the pipeline when an authorizer refused
         self.locale = ""  # set by the pipeline: the language the caller asked for
@@ -34,19 +72,15 @@ class KernelError(Exception):
         return str(self.message)
 
     def text(self, locale: str | None = None) -> str:
-        """The message in ``locale`` (or the caller's language), falling back to English."""
-        from django.utils import translation
-
-        locale = locale or self.locale
-        if not locale:
-            return str(self.message)
-        with translation.override(locale):
-            return str(self.message)
+        """The message in ``locale`` (or the caller's language), falling back to English: the one given, or
+        the one a package wrote for the code, or the class's own."""
+        return _in(locale or self.locale, self.given or messages.get(self.code) or type(self).message)
 
     def to_dict(self, request_id: Any = None, locale: str | None = None) -> dict[str, Any]:
         body: dict[str, Any] = {"code": self.code, "status": self.status, "message": self.text(locale)}
         if self.fields:
             body["fields"] = dict(self.fields)
+            body["field_messages"] = {f: field_text(c, locale or self.locale) for f, c in self.fields.items()}
         if request_id is not None:
             body["request_id"] = str(request_id)
         return {"error": body}

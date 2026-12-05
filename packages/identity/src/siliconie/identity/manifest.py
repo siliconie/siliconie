@@ -3,6 +3,7 @@ from siliconie.kernel import (CONTAINER, PLATFORM, Bool, Choice, Duration, Manif
                               Settings, Template, registry)
 
 from . import __version__
+from .messages import FIELD_MESSAGES, MESSAGES
 from .application.authenticators import PLUGINS as AUTHENTICATORS, Authenticator
 from .application.events import ALL as EVENTS
 from .application.notices import KINDS as NOTICES, LISTENERS
@@ -64,6 +65,8 @@ PEOPLE = ["identity.person.read", "identity.person.manage", "identity.person.loc
 LINKS = {"source": "https://github.com/siliconie/siliconie", "issues": "https://github.com/siliconie/siliconie/issues"}
 
 manifest = Manifest(
+    messages=MESSAGES,
+    field_messages=FIELD_MESSAGES,
     name="identity",
     summary="People and service accounts, how they sign in, and how they prove it.",
     tier="core",

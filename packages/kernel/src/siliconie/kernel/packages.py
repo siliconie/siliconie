@@ -53,6 +53,9 @@ class Manifest:
     categories: Sequence[str] = ()
     tags: Sequence[str] = ()
     links: Mapping[str, str] = field(default_factory=dict)
+    # What its codes mean, for people (gettext_lazy): error codes, and the codes it puts in ``fields``.
+    messages: Mapping[str, Any] = field(default_factory=dict)
+    field_messages: Mapping[str, Any] = field(default_factory=dict)
 
 
 installed: dict[str, Manifest] = {}
@@ -108,6 +111,10 @@ def install(manifest: Manifest) -> None:
                 raise ConfigurationError(
                     f"{manifest.name}: the relation {rel.name!r} on {rel.resource!r} names {p!r}, which it does not declare")
 
+    from . import errors
+
+    errors.explain(errors.messages, manifest.name, manifest.messages)
+    errors.explain(errors.field_messages, manifest.name, manifest.field_messages)
     for cls in manifest.contracts:
         registry.declare(cls)
     for cls in manifest.plugins:

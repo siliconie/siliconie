@@ -1,5 +1,6 @@
 """Keep each package's pyproject.toml and spec/taxonomy.json in step with what the manifests say (Tags and
-Taxonomy design, T7). The manifest is the source.
+Taxonomy design, T7). The manifest is the source. Also checks that every error code and field code a package
+raises without words of its own is explained by some manifest, so clients never show a bare code.
 
     python tools/check_metadata.py           # fail when anything drifted
     python tools/check_metadata.py --write   # rewrite the keywords, descriptions and the spec
@@ -21,6 +22,29 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "testproject.all_settings")
 def expected_keywords(m) -> list[str]:
     words = ["siliconie", m.tier, *m.categories, *m.tags]
     return list(dict.fromkeys(w for w in words if w))
+
+
+# Codes raised with no message: `Error(code="x")`, `Blocked("x")`, `Rejected("field", "x")`, `fields={"f": "x"}`.
+_BARE_CODE = re.compile(r'\b(?:Unauthenticated|Forbidden|NotFound|Conflict|Invalid|Limited|NotEntitled)\(code="([a-z_]+)"\)')
+_BARE_BLOCKED = re.compile(r'\bBlocked\("([a-z_]+)"\)')
+_FIELD_CODE = re.compile(r'\bRejected\("[a-z_]+", *"([a-z_]+)"|fields=\{"[a-z_]+": *"([a-z_]+)"\}')
+
+
+def unexplained() -> list[str]:
+    from siliconie.kernel import errors
+
+    problems = []
+    for path in sorted((ROOT / "packages").glob("*/src/siliconie/*/**/*.py")):
+        text = path.read_text(encoding="utf-8")
+        where = path.relative_to(ROOT)
+        for code in _BARE_CODE.findall(text) + _BARE_BLOCKED.findall(text):
+            if code not in errors.messages:
+                problems.append(f"{where}: the error code {code!r} has no message in any manifest")
+        for found in _FIELD_CODE.findall(text):
+            code = found[0] or found[1]
+            if code not in errors.field_messages:
+                problems.append(f"{where}: the field code {code!r} has no message in any manifest")
+    return problems
 
 
 def main(write: bool) -> int:
@@ -66,8 +90,12 @@ def main(write: bool) -> int:
             print(f"wrote {spec_path.relative_to(ROOT)}")
         else:
             problems.append("spec/taxonomy.json differs from siliconie.kernel.taxonomy")
-    for p in problems:
+    explained = unexplained()
+    for p in problems + explained:
         print(p, file=sys.stderr)
+    if explained:
+        print("Explain these codes in the package's messages.py.", file=sys.stderr)
+        problems += explained
     if problems:
         print("Run python tools/check_metadata.py --write and commit the result.", file=sys.stderr)
     return 1 if problems else 0

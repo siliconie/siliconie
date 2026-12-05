@@ -20,6 +20,8 @@ ERROR_BODY = """export interface ErrorBody {
   status: number;
   message: string;
   fields?: Record<string, string>;
+  /** What each refused field's code means, for people, in the caller's language. */
+  field_messages?: Record<string, string>;
   request_id?: string;
 }"""
 

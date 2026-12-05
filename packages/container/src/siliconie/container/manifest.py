@@ -3,6 +3,7 @@ from siliconie.kernel import (CONTAINER, PLATFORM, Bool, Duration, Json, Manifes
                               Settings, Template)
 
 from . import __version__
+from .messages import FIELD_MESSAGES, MESSAGES
 from .application.directory import StoredDirectory
 from .application.events import ALL as EVENTS
 from .application.members import LISTENERS
@@ -31,6 +32,8 @@ settings = Settings("container", [
 LINKS = {"source": "https://github.com/siliconie/siliconie", "issues": "https://github.com/siliconie/siliconie/issues"}
 
 manifest = Manifest(
+    messages=MESSAGES,
+    field_messages=FIELD_MESSAGES,
     name="container",
     summary="The tree of places people work in, who belongs to each, and how they join.",
     tier="core",

@@ -62,3 +62,93 @@ msgstr "Mpangilio huu unawekwa kwa jukwaa zima pekee."
 
 msgid "A container above this one has locked this setting."
 msgstr "Eneo la juu limefunga mpangilio huu."
+
+msgid "This value is not valid."
+msgstr "Thamani hii si sahihi."
+
+msgid "This is required."
+msgstr "Hii inahitajika."
+
+msgid "Nothing matches this value."
+msgstr "Hakuna kinacholingana na thamani hii."
+
+msgid "This field is not part of this operation."
+msgstr "Sehemu hii si sehemu ya operesheni hii."
+
+msgid "This is too long."
+msgstr "Hii ni ndefu mno."
+
+msgid "This is too short."
+msgstr "Hii ni fupi mno."
+
+msgid "There are too many of these."
+msgstr "Hivi ni vingi mno."
+
+msgid "This number is out of range."
+msgstr "Namba hii iko nje ya kiwango."
+
+msgid "This is already taken."
+msgstr "Hii tayari imechukuliwa."
+
+msgid "This is reserved and cannot be used."
+msgstr "Hii imehifadhiwa na haiwezi kutumika."
+
+msgid "This is not right."
+msgstr "Hii si sahihi."
+
+msgid "This is not valid, or it has expired. Start again."
+msgstr "Hii si halali, au muda wake umekwisha. Anza upya."
+
+msgid "Only the platform can use this."
+msgstr "Ni jukwaa pekee linaloweza kutumia hii."
+
+msgid "Expected an id."
+msgstr "Kitambulisho kinahitajika."
+
+msgid "Expected text."
+msgstr "Maandishi yanahitajika."
+
+msgid "Expected yes or no."
+msgstr "Jibu ndiyo au hapana."
+
+msgid "Expected a whole number."
+msgstr "Namba kamili inahitajika."
+
+msgid "Expected a number."
+msgstr "Namba inahitajika."
+
+msgid "Expected a decimal number."
+msgstr "Namba ya desimali inahitajika."
+
+msgid "Expected a date."
+msgstr "Tarehe inahitajika."
+
+msgid "Expected a date and time."
+msgstr "Tarehe na saa vinahitajika."
+
+msgid "Expected a duration."
+msgstr "Muda unahitajika."
+
+msgid "Expected JSON."
+msgstr "JSON inahitajika."
+
+msgid "Expected a list."
+msgstr "Orodha inahitajika."
+
+msgid "Expected an object."
+msgstr "Kitu (object) kinahitajika."
+
+msgid "Use lowercase letters, digits, dots and underscores."
+msgstr "Tumia herufi ndogo, tarakimu, nukta na mistari ya chini."
+
+msgid "Expected the name of a secret."
+msgstr "Jina la siri linahitajika."
+
+msgid "There is no such setting."
+msgstr "Mpangilio huu haupo."
+
+msgid "Expected an email address."
+msgstr "Anwani ya barua pepe inahitajika."
+
+msgid "Expected a phone number."
+msgstr "Namba ya simu inahitajika."
