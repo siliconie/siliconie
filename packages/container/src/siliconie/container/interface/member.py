@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
+from uuid import UUID
 
 from siliconie.kernel import Context, NotFound, Page, command, page_of, query
 
@@ -217,6 +218,25 @@ def find_invitation(ctx: Context, data: Code) -> dict[str, Any]:
     return {"container": shapes.brief(containers.get(inv.container_id)), **shapes.invitation(inv, email=False)}
 
 
+@query("container.invitation.mine", permission=JOIN, audiences=MEMBER)
+def my_invitations(ctx: Context) -> list[dict[str, Any]]:
+    """The open invitations made for me, by name or to one of my verified emails, with the place each opens."""
+    return [{"container": shapes.brief(c), **shapes.invitation(i, email=False)} for i, c in invitations.for_me(ctx)]
+
+
+@dataclass
+class Answer:
+    id: UUID
+    accept: bool
+
+
+@command("container.invitation.respond", permission=JOIN, audiences=MEMBER)
+def respond_invitation(ctx: Context, data: Answer) -> dict[str, Any]:
+    """Say yes or no to an invitation made for me, from anywhere: it needs no code."""
+    inv, container = invitations.respond(ctx, data.id, accept=data.accept)
+    return {"container": shapes.brief(container), **shapes.invitation(inv, email=False)}
+
+
 @command("container.invitation.accept", permission=JOIN, audiences=MEMBER)
 def accept_invitation(ctx: Context, data: Code) -> dict[str, Any]:
     """Join this container with an invitation."""
@@ -270,5 +290,5 @@ def build(ctx: Context, data: BuildWorkspace) -> dict[str, Any]:
 
 OPERATIONS = [create_workspace, mine, show, by_address, search, children, ancestors, descendants, kind_list, join,
               leave, make_request, my_request, withdraw_request, show_invitation, find_invitation, accept_invitation,
-              decline_invitation, template_list, template_show, build]
+              decline_invitation, my_invitations, respond_invitation, template_list, template_show, build]
 

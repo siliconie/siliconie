@@ -127,14 +127,16 @@ def check_kind_parent(code: str, parent: str | None, kinds: Mapping[str, Kind]) 
         raise Rejected("parent", "loop")
 
 
-def check_placement(kind: Kind | None, kinds: Mapping[str, Kind], parent_kind: str | None) -> Kind:
-    """Whether a container of ``kind`` may be made under a container of ``parent_kind`` (None: as a root)."""
+def check_placement(kind: Kind | None, kinds: Mapping[str, Kind], parent_kind: str | None, *,
+                    standalone: bool = False) -> Kind:
+    """Whether a container of ``kind`` may be made under a container of ``parent_kind`` (None: as a root).
+    ``standalone`` is for the top of a template that may be built on its own, whatever its kind."""
     if kind is None or not kind.active:
         raise Rejected("kind", "unknown")
     if kind.abstract:
         raise Rejected("kind", "abstract")
     if parent_kind is None:
-        if not kind.can_be_root:
+        if not (kind.can_be_root or standalone):
             raise Blocked("not_a_root_kind", "This kind of container cannot stand on its own.")
         return kind
     if kind.parents and not set(kind.parents) & set(lineage(parent_kind, kinds)):
@@ -154,12 +156,12 @@ def check_child(*, depth: int, max_depth: int, children: int, max_children: int,
         raise Blocked("kind_not_allowed_here", "This kind of container is not allowed here.")
 
 
-def check_move(path: tuple, new_parent_path: tuple, *, height: int, max_depth: int) -> None:
+def check_move(path: tuple, new_parent_path: tuple, *, height: int, max_depth: int, outside: int = 0) -> None:
     """Moving the container at ``path`` (whose subtree is ``height`` levels tall, 1 for a leaf) under the
-    container at ``new_parent_path``."""
+    container at ``new_parent_path``. ``outside``: the levels above the place that set ``max_depth``, not counted."""
     if new_parent_path[: len(path)] == path:
         raise Blocked("move_into_itself", "A container cannot be moved inside itself.")
-    if max_depth and len(new_parent_path) + height > max_depth:
+    if max_depth and len(new_parent_path) - outside + height > max_depth:
         raise Blocked("too_deep", "Containers cannot go that deep there.")
 
 

@@ -216,6 +216,14 @@ class Invitations(_Repository):
         rows = m.Invitation.objects.filter(container_id=container_id)
         return self._page(rows.filter(status=status) if status else rows, after, limit)
 
+    def for_person(self, person_id: UUID, emails: list[str], limit: int) -> list[e.Invitation]:
+        from django.db.models import Q
+
+        mine = Q(type="actor", invitee_id=person_id)
+        if emails:
+            mine |= Q(type="email", email__in=[x.lower() for x in emails])
+        return self._all(m.Invitation.objects.filter(mine, status="pending").order_by("-created_at")[:limit])
+
 
 class JoinRequests(_Repository):
     model, entity = m.JoinRequest, e.JoinRequest

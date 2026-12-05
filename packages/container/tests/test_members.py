@@ -159,6 +159,35 @@ class Invitations(ContainerTestCase):
             self.call("container.invitation.show", {"code": elsewhere["code"]}, token=token,
                       container=self.org["id"])
 
+    def test_a_person_invited_by_handle_answers_from_their_own_list(self):
+        p, token = self.guest("neema@example.com")
+        self.grant(p, MEMBER, self.root)
+        from siliconie.identity.application.profiles import set_handle
+
+        set_handle("person", p.id, "neema")
+        with self.assertRaises(Exception):
+            self.manage("container.invitation.create", {"type": "actor", "handle": "nobody"})
+        inv = self.manage("container.invitation.create", {"type": "actor", "handle": "@Neema", "roles": ["viewer"]})
+        listed = self.manage("container.invitation.list", {"status": "pending"})["items"]
+        self.assertEqual([(i["invitee_name"], i["invitee_handle"]) for i in listed], [("Guest", "neema")])
+        mine = self.call("container.invitation.mine", token=token)
+        self.assertEqual([(i["id"], i["container"]["id"], i["roles"]) for i in mine],
+                         [(inv["id"], self.org["id"], ["viewer"])])
+        other, other_token = self.guest("other@example.com")
+        self.grant(other, MEMBER, self.root)
+        self.assertEqual(self.call("container.invitation.mine", token=other_token), [])
+        with self.assertRaises(NotFound):
+            self.call("container.invitation.respond", {"id": inv["id"], "accept": True}, token=other_token)
+        self.call("container.invitation.respond", {"id": inv["id"], "accept": True}, token=token)
+        self.assertTrue(api.is_member(p.id, self.org["id"]))
+        self.assertEqual(self.call("container.invitation.mine", token=token), [])
+        # an email invitation shows to whoever holds that verified address, and can be turned down
+        self.manage("container.invitation.create", {"type": "email", "email": "other@example.com"})
+        (offer,) = self.call("container.invitation.mine", token=other_token)
+        self.call("container.invitation.respond", {"id": offer["id"], "accept": False}, token=other_token)
+        self.assertFalse(api.is_member(other.id, self.org["id"]))
+        self.assertEqual(self.call("container.invitation.mine", token=other_token), [])
+
     def test_invitations_can_be_turned_off(self):
         from test_tree import setting
 

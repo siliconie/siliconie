@@ -19,7 +19,8 @@ def _kind_codes() -> list[str]:
 
 settings = Settings("container", [
     Bool("workspaces.open", default=True, scope=PLATFORM, label="People may make workspaces of their own"),
-    Number("depth.max", default=0, minimum=0, maximum=64, label="How deep containers may go (0: no limit)"),
+    Number("depth.max", default=0, minimum=0, maximum=64,
+           label="How many levels deep places may go, counting the place that sets it as 1 (0: no limit)"),
     Number("children.max", default=0, minimum=0, maximum=100000,
            label="Containers allowed directly inside (0: no limit)"),
     Many("children.kinds", default=[], choices=_kind_codes, label="Kinds allowed inside (none listed: any)"),

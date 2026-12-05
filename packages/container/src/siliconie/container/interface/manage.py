@@ -173,6 +173,7 @@ class NewInvitation:
     type: str
     email: str = ""
     invitee: UUID | None = None
+    handle: str = ""
     roles: list[str] = field(default_factory=list)
     max_uses: int | None = 1
     days: int | None = None
@@ -183,7 +184,7 @@ def create_invitation(ctx: Context, data: NewInvitation) -> dict[str, Any]:
     """Invite people. A link or an invitation for a known person answers with its code, once; an email
     invitation's code goes by email."""
     inv, code = invitations.create(ctx, _here(ctx), type=data.type, email=data.email, invitee=data.invitee,
-                                   roles=data.roles, max_uses=data.max_uses, days=data.days)
+                                   handle=data.handle, roles=data.roles, max_uses=data.max_uses, days=data.days)
     return {**shapes.invitation(inv), "code": None if inv.type == EMAIL else code}
 
 
@@ -197,7 +198,13 @@ def list_invitations(ctx: Context, data: Invitations) -> dict[str, Any]:
     def fetch(after, limit):
         return store().invitations.of_container(ctx.container.id, after, limit, status=data.status)
 
-    return page_of(ctx, fetch, data, shapes.invitation)
+    page = page_of(ctx, fetch, data, shapes.invitation)
+    names = identity.actors([i["invitee"] for i in page["items"] if i["invitee"]])
+    for item in page["items"]:
+        who = names.get(item["invitee"]) if item["invitee"] else None
+        item["invitee_name"] = who.display_name if who else ""
+        item["invitee_handle"] = who.handle if who else None
+    return page
 
 
 @dataclass

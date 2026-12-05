@@ -11,7 +11,7 @@ from siliconie.kernel.testing import AttackTests, LayerTests
 
 from siliconie.container.application.directory import StoredDirectory
 from siliconie.container.application.ports import store
-from siliconie.container.models import Container, Kind
+from siliconie.container.models import Container, Kind, Membership, Template
 from siliconie.identity.models import RepresentedActor
 from support import MANAGE, MEMBER, PLATFORM, ContainerTestCase
 
@@ -20,6 +20,14 @@ def setting(container_id, key, value):
     SettingValue.objects.update_or_create(container_id=container_id, key=key,
                                           defaults={"value": value, "updated_at": timezone.now()})
     changed(key)
+
+
+def start(case, kind, name):
+    """A place standing on its own, started by staff from a template of that kind."""
+    code = f"t_{kind}"
+    if not Template.objects.filter(code=code).exists():
+        case.staff_call("container.template.define", {"code": code, "name": name, "kind": kind})
+    return case.staff_call("container.template.build_for", {"code": code, "name": name})
 
 
 class Install(ContainerTestCase):
@@ -120,6 +128,10 @@ class Children(ContainerTestCase):
             self.call("container.child.create", {"kind": "team", "name": "Deeper"}, token=self.token,
                       container=team["id"], audience="manage")
         self.assertEqual(caught.exception.code, "too_deep")
+        # a limit counts from the place that sets it: set on the team, the team is level 1
+        setting(team["id"], "container.depth.max", 2)
+        self.call("container.child.create", {"kind": "team", "name": "Deeper"}, token=self.token,
+                  container=team["id"], audience="manage")
 
     def test_a_broad_kind_admits_the_kinds_below_it(self):
         self.kind("group", "Group", abstract=True)
@@ -208,7 +220,7 @@ class Platform(ContainerTestCase):
             self.staff_call("container.kind.archive", {"code": "platform"})
         tree = self.staff_call("container.kind.tree")
         self.assertIn("school", [k["code"] for k in tree])
-        school = self.staff_call("container.create_root", {"kind": "school", "name": "Shule"})
+        school = start(self, "school", "Shule")
         self.assertFalse(SettingValue.objects.get(container_id=school["id"],
                                                   key="container.invitations.open").value)
 
@@ -221,13 +233,13 @@ class Platform(ContainerTestCase):
                                                   "defaults": {"container.depth.max": 2}})
         node = next(k for k in self.staff_call("container.kind.tree") if k["code"] == "school")["children"][0]
         self.assertEqual(node["inherited"], {"container.invitations.open": False})
-        made = self.staff_call("container.create_root", {"kind": "primary_school", "name": "Mlimani"})
+        made = start(self, "primary_school", "Mlimani")
         values = dict(SettingValue.objects.filter(container_id=made["id"]).values_list("key", "value"))
         self.assertEqual((values["container.invitations.open"], values["container.depth.max"]), (False, 2))
 
     def test_staff_find_suspend_and_move(self):
-        a = self.staff_call("container.create_root", {"kind": "organisation", "name": "Alpha"})
-        b = self.staff_call("container.create_root", {"kind": "organisation", "name": "Beta"})
+        a = start(self, "organisation", "Alpha")
+        b = start(self, "organisation", "Beta")
         found = self.staff_call("container.find", {"text": "alp"})
         self.assertEqual([c["id"] for c in found["items"]], [a["id"]])
         self.staff_call("container.suspend", {"id": a["id"]})
@@ -236,11 +248,18 @@ class Platform(ContainerTestCase):
             self.staff_call("container.suspend", {"id": str(self.root.id)})
         self.assertEqual(caught.exception.code, "own_container")
         self.kind("team", "Team")
-        t = self.staff_call("container.create_root", {"kind": "organisation", "name": "Gamma"})
+        t = start(self, "organisation", "Gamma")
         with self.assertRaises(Conflict):
             self.staff_call("container.move", {"id": t["id"], "parent": b["id"]})  # roots stay roots
         team = store().containers.get(b["id"])
         self.assertTrue(team.active)
+        # started for someone, they are its first member and owner; nobody unknown can be named
+        p, _token = self.person("first@example.com", "First")
+        d = self.staff_call("container.template.build_for", {"code": "t_organisation", "name": "Delta",
+                                                             "owner": str(p.id)})
+        self.assertTrue(Membership.objects.filter(container_id=d["id"], member_id=p.id).exists())
+        with self.assertRaises(Invalid):
+            self.staff_call("container.template.build_for", {"code": "t_organisation", "owner": str(d["id"])})
 
 
 class ContainerLayers(LayerTests):

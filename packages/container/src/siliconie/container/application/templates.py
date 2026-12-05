@@ -6,6 +6,8 @@ from uuid import UUID
 
 from siliconie.kernel import Context, KernelError, NotFound, field_text, message_text, new_id
 
+from siliconie.identity.interface import api as identity
+
 from ..domain import rules
 from ..domain import templates as plans
 from ..domain.entities import (ACTIVE, ARCHIVED, BUILT, PENDING, REJECTED, Build, Container, Template,
@@ -37,6 +39,8 @@ def _clean(t: Template) -> None:
         raise Rejected("entitlements", "invalid")
     if not isinstance(t.requirements, dict) or not all(isinstance(k, str) and k for k in t.requirements):
         raise Rejected("requirements", "invalid")
+    if not isinstance(t.standalone, bool):
+        raise Rejected("standalone", "invalid")
     if t.status not in (ACTIVE, ARCHIVED):
         raise Rejected("status", "invalid")
 
@@ -52,7 +56,7 @@ def define(ctx: Context, **fields: Any) -> Template:
 
 
 CHANGEABLE = ("name", "kind", "description", "visibility", "settings", "entitlements", "needs_approval",
-              "requirements", "status")
+              "requirements", "standalone", "status")
 
 
 def update(ctx: Context, code: str, changes: dict[str, Any]) -> Template:
@@ -105,7 +109,8 @@ def describe(t: Template) -> dict[str, Any]:
     found, children = store().templates.all()
     return {"code": t.code, "name": t.name, "kind": t.kind, "description": t.description,
             "visibility": t.visibility, "settings": t.settings, "entitlements": t.entitlements,
-            "needs_approval": t.needs_approval, "requirements": sorted(t.requirements), "status": t.status,
+            "needs_approval": t.needs_approval, "requirements": sorted(t.requirements), "standalone": t.standalone,
+            "status": t.status,
             "version": t.version,
             "children": [{"id": c.id, "template": found[c.child_id].code, "order": c.order, "name": c.name}
                          for c in sorted(children.get(t.id, []), key=lambda c: (c.order, str(c.id)))
@@ -184,17 +189,34 @@ def build(ctx: Context, code: str, *, name: str = "", slug: str = "", parent: Co
     return {"status": BUILT, "build": None, "container": top.id}
 
 
+def build_for(ctx: Context, code: str, *, owner: UUID | None, name: str = "", slug: str = "") -> Container:
+    """Platform staff start a place that stands on its own from a template, for its first owner (or none yet).
+    Places are always started from a template, so they get its settings, parts and licences."""
+    t = get(code)
+    if owner is not None:
+        found = identity.actor(owner)
+        if found is None or found.kind != "person":
+            with refusals():
+                raise Rejected("owner", "unknown")
+    nodes = _check(ctx, t, None)
+    return _make(ctx, t, nodes, name=name, slug=slug, parent=None, creator=owner)
+
+
 def _make(ctx: Context, t: Template, nodes: list[plans.Node], *, name: str, slug: str, parent: Container | None,
           creator: UUID) -> Container:
     made: list[Container] = []
+    held: list[set[str]] = []  # the packages each made container is licensed for, its own and from above in the plan
     for i, n in enumerate(nodes):
         above = parent if n.parent is None else made[n.parent]
+        inherited = held[n.parent] if n.parent is not None else set()
+        own = [k for k in n.template.entitlements if k not in inherited]  # a part needs only what is not given above
+        held.append(inherited | set(own))
         made.append(containers.create(
             ctx, kind=n.template.kind, name=(name or n.name) if i == 0 else n.name, parent=above,
             slug=slug if i == 0 else "", visibility=n.template.visibility, description=n.template.description,
             creator=creator if i == 0 else None, settings=n.template.settings,
             origin=("template", n.template.code), origin_version=n.template.version,
-            entitlements=n.template.entitlements, template=n.template.code))
+            entitlements=own, template=n.template.code, standalone=i == 0 and n.template.standalone))
     ctx.emit(TemplateBuilt(template=t.code, container=made[0].id, containers=tuple(c.id for c in made),
                            creator=creator))
     return made[0]

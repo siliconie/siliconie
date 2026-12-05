@@ -93,6 +93,24 @@ class Templates(ContainerTestCase):
         made = Container.objects.filter(path__contains=[out["container"]]).order_by("created_at")
         self.assertEqual([c.name for c in made], ["Mlimani", "Science", "Chess", "Arts", "Chess"])
 
+    def test_a_part_can_also_stand_on_its_own(self):
+        # A department needs a school above it, so its template cannot be built alone...
+        shown = self.call("container.template.show", {"code": "department"}, token=self.token)
+        self.assertEqual(shown["problems"], ["not_a_root_kind"])
+        # ...until staff say it may stand on its own; it stays a part of the school all the same.
+        self.staff_call("container.template.update", {"code": "department", "standalone": True})
+        out = self.call("container.template.build", {"code": "department", "name": "Lab"}, token=self.token)
+        top = Container.objects.get(id=out["container"])
+        self.assertEqual((top.kind, top.parent_id), ("department", None))
+        school = self.call("container.template.build", {"code": "school", "name": "Mlimani"}, token=self.token)
+        self.assertEqual(Container.objects.filter(path__contains=[school["container"]]).count(), 3)
+
+    def test_parts_are_licensed_only_for_what_the_place_above_lacks(self):
+        self.staff_call("container.template.update", {"code": "school", "entitlements": ["learning"]})
+        self.call("container.template.build", {"code": "school", "name": "Mlimani"}, token=self.token)
+        created = OutboxEvent.objects.filter(name="container.created", payload__template__in=["school", "department"])
+        self.assertEqual([e.payload["entitlements"] for e in created], [["learning"], [], []])
+
     def test_requirements_are_checked_and_never_skipped(self):
         self.staff_call("container.template.update", {"code": "school",
                                                       "requirements": {"billing.subscription": {"plan": "x"}}})

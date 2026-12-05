@@ -121,6 +121,7 @@ class Template(models.Model):
     entitlements = ArrayField(models.CharField(max_length=100), default=list, blank=True)
     needs_approval = models.BooleanField(default=False)
     requirements = models.JSONField(default=dict, blank=True)
+    standalone = models.BooleanField(default=False)
     status = models.CharField(max_length=20, default="active")
     version = models.IntegerField(default=1)
     created_at = models.DateTimeField(null=True)

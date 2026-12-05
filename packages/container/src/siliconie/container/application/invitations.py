@@ -31,10 +31,17 @@ def new_code() -> str:
 
 
 def create(ctx: Context, container: Container, *, type: str, email: str = "", invitee: UUID | None = None,
-           roles: Iterable[str] = (), max_uses: int | None = 1, days: int | None = None) -> tuple[Invitation, str]:
-    """Make an invitation; returns it and its code. An email invitation's code goes by email."""
+           handle: str = "", roles: Iterable[str] = (), max_uses: int | None = 1, days: int | None = None
+           ) -> tuple[Invitation, str]:
+    """Make an invitation; returns it and its code. An email invitation's code goes by email. A person may be named
+    by their id or their handle; they find the invitation among their own, so need no code."""
     s = store()
     with refusals():
+        if type == ACTOR and invitee is None and handle.strip():
+            held = identity.holder_of(handle.strip().lstrip("@").lower())
+            if held is None or held.kind != "person":
+                raise Rejected("handle", "unknown")
+            invitee = held.id
         if type not in INVITATION_TYPES:
             raise Rejected("type", "invalid")
         if not container.active:
@@ -103,7 +110,47 @@ def status_of(inv: Invitation) -> str:
 
 
 def accept(ctx: Context, container: Container, code: str) -> Any:
-    inv = by_code(ctx, code)
+    return _use(ctx, container, by_code(ctx, code))
+
+
+def for_me(ctx: Context, limit: int = 100) -> list[tuple[Invitation, Container]]:
+    """The open invitations made for the caller: to them by name, or to one of their verified emails."""
+    s = store()
+    found = s.invitations.for_person(ctx.actor.id, identity.verified_emails(ctx.actor.id), limit)
+    found = [i for i in found if status_of(i) == PENDING]
+    places = {c.id: c for c in s.containers.many(list({i.container_id for i in found}))}
+    return [(i, places[i.container_id]) for i in found
+            if i.container_id in places and places[i.container_id].active]
+
+
+def _mine(ctx: Context, invitation_id: UUID) -> Invitation:
+    inv = store().invitations.get(invitation_id)
+    if inv is None or inv.type == LINK:
+        raise NotFound(code="invitation_not_found")
+    emails = identity.verified_emails(ctx.actor.id) if inv.type == EMAIL else []
+    refusal = rules.invitation_refusal(inv, ctx.actor.id, emails, now())
+    if refusal == "invitation_for_someone_else":
+        raise NotFound(code="invitation_not_found")
+    if refusal is not None:
+        raise _blocked(refusal)
+    return inv
+
+
+def respond(ctx: Context, invitation_id: UUID, *, accept: bool) -> tuple[Invitation, Container]:
+    """Say yes or no to an invitation made for the caller, from anywhere: no code needed."""
+    from .containers import get
+
+    inv = _mine(ctx, invitation_id)
+    container = get(inv.container_id)
+    if accept:
+        _use(ctx, container, inv)
+    else:
+        inv.status, inv.closed_at = DECLINED, now()
+        store().invitations.save(inv)
+    return inv, container
+
+
+def _use(ctx: Context, container: Container, inv: Invitation) -> Any:
     emails = identity.verified_emails(ctx.actor.id) if inv.type == EMAIL else []
     refusal = rules.invitation_refusal(inv, ctx.actor.id, emails, now())
     if refusal is not None:

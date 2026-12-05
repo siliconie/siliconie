@@ -1,4 +1,6 @@
-"""Templates: the plan of a container tree. Templates compose, so a plan is walked through its children.
+"""Templates: the plan of a container tree. Templates compose, so a plan is walked through its children. Being a
+part of another template takes nothing from a template: it can still be built where its kind may go, and anywhere
+on its own when it is ``standalone``.
 
 A plan is good when it has no loop, every kind may sit where the plan puts it, it is no deeper than MAX_DEPTH and
 it makes no more than MAX_NODES containers."""
@@ -53,7 +55,8 @@ def check_plan(nodes: list[Node], kinds: Mapping[str, Kind], parent_kind: str | 
     root)."""
     for n in nodes:
         above = parent_kind if n.parent is None else nodes[n.parent].template.kind
-        check_placement(kinds.get(n.template.kind), kinds, above)
+        alone = n.parent is None and n.template.standalone
+        check_placement(kinds.get(n.template.kind), kinds, above, standalone=alone)
 
 
 def contains(top: UUID, other: UUID, children: Mapping[UUID, list[TemplateChild]]) -> bool:

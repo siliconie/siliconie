@@ -6,7 +6,7 @@ from typing import Any
 from uuid import UUID
 
 from siliconie.kernel import Conflict, Context, Invalid, NotFound, new_id
-from siliconie.kernel.settings import resolve
+from siliconie.kernel.settings import explain, resolve
 
 from siliconie.identity.interface import api as identity
 
@@ -33,6 +33,15 @@ def setting(key: str, container: Container) -> Any:
     return resolve(key, ref_of(list(container.path)))
 
 
+def depth_limit(parent: Container) -> tuple[int, int]:
+    """How deep places may go under ``parent``: the limit, and how many levels above the place that set it lie
+    outside the count. Depth is counted from the place that set the limit, as 1, so a template's limit means the
+    same wherever it is built."""
+    found = explain("container.depth.max", ref_of(list(parent.path)))
+    start = parent.path.index(found.source) if found.source in parent.path else 0
+    return int(found.value or 0), start
+
+
 def _free_slug(parent_id: UUID | None, name: str) -> str:
     base = rules.slugify(name)
     containers = store().containers
@@ -46,12 +55,14 @@ def _free_slug(parent_id: UUID | None, name: str) -> str:
 def create(ctx: Context, *, kind: str, name: str, parent: Container | None, slug: str = "",
            visibility: str = PROTECTED, description: str = "", display_name: str = "",
            creator: UUID | None = None, settings: dict[str, Any] | None = None, origin: tuple[str, str] = ("", ""),
-           origin_version: int | None = None, entitlements: Iterable[str] = (), template: str = "") -> Container:
-    """Make a container. Its creator, when given, becomes its first member, as an owner."""
+           origin_version: int | None = None, entitlements: Iterable[str] = (), template: str = "",
+           standalone: bool = False) -> Container:
+    """Make a container. Its creator, when given, becomes its first member, as an owner. ``standalone``: the top of
+    a template that may stand on its own, whatever its kind."""
     s = store()
     with refusals():
         kinds = s.kinds.all()
-        k = rules.check_placement(kinds.get(kind), kinds, parent.kind if parent else None)
+        k = rules.check_placement(kinds.get(kind), kinds, parent.kind if parent else None, standalone=standalone)
         name = rules.check_name(name)
         display_name = rules.check_name(display_name, "display_name", required=False)
         description = rules.check_description(description)
@@ -60,7 +71,8 @@ def create(ctx: Context, *, kind: str, name: str, parent: Container | None, slug
         if parent is not None:
             if not parent.active:
                 raise Blocked("parent_not_active", "The container above is not active.")
-            rules.check_child(depth=len(parent.path) + 1, max_depth=setting("container.depth.max", parent),
+            max_depth, start = depth_limit(parent)
+            rules.check_child(depth=len(parent.path) + 1 - start, max_depth=max_depth,
                               children=s.containers.count_children(parent.id),
                               max_children=setting("container.children.max", parent),
                               lineage_codes=rules.lineage(k.code, kinds),
@@ -159,8 +171,9 @@ def move(ctx: Context, container: Container, new_parent: Container) -> Container
             raise Blocked("parent_not_active", "The new parent is not active.")
         kinds = s.kinds.all()
         rules.check_placement(kinds.get(container.kind), kinds, new_parent.kind)
+        max_depth, start = depth_limit(new_parent)
         rules.check_move(tuple(container.path), tuple(new_parent.path), height=s.containers.height(container.path),
-                         max_depth=setting("container.depth.max", new_parent))
+                         max_depth=max_depth, outside=start)
         rules.check_child(depth=len(new_parent.path) + 1, max_depth=0,
                           children=s.containers.count_children(new_parent.id),
                           max_children=setting("container.children.max", new_parent),

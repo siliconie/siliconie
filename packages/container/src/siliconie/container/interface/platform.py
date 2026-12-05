@@ -128,21 +128,18 @@ def inspect(ctx: Context, data: ContainerId) -> dict[str, Any]:
 
 
 @dataclass
-class NewRoot:
-    kind: str
-    name: str
+class StartFrom:
+    code: str
+    name: str = ""
     slug: str = ""
-    visibility: str = "private"
-    description: str = ""
     owner: UUID | None = None
 
 
-@command("container.create_root", permission=MANAGE, audiences=PLATFORM)
-def create_root(ctx: Context, data: NewRoot) -> dict[str, Any]:
-    """Make a container that stands on its own, optionally for an owner."""
-    return shapes.container(containers.create(ctx, kind=data.kind, name=data.name, parent=None, slug=data.slug,
-                                              visibility=data.visibility, description=data.description,
-                                              creator=data.owner))
+@command("container.template.build_for", permission=MANAGE, audiences=PLATFORM)
+def build_for(ctx: Context, data: StartFrom) -> dict[str, Any]:
+    """Start a place that stands on its own from a template, optionally for its first owner. There is no starting
+    one from a bare kind: a template brings the settings, parts and licences the place needs."""
+    return shapes.container(templates.build_for(ctx, data.code, owner=data.owner, name=data.name, slug=data.slug))
 
 
 def _status(action: str):
@@ -183,6 +180,7 @@ class NewTemplate:
     entitlements: list[str] = field(default_factory=list)
     needs_approval: bool = False
     requirements: dict[str, Any] = field(default_factory=dict)
+    standalone: bool = False
 
 
 @command("container.template.define", permission=TEMPLATES, audiences=PLATFORM)
@@ -202,6 +200,7 @@ class TemplateChange:
     entitlements: list[str] | None = None
     needs_approval: bool | None = None
     requirements: dict[str, Any] | None = None
+    standalone: bool | None = None
     status: str | None = None
 
 
@@ -274,7 +273,7 @@ def reject_build(ctx: Context, data: BuildId) -> dict[str, Any]:
     return shapes.build(templates.decide(ctx, data.id, False))
 
 
-OPERATIONS = [create_kind, update_kind, archive_kind, restore_kind, kind_tree, find, tree, inspect, create_root,
+OPERATIONS = [create_kind, update_kind, archive_kind, restore_kind, kind_tree, find, tree, inspect, build_for,
               suspend, archive, restore, move, define_template, update_template, add_template_child,
               remove_template_child, all_templates, list_builds, approve_build, reject_build]
 

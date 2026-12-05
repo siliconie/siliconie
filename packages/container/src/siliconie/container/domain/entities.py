@@ -154,6 +154,7 @@ class Template:
     entitlements: list[str] = field(default_factory=list)
     needs_approval: bool = False
     requirements: dict[str, Any] = field(default_factory=dict)  # requirement key -> its options
+    standalone: bool = False  # may be built on its own, as a root, even where its kind would need a place above
     status: str = ACTIVE
     version: int = 1
     created_at: datetime | None = None
