@@ -140,6 +140,37 @@ class Workspaces(AuthorityTestCase):
             self.manage("authority.assignment.grant", {"person": str(stranger.id), "role": "member"})
         self.assertEqual(caught.exception.code, "not_member")
 
+    def test_invitations_promise_only_roles_their_maker_holds(self):
+        made = self.manage("container.invitation.create", {"type": "link", "roles": ["manager"], "max_uses": 5})
+        self.call("container.invitation.accept", {"code": made["code"]}, token=self.token, container=self.org["id"])
+        self.assertIn("manager", self.call("authority.access.mine", token=self.token, container=self.org["id"])["roles"])
+        # a manager cannot promise more than they hold, by invitation or by adding someone
+        with self.assertRaises(Conflict) as caught:
+            self.manage("container.invitation.create", {"type": "link", "roles": ["owner"]}, token=self.token)
+        self.assertEqual(caught.exception.code, "beyond_your_role")
+        other, _ = self.person("Juma")
+        with self.assertRaises(Conflict):
+            self.manage("container.member.add", {"person": str(other.id), "roles": ["owner"]}, token=self.token)
+        with self.assertRaises(Invalid) as caught:
+            self.manage("container.invitation.create", {"type": "link", "roles": ["nobody_offers_this"]})
+        self.assertEqual(caught.exception.fields, {"roles": "unknown_role"})
+        self.manage("container.member.add", {"person": str(other.id), "roles": ["manager"]}, token=self.token)
+
+    def test_an_owner_hands_the_place_over(self):
+        self.join()
+        self.manage("authority.assignment.grant", {"person": str(self.p.id), "role": "manager"})
+        with self.assertRaises(Conflict) as caught:
+            self.manage("authority.owner.hand_over", {"person": str(self.boss.id)}, token=self.token)
+        self.assertEqual(caught.exception.code, "not_owner")
+        self.manage("authority.owner.hand_over", {"person": str(self.p.id)})
+        self.assertIn("owner", self.call("authority.access.mine", token=self.token, container=self.org["id"])["roles"])
+        self.assertNotIn("owner", self.call("authority.access.mine", token=self.boss_token,
+                                            container=self.org["id"])["roles"])
+        # staying an owner too
+        self.manage("authority.owner.hand_over", {"person": str(self.boss.id), "stay": True}, token=self.token)
+        for token in (self.token, self.boss_token):
+            self.assertIn("owner", self.call("authority.access.mine", token=token, container=self.org["id"])["roles"])
+
     def test_the_last_owner_stays(self):
         with self.assertRaises(Conflict) as caught:
             self.call("container.leave", token=self.boss_token, container=self.org["id"])
@@ -304,6 +335,22 @@ class Platform(AuthorityTestCase):
         self.assertEqual(personal.erase_assignments(None, self.staff.id), 2)
         self.assertEqual(access.compute(self.staff.id, self.ref(self.root), timezone.now()).inside.roles,
                          ("everyone",))
+
+
+class Permissions(AuthorityTestCase):
+    def test_staff_see_each_package_permissions_with_what_members_get(self):
+        staff, token = self.person("Staff")
+        self.grant_command(staff, "super_admin")
+        found = self.call("authority.platform.permission.list", token=token, audience="platform")["packages"]
+        container = next(p for p in found if p["name"] == "container")
+        by_code = {r["code"]: r for r in container["permissions"]}
+        self.assertTrue(by_code["container.read"]["member"])
+        self.assertFalse(by_code["container.update"]["member"])
+        self.assertTrue(by_code["container.update"]["label"])
+        # what only the platform's root uses is not offered
+        self.assertNotIn("container.template.manage", by_code)
+        with self.assertRaises(Forbidden):
+            self.call("authority.platform.permission.list", token=self.person("Asha")[1], audience="platform")
 
 
 class AuthorityLayers(LayerTests):

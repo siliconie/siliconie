@@ -6,6 +6,8 @@ MESSAGES = {
     "assignment_not_found": _("There is no such role assignment."),
     "record_not_found": _("There is no such record."),
     "already_owner": _("This person already owns it."),
+    "not_owner": _("Only an owner of this place can hand it over."),
+    "beyond_your_role": _("You can only hand out what you hold yourself."),
     "invalid_change": _("This change is not possible from the current status."),
 }
 

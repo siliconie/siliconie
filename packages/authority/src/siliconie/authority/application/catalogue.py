@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from siliconie.kernel.audiences import ROOT, audiences
 from siliconie.kernel.operations import operations
@@ -48,3 +49,25 @@ def catalogue() -> Catalogue:
 def _root(audience: str) -> bool:
     found = audiences.get(audience)
     return found is not None and found.scope == ROOT
+
+
+def _label(code: str) -> str:
+    """A readable name for a permission no package labelled: ``form.response.read`` -> "Response: read"."""
+    parts = code.split(".")[1:] or [code]
+    thing = " ".join(parts[:-1]).replace("_", " ") or parts[-1]
+    return f"{thing[:1].upper()}{thing[1:]}: {parts[-1].replace('_', ' ')}" if len(parts) > 1 else thing
+
+
+def by_package() -> list[dict[str, Any]]:
+    """Every package's permissions that a container can use (those only for the root are left out), with what each
+    lets people do (a lazy text the interface puts in the caller's language) and whether the package suggests it
+    for every member."""
+    cat = catalogue()
+    out = []
+    for name, m in sorted(installed.items()):
+        suggested = {p for r in m.roles if r.name == "member" for p in r.permissions}
+        rows = [{"code": p, "label": m.permission_labels.get(p) or _label(p), "member": p in suggested}
+                for p in m.permissions if p in cat.permissions and p not in cat.root_only]
+        if rows:
+            out.append({"name": name, "summary": m.summary, "tier": m.tier, "permissions": rows})
+    return out

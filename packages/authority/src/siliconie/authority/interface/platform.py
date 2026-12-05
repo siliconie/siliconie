@@ -7,9 +7,10 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, command, query
+from siliconie.kernel import Context, command, in_language, query
 
 from ..application import access, assignments, entitlements, roles
+from ..application.catalogue import by_package as catalogue_by_package
 from ..application.ports import ref, store
 from . import shapes
 
@@ -139,5 +140,16 @@ def expire(ctx: Context) -> dict[str, Any]:
     return {"expired": assignments.expire_due(ctx)}
 
 
-OPERATIONS = [list_platform_roles, update_platform_role, sync_roles, list_anywhere, grant_anywhere, change_anywhere,
+@query("authority.platform.permission.list", permission=READ, audiences=PLATFORM)
+def list_permissions(ctx: Context) -> dict[str, Any]:
+    """What each installed package lets people do, permission by permission, and which of them it suggests for
+    every member: for choosing what members of a template's places may do without a role."""
+    found = catalogue_by_package()
+    for package in found:
+        for row in package["permissions"]:
+            row["label"] = in_language(ctx.locale, row["label"])
+    return {"packages": found}
+
+
+OPERATIONS = [list_permissions, list_platform_roles, update_platform_role, sync_roles, list_anywhere, grant_anywhere, change_anywhere,
               get_entitlements, set_entitlements, explain, expire]

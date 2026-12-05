@@ -193,5 +193,19 @@ def collaborator(ctx: Context, data: Collaborator) -> dict[str, Any]:
     return shapes.relationship(ownership.collaborate(ctx, data.resource, data.id, data.person, add=data.add))
 
 
-OPERATIONS = [list_roles, create_role, update_role, delete_role, list_assignments, grant, revoke, suspend, restore,
+@dataclass
+class HandOver:
+    person: UUID
+    stay: bool = False
+
+
+@command("authority.owner.hand_over", permission=ASSIGNMENTS, audiences=MANAGE)
+def hand_over(ctx: Context, data: HandOver) -> dict[str, Any]:
+    """Make another member an owner here. Unless ``stay``, you stop being one at the same moment."""
+    role = roles.by_code("owner", ctx.container)
+    return shapes.assignment(assignments.hand_over(ctx, ctx.container, data.person, stay=data.stay),
+                             {role.id: role})
+
+
+OPERATIONS = [hand_over, list_roles, create_role, update_role, delete_role, list_assignments, grant, revoke, suspend, restore,
               access_of, list_records, transfer, collaborator]

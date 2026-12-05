@@ -166,3 +166,39 @@ def guard_member(ctx: Any, container_id: UUID, member_id: UUID) -> None:
             with refusals():
                 _owner_guard(a, role, at)
 
+
+
+def hand_over(ctx: Context, where: ContainerRef, person_id: UUID, *, stay: bool = False) -> Assignment:
+    """An owner makes another member an owner here and, unless ``stay``, stops being one: the two happen together,
+    so the container is never left without an owner."""
+    from .roles import by_code
+
+    role = by_code(OWNER_ROLE, where)
+    mine = store().assignments.find(ctx.actor.id, where.id, role.id)
+    with refusals():
+        if mine is None or not mine.is_effective(now()):
+            raise Blocked("not_owner", "Only an owner of this place can hand it over.")
+    given = grant(ctx, person_id, where, role, origin="hand_over")
+    if not stay:
+        change(ctx, mine, "revoke", reason="handed over", where=where)
+        _keep_member_roles(ctx, where)
+    return given
+
+
+def _keep_member_roles(ctx: Context, where: ContainerRef) -> None:
+    """A former owner with no role left keeps what every new member gets here, so they can still use the place."""
+    import dataclasses
+
+    from siliconie.kernel import SYSTEM
+
+    from .roles import by_code
+
+    at = now()
+    if any(a.is_effective(at) for a in store().assignments.held(ctx.actor.id, {where.id})):
+        return
+    system = dataclasses.replace(ctx, actor=SYSTEM)
+    for code in resolve("container.member.roles", where) or []:
+        try:
+            grant(system, ctx.actor.id, where, by_code(code, where), origin="hand_over")
+        except NotFound:
+            continue

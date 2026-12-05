@@ -7,9 +7,10 @@ from uuid import UUID
 from siliconie.kernel import Decision, ResourceRef, plugin
 from siliconie.kernel.contracts import Authorizer, Entitlements
 
-from siliconie.container.interface.api import MemberGuard
+from siliconie.container.interface.api import MemberGuard, RoleGuard
 
-from . import access, assignments, entitlements
+from . import access, assignments, entitlements, roles
+from .ports import ref, refusals
 
 
 @plugin("roles", default=True)
@@ -46,3 +47,22 @@ class LastOwnerGuard(MemberGuard):
 
     def check(self, ctx: Any, container_id: UUID, member_id: UUID, action: str) -> None:
         assignments.guard_member(ctx, container_id, member_id)
+
+
+@plugin("offered_roles", default=True)
+class OfferedRoles(RoleGuard):
+    """Roles promised to someone who is not a member yet must be offered here and held by the one promising them:
+    an invitation cannot hand out more than its maker could (D13)."""
+
+    def check(self, ctx: Any, container_id: UUID, codes: list[str]) -> None:
+        from siliconie.kernel import Invalid, NotFound
+
+        where = ref(container_id)
+        for code in codes:
+            try:
+                role = roles.by_code(code, where)
+            except NotFound:
+                raise Invalid(fields={"roles": "unknown_role"}) from None
+            if not ctx.actor.system:
+                with refusals():
+                    assignments.check_within(ctx, role, where)

@@ -6,7 +6,7 @@ from .messages import FIELD_MESSAGES, MESSAGES
 from .application import events, personal
 from .application.catalogue import catalogue
 from .application.listeners import LISTENERS
-from .application.plugins import LastOwnerGuard, RoleAuthorizer, StoredEntitlements
+from .application.plugins import LastOwnerGuard, OfferedRoles, RoleAuthorizer, StoredEntitlements
 from .application.ports import Store
 from .domain.entities import ON_LEAVE
 from .infrastructure.store import DjangoStore
@@ -45,7 +45,7 @@ manifest = Manifest(
     permissions=[*MEMBER, *MANAGE, *PLATFORM],
     settings=settings,
     contracts=[Store],
-    plugins=[DjangoStore, RoleAuthorizer, StoredEntitlements, LastOwnerGuard],
+    plugins=[DjangoStore, RoleAuthorizer, StoredEntitlements, LastOwnerGuard, OfferedRoles],
     personal_data=[
         PersonalData("authority.assignments", personal.export_assignments, personal.erase_assignments,
                      "The roles a person holds, and held, in each container."),
