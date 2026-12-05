@@ -74,7 +74,7 @@ def create(ctx: Context, *, kind: str, name: str, parent: Container | None, slug
                           updated_at=at)
     if not s.containers.add(container):
         raise _taken()
-    values = {**k.defaults, **(settings or {})}
+    values = {**rules.defaults(k.code, kinds), **(settings or {})}
     if values:
         s.settings.apply(cid, values, ctx.actor.id)
     container.actor_id = identity.represent("container", str(cid), name).id

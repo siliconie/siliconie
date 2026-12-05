@@ -108,7 +108,9 @@ def tree() -> list[dict[str, Any]]:
         below.setdefault(k.parent if k.parent in kinds else None, []).append(k)
 
     def node(k: Kind) -> dict[str, Any]:
+        above = rules.defaults(k.parent, kinds) if k.parent in kinds else {}
         return {"code": k.code, "name": k.name, "abstract": k.abstract, "status": k.status,
+                "inherited": {key: v for key, v in above.items() if key not in k.defaults},
                 "children": [node(c) for c in sorted(below.get(k.code, []), key=lambda c: c.code)]}
 
     return [node(k) for k in sorted(below.get(None, []), key=lambda k: k.code)]

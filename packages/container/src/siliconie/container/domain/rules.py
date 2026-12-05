@@ -106,6 +106,17 @@ def lineage(code: str, kinds: Mapping[str, Kind]) -> tuple[str, ...]:
     return tuple(out)
 
 
+def defaults(code: str, kinds: Mapping[str, Kind]) -> dict:
+    """The settings a new container of this kind starts with: its broader kinds' defaults, then its own, so the
+    narrower kind wins."""
+    merged: dict = {}
+    for c in reversed(lineage(code, kinds)):
+        k = kinds.get(c)
+        if k is not None:
+            merged.update(k.defaults)
+    return merged
+
+
 def check_kind_parent(code: str, parent: str | None, kinds: Mapping[str, Kind]) -> None:
     """A kind's broader kind must exist and must not lie below it."""
     if parent is None:

@@ -194,6 +194,19 @@ class Platform(ContainerTestCase):
         self.assertFalse(SettingValue.objects.get(container_id=school["id"],
                                                   key="container.invitations.open").value)
 
+    def test_a_narrower_kind_starts_from_its_broader_kinds_defaults(self):
+        self.staff_call("container.kind.create", {"code": "school", "name": "School", "can_be_root": True,
+                                                  "defaults": {"container.invitations.open": False,
+                                                               "container.depth.max": 3}})
+        self.staff_call("container.kind.create", {"code": "primary_school", "name": "Primary school",
+                                                  "parent": "school", "can_be_root": True,
+                                                  "defaults": {"container.depth.max": 2}})
+        node = next(k for k in self.staff_call("container.kind.tree") if k["code"] == "school")["children"][0]
+        self.assertEqual(node["inherited"], {"container.invitations.open": False})
+        made = self.staff_call("container.create_root", {"kind": "primary_school", "name": "Mlimani"})
+        values = dict(SettingValue.objects.filter(container_id=made["id"]).values_list("key", "value"))
+        self.assertEqual((values["container.invitations.open"], values["container.depth.max"]), (False, 2))
+
     def test_staff_find_suspend_and_move(self):
         a = self.staff_call("container.create_root", {"kind": "organisation", "name": "Alpha"})
         b = self.staff_call("container.create_root", {"kind": "organisation", "name": "Beta"})
