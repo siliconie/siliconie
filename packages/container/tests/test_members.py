@@ -57,7 +57,7 @@ class Joining(ContainerTestCase):
         with self.assertRaises(Conflict):
             self.call("container.join_request.make", token=self.token, container=self.org["id"])
         waiting = self.manage("container.join_request.list")
-        self.assertEqual([r["id"] for r in waiting["items"]], [req["id"]])
+        self.assertEqual([(r["id"], r["name"]) for r in waiting["items"]], [(req["id"], "Asha")])
         self.manage("container.join_request.approve", {"id": req["id"]})
         self.assertTrue(api.is_member(self.p.id, self.org["id"]))
         joined = OutboxEvent.objects.filter(name="container.member.joined").last()

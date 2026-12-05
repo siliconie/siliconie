@@ -133,13 +133,7 @@ def list_members(ctx: Context, data: Members) -> dict[str, Any]:
     def fetch(after, limit):
         return store().memberships.of_container(ctx.container.id, after, limit, status=data.status)
 
-    page = page_of(ctx, fetch, data, shapes.membership)
-    names = identity.actors([m["member"] for m in page["items"]])
-    for item in page["items"]:
-        who = names.get(item["member"])
-        item["name"] = who.display_name if who else ""
-        item["handle"] = who.handle if who else None
-    return page
+    return _named(page_of(ctx, fetch, data, shapes.membership), "member")
 
 
 @dataclass
@@ -224,10 +218,21 @@ class Requests(Page):
 
 @query("container.join_request.list", permission=REQUESTS, audiences=MANAGE)
 def list_requests(ctx: Context, data: Requests) -> dict[str, Any]:
+    """Requests to join this container, with the names of the people asking."""
     def fetch(after, limit):
         return store().requests.of_container(ctx.container.id, after, limit, status=data.status)
 
-    return page_of(ctx, fetch, data, shapes.join_request)
+    return _named(page_of(ctx, fetch, data, shapes.join_request), "person")
+
+
+def _named(page: dict[str, Any], key: str) -> dict[str, Any]:
+    """Each item with the name and handle of the person ``key`` names."""
+    names = identity.actors([item[key] for item in page["items"]])
+    for item in page["items"]:
+        who = names.get(item[key])
+        item["name"] = who.display_name if who else ""
+        item["handle"] = who.handle if who else None
+    return page
 
 
 @dataclass
