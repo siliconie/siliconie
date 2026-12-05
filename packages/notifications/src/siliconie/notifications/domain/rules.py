@@ -1,0 +1,112 @@
+"""Notifications' rules, free of storage and of the framework."""
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Sequence
+from datetime import datetime
+
+from .entities import (CHANNELS, EVERYTHING, PLATFORMS, Device, Notification, Preference)
+from .errors import Rejected
+
+_TYPE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
+_PREFIX = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$")
+_APP = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,59}$")
+MAX_TYPE, MAX_TITLE, MAX_BODY, MAX_LINK = 100, 200, 4000, 500
+MAX_RECIPIENTS = 1000  # in one call
+MAX_TOKEN, MAX_NAME, MAX_DEVICES = 4096, 120, 20
+
+
+def check_type(value: str) -> str:
+    value = (value or "").strip()
+    if len(value) > MAX_TYPE or not _TYPE.match(value):
+        raise Rejected("type", "invalid")
+    return value
+
+
+def check_message(title: str, body: str, link: str) -> tuple[str, str, str]:
+    title, body, link = (title or "").strip(), (body or "").strip(), (link or "").strip()
+    if not title or len(title) > MAX_TITLE:
+        raise Rejected("title", "required" if not title else "too_long")
+    if len(body) > MAX_BODY:
+        raise Rejected("body", "too_long")
+    if len(link) > MAX_LINK or (link and not (link.startswith("/") and not link.startswith("//"))
+                                and not link.startswith("https://")):
+        raise Rejected("link", "invalid_link")
+    return title, body, link
+
+
+def check_channels(channels: Iterable[str]) -> list[str]:
+    out = list(dict.fromkeys(channels))
+    if any(c not in CHANNELS for c in out):
+        raise Rejected("channels", "invalid")
+    return out
+
+
+def check_app(app: str) -> str:
+    app = (app or "").strip()
+    if app and not _APP.match(app):
+        raise Rejected("app", "invalid")
+    return app
+
+
+def check_recipients(ids: Sequence[object]) -> None:
+    if not ids:
+        raise Rejected("to", "required")
+    if len(ids) > MAX_RECIPIENTS:
+        raise Rejected("to", "too_many")
+
+
+def check_prefix(value: str) -> str:
+    value = (value or "").strip() or EVERYTHING
+    if value != EVERYTHING and (len(value) > MAX_TYPE or not _PREFIX.match(value)):
+        raise Rejected("type", "invalid")
+    return value
+
+
+def check_device(token: str, platform: str, name: str) -> tuple[str, str]:
+    token, name = (token or "").strip(), (name or "").strip()
+    if not token or len(token) > MAX_TOKEN:
+        raise Rejected("token", "invalid")
+    if platform not in PLATFORMS:
+        raise Rejected("platform", "invalid")
+    if len(name) > MAX_NAME:
+        raise Rejected("name", "too_long")
+    return token, name
+
+
+def wanted(preferences: Iterable[Preference], channel: str, type_: str) -> bool:
+    """Whether a person wants notifications of this type by this channel: the choice with the longest matching
+    type prefix counts; with none, they do."""
+    best: Preference | None = None
+    for p in preferences:
+        if p.channel != channel:
+            continue
+        matches = p.type_prefix == EVERYTHING or type_ == p.type_prefix or type_.startswith(p.type_prefix + ".")
+        if not matches:
+            continue
+        length = -1 if p.type_prefix == EVERYTHING else len(p.type_prefix)
+        if best is None or length > (-1 if best.type_prefix == EVERYTHING else len(best.type_prefix)):
+            best = p
+    return True if best is None else best.enabled
+
+
+def push_targets(devices: Iterable[Device], app: str) -> list[Device]:
+    """The installs to push one notification to: those that can open it (its app, or any app when it names none;
+    an install with no app opens anything), one per phone, the one for its own app first, then the latest seen."""
+    able = [d for d in devices if not app or not d.app or d.app == app]
+    by_phone: dict[str, Device] = {}
+    for d in able:
+        key = d.device_id or f"token:{d.token}"
+        best = by_phone.get(key)
+        if best is None or _rank(d, app) > _rank(best, app):
+            by_phone[key] = d
+    return sorted(by_phone.values(), key=lambda d: d.token)
+
+
+def _rank(d: Device, app: str) -> tuple[int, float]:
+    exact = 1 if app and d.app == app else 0
+    return exact, d.last_seen_at.timestamp() if d.last_seen_at else 0.0
+
+
+def due(n: Notification, now: datetime) -> bool:
+    return not n.released and (n.scheduled_for is None or n.scheduled_for <= now)

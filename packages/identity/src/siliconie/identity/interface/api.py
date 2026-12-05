@@ -17,7 +17,7 @@ from siliconie.kernel.context import current
 
 from ..application import profiles
 from ..application.ports import store
-from ..domain.entities import ACTIVE, EMAIL, PERSON, REPRESENTED, Person, RepresentedActor
+from ..domain.entities import ACTIVE, EMAIL, PERSON, PHONE, REPRESENTED, Person, RepresentedActor
 
 MAX_BATCH = 500
 
@@ -92,3 +92,9 @@ def verified_emails(person_id: UUID) -> list[str]:
     """The email addresses a person has proved they hold, for matching an invitation sent to one. Never show
     them to anyone but the person."""
     return [i.value for i in store().identifiers.of(person_id, kind=EMAIL, verified=True)]
+
+
+def verified_phones(person_id: UUID) -> list[str]:
+    """The phone numbers a person has proved they hold, for sending them a message. Never show them to anyone
+    but the person."""
+    return [i.value for i in store().identifiers.of(person_id, kind=PHONE, verified=True)]
