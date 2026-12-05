@@ -1,5 +1,7 @@
+import io
 from datetime import timedelta
 
+from django.core.management import call_command
 from django.utils import timezone
 
 from siliconie.kernel import Conflict, Forbidden, Invalid
@@ -25,6 +27,21 @@ class Roles(AuthorityTestCase):
 
         roles.sync()
         self.assertEqual(Role.objects.filter(code="owner").count(), 1)
+
+    def test_an_invited_person_can_be_made_the_first_administrator(self):
+        from types import SimpleNamespace
+
+        from siliconie.identity.models import Identifier
+
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command("siliconie_identity_invite", email="first@example.com", stdout=io.StringIO())
+        self.settle()
+        person = SimpleNamespace(id=Identifier.objects.get(value="first@example.com").person_id)
+        self.assertFalse(containers.is_member(person.id, self.root.id))
+        self.grant_command(person, "super_admin")
+        self.assertTrue(containers.is_member(person.id, self.root.id))
+        role = Role.objects.get(code="super_admin")
+        self.assertTrue(Assignment.objects.filter(person_id=person.id, role_id=role.id, status="active").exists())
 
     def test_signing_up_gives_the_root_member_role(self):
         p, token = self.person()

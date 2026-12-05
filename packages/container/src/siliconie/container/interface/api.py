@@ -13,7 +13,9 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from ..application import kinds
+from siliconie.kernel import NotFound
+
+from ..application import kinds, members
 from ..application.ports import MemberGuard, store  # noqa: F401 - MemberGuard: a contract other packages implement
 from ..domain.entities import ACTIVE, Container
 
@@ -99,6 +101,18 @@ def is_member(person_id: UUID, container_id: UUID, *, through_ancestors: bool = 
         return m is not None and m.status == ACTIVE
     found = store().containers.get(container_id)
     return found is not None and store().memberships.any_active(person_id, found.path)
+
+
+def admit(ctx: Any, container_id: UUID, person_id: UUID) -> bool:
+    """Add a person as a member, as an administrator would. For setup code, such as making the first
+    administrator, whose person was invited rather than signed up. False when they already were a member."""
+    if is_member(person_id, container_id):
+        return False
+    found = store().containers.get(container_id)
+    if found is None:
+        raise NotFound(code="container_not_found")
+    members.add(ctx, found, person_id, ())
+    return True
 
 
 def member_ids(container_id: UUID, limit: int = 10000) -> list[UUID]:

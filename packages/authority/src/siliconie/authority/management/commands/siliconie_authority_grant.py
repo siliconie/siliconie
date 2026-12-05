@@ -2,7 +2,8 @@
 
     manage.py siliconie_authority_grant <person id> super_admin
 
-The person must already be a member of the container (people who sign up join the root)."""
+A person who is not yet a member of the container, such as one made with siliconie_identity_invite, is
+added as a member first."""
 from uuid import UUID
 
 from django.core.management.base import BaseCommand, CommandError
@@ -31,8 +32,11 @@ class Command(BaseCommand):
             raise CommandError("There is no root container yet.")
         try:
             with transaction.atomic(), system_context(target) as ctx:
+                joined = containers.admit(ctx, target, person)
                 where = ref(target)
                 a = assignments.grant(ctx, person, where, roles.by_code(role, where), origin="grant")
         except KernelError as exc:
             raise CommandError(f"Refused: {getattr(exc, 'code', '') or exc}") from None
+        if joined:
+            self.stdout.write(f"Added {person} as a member of {target}.")
         self.stdout.write(f"Granted {role} in {target} (assignment {a.id}).")
