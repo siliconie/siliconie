@@ -59,15 +59,16 @@ def _label(code: str) -> str:
 
 
 def by_package() -> list[dict[str, Any]]:
-    """Every package's permissions that a container can use (those only for the root are left out), with what each
-    lets people do (a lazy text the interface puts in the caller's language) and whether the package suggests it
-    for every member."""
+    """Every package's permissions that a container can use, with what each lets people do (a lazy text the
+    interface puts in the caller's language) and whether the package suggests it for every member. Those only for
+    the root, and those anyone may use without signing in, are left out: there is nothing to choose about them."""
     cat = catalogue()
     out = []
     for name, m in sorted(installed.items()):
         suggested = {p for r in m.roles if r.name == "member" for p in r.permissions}
         rows = [{"code": p, "label": m.permission_labels.get(p) or _label(p), "member": p in suggested}
-                for p in m.permissions if p in cat.permissions and p not in cat.root_only]
+                for p in m.permissions
+                if p in cat.permissions and p not in cat.root_only and p not in cat.public]
         if rows:
             out.append({"name": name, "summary": m.summary, "tier": m.tier, "permissions": rows})
     return out
