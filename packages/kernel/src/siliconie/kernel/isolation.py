@@ -107,7 +107,9 @@ def system_context(container: UUID | None = None) -> Iterator[object]:
 
 
 def isolated_tables() -> dict[str, tuple[bool, bool, bool]]:
-    """For every container model's table: (row security on, forced, the kernel's policy present)."""
+    """For every container model's table that exists: (row security on, forced, the kernel's policy present). A
+    table not made yet is left out: its migration has not run, and ``migrate`` must not be stopped from running
+    it."""
     from django.apps import apps
 
     from .data import ContainerModel
@@ -123,7 +125,7 @@ def isolated_tables() -> dict[str, tuple[bool, bool, bool]]:
             "AND c.relnamespace = to_regnamespace(current_schema())",
             [POLICY, tables])
         found = {name: (rls, forced, policy) for name, rls, forced, policy in cursor.fetchall()}
-    return {t: found.get(t, (False, False, False)) for t in tables}
+    return {t: found[t] for t in tables if t in found}
 
 
 @checks.register(checks.Tags.database)

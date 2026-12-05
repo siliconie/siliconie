@@ -79,3 +79,12 @@ class RowLevelSecurity(KernelTestCase):
                 cursor.execute("ALTER TABLE sample_note NO FORCE ROW LEVEL SECURITY")
             self.assertIn("siliconie.E001", [e.id for e in check_isolation(databases=["default"])])
             transaction.set_rollback(True)
+
+    def test_a_table_not_made_yet_does_not_stop_migrate(self):
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute("DROP TABLE sample_note")
+            self.assertNotIn("sample_note", isolated_tables())
+            self.assertEqual([e.id for e in check_isolation(databases=["default"]) if e.id.startswith("siliconie.E")],
+                             [])
+            transaction.set_rollback(True)
