@@ -1,7 +1,12 @@
-"""Ownership as a relationship (D10, D11): who owns a record, and who works on it with them. Packages declare
-what each relation grants with the kernel's ``Relation``; authority keeps the facts."""
+"""Ownership as a relationship (D10, D11): who owns a record, who else holds a relation to it, and the record
+above it. Packages declare what each relation grants with the kernel's ``Relation``; authority keeps the facts.
+
+A relation other than owner is given by a link, to a person, to everyone holding a role in the record's place,
+or to every member of a place at or inside the record's. A record may sit under a parent record, of any type,
+in its own place or one above; relations declared ``from_parent`` come down from it."""
 from __future__ import annotations
 
+from typing import Any
 from uuid import UUID
 
 from siliconie.kernel import ConfigurationError, Context, NotFound, new_id
@@ -11,9 +16,10 @@ from siliconie.kernel.settings import resolve
 from siliconie.container.interface import api as containers
 
 from ..domain import rules
-from ..domain.entities import HELD, OWNED, Relationship
-from ..domain.errors import Blocked
+from ..domain.entities import COLLABORATOR, HELD, MEMBERS, OWNED, PERSON, ROLE, Link, Relationship
+from ..domain.errors import Blocked, Rejected
 from .events import OwnershipTransferred
+from . import roles
 from .ports import now, ref, refusals, store
 
 
@@ -66,17 +72,101 @@ def transfer(ctx: Context, resource: str, resource_id: str, to: UUID) -> Relatio
     return r
 
 
-def collaborate(ctx: Context, resource: str, resource_id: str, person: UUID, *, add: bool = True) -> Relationship:
+def _id(subject: Any) -> UUID:
+    try:
+        return UUID(str(subject))
+    except ValueError:
+        raise Rejected("subject", "invalid") from None
+
+
+def _subject(r: Relationship, kind: str, subject: Any) -> str:
+    """Check who a relation is given to, and spell their id one way."""
+    if kind == PERSON:
+        person = _id(subject)
+        _member(person, r.container_id)
+        return str(person)
+    if kind == ROLE:
+        roles.by_code(str(subject), ref(r.container_id))
+        return str(subject)
+    if kind == MEMBERS:
+        place = _id(subject)
+        if r.container_id not in ref(place).path:
+            raise Blocked("not_inside", "Only the members of the record's place, or of one inside it, can have it.")
+        return str(place)
+    return str(subject)
+
+
+def grant(ctx: Context, resource: str, resource_id: str, relation: str, kind: str, subject: Any) -> Link:
+    """Give a relation to a record. Giving it again changes nothing."""
     r = get(resource, resource_id)
     with refusals():
-        if add:
-            _member(person, r.container_id)
-            rules.add_collaborator(r, person)
-        else:
-            rules.remove_collaborator(r, person)
+        rules.check_link(relations.of(resource), relation, kind, len(store().links.of_record(r.id)))
+        subject = _subject(r, kind, subject)
+    found = store().links.find(r.id, relation, kind, subject)
+    if found is not None:
+        return found
+    link = Link(id=new_id(), record_id=r.id, container_id=r.container_id, relation=relation, subject_kind=kind,
+                subject_id=subject, created_by=None if ctx.actor.system else ctx.actor.id, created_at=now())
+    if not store().links.add(link):
+        return store().links.find(r.id, relation, kind, subject)
+    ctx.changed("relations", resource=r.id)
+    return link
+
+
+def revoke(ctx: Context, resource: str, resource_id: str, relation: str, kind: str, subject: Any) -> bool:
+    r = get(resource, resource_id)
+    found = store().links.find(r.id, relation, kind, str(subject))
+    if found is None:
+        return False
+    store().links.delete(found.id)
+    ctx.changed("relations", resource=r.id)
+    return True
+
+
+def revoke_link(ctx: Context, r: Relationship, link_id: UUID) -> None:
+    found = store().links.get(link_id)
+    if found is None or found.record_id != r.id:
+        raise NotFound(code="link_not_found")
+    store().links.delete(found.id)
+    ctx.changed("relations", resource=r.id)
+
+
+def collaborate(ctx: Context, resource: str, resource_id: str, person: UUID, *, add: bool = True) -> Relationship:
+    """The collaborator relation, given to one person or taken back."""
+    if add:
+        grant(ctx, resource, resource_id, COLLABORATOR, PERSON, person)
+    else:
+        revoke(ctx, resource, resource_id, COLLABORATOR, PERSON, person)
+    return get(resource, resource_id)
+
+
+def chain(r: Relationship) -> list[Relationship]:
+    """The records above this one, nearest first, as far as the rules let them go."""
+    out, seen, at = [], {r.id}, r
+    while at.parent and len(out) <= rules.MAX_DEPTH:
+        above = store().relationships.get(*at.parent)
+        if above is None or above.id in seen:
+            break
+        out.append(above)
+        seen.add(above.id)
+        at = above
+    return out
+
+
+def set_parent(ctx: Context, resource: str, resource_id: str, parent_resource: str = "",
+               parent_id: str = "") -> Relationship:
+    """Put a record under another, in its own place or one above, or (with no parent) take it out."""
+    r = get(resource, resource_id)
+    if parent_resource:
+        above = get(parent_resource, str(parent_id))
+        with refusals():
+            if above.container_id not in ref(r.container_id).path:
+                raise Blocked("parent_elsewhere", "A record can only sit under one in its own place or above it.")
+            rules.check_parent(r, [above, *chain(above)])
+    r.parent_resource, r.parent_id = (parent_resource, str(parent_id)) if parent_resource else ("", "")
     r.changed_at = now()
     store().relationships.save(r)
-    ctx.changed("collaborators", resource=r.id)
+    ctx.changed("relations", resource=r.id)
     return r
 
 
@@ -89,10 +179,11 @@ def departed(ctx: Context, container_id: UUID, person: UUID, *, policy: str | No
             r.changed_at = at
             store().relationships.save(r)
             count += 1
-    return count
+    return count + store().links.remove_person(person, container_id)
 
 
 def account_closed(person: UUID) -> None:
+    store().links.remove_person(person, None)
     at = now()
     for r in store().relationships.involving(person, None):
         if rules.departed(r, person, HELD, at):

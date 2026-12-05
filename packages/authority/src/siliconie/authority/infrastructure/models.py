@@ -62,16 +62,37 @@ class Relationship(models.Model):
     resource_id = models.CharField(max_length=100)
     container_id = models.UUIDField(db_index=True)
     owner_id = models.UUIDField(null=True, blank=True, db_index=True)
-    collaborators = ArrayField(models.UUIDField(), default=list, blank=True)
     status = models.CharField(max_length=20, default="owned")
     previous_owner_id = models.UUIDField(null=True, blank=True)
     orphaned_at = models.DateTimeField(null=True, blank=True)
+    parent_resource = models.CharField(max_length=200, blank=True, default="")
+    parent_id = models.CharField(max_length=100, blank=True, default="")
     created_at = models.DateTimeField(null=True)
     changed_at = models.DateTimeField(null=True)
 
     class Meta:
         db_table = "authority_relationship"
         constraints = [models.UniqueConstraint(fields=["resource", "resource_id"], name="authority_one_relationship")]
+        indexes = [models.Index(fields=["parent_resource", "parent_id"], name="authority_rel_parent")]
+
+
+class Link(models.Model):
+    """A relation to a record held by a person, by the holders of a role, or by the members of a place."""
+
+    id = models.UUIDField(primary_key=True, default=new_id, editable=False)
+    record = models.ForeignKey(Relationship, on_delete=models.CASCADE, related_name="links")
+    container_id = models.UUIDField(db_index=True)
+    relation = models.CharField(max_length=60)
+    subject_kind = models.CharField(max_length=10)
+    subject_id = models.CharField(max_length=100)
+    created_by = models.UUIDField(null=True, blank=True)
+    created_at = models.DateTimeField(null=True)
+
+    class Meta:
+        db_table = "authority_link"
+        constraints = [models.UniqueConstraint(fields=["record", "relation", "subject_kind", "subject_id"],
+                                               name="authority_one_link")]
+        indexes = [models.Index(fields=["subject_kind", "subject_id"], name="authority_link_subject")]
 
 
 class Entitlements(models.Model):

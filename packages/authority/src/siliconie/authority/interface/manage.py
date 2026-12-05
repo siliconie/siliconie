@@ -8,6 +8,7 @@ from typing import Any
 from uuid import UUID
 
 from siliconie.kernel import Context, Page, command, page_of, query
+from siliconie.kernel.relations import relations
 
 from ..application import access, assignments, ownership, roles
 from ..application.ports import store
@@ -194,6 +195,68 @@ def collaborator(ctx: Context, data: Collaborator) -> dict[str, Any]:
 
 
 @dataclass
+class Record:
+    resource: str
+    id: str
+
+
+@query("authority.relation.list", permission=OWNERSHIP, audiences=MANAGE)
+def list_relations(ctx: Context, data: Record) -> dict[str, Any]:
+    """A record of this container: its owner, the record above it, and who else holds which relation to it."""
+    found = _here(ctx, data.resource, data.id)
+    return {"record": shapes.relationship(found),
+            "links": [shapes.link(x) for x in store().links.of_record(found.id)],
+            "relations": sorted(relations.of(data.resource))}
+
+
+@dataclass
+class Give:
+    resource: str
+    id: str
+    relation: str
+    kind: str  # person, role or members
+    subject: str  # the person's id, the role's code or the place's id
+
+
+@command("authority.relation.grant", permission=OWNERSHIP, audiences=MANAGE)
+def grant_relation(ctx: Context, data: Give) -> dict[str, Any]:
+    """Give a relation to a record of this container: to a person, to everyone holding a role here, or to the
+    members of this place or one inside it."""
+    _here(ctx, data.resource, data.id)
+    return shapes.link(ownership.grant(ctx, data.resource, data.id, data.relation, data.kind, data.subject))
+
+
+@dataclass
+class TakeBack:
+    resource: str
+    id: str
+    link: UUID
+
+
+@command("authority.relation.revoke", permission=OWNERSHIP, audiences=MANAGE)
+def revoke_relation(ctx: Context, data: TakeBack) -> dict[str, Any]:
+    """Take back a relation given on a record of this container."""
+    ownership.revoke_link(ctx, _here(ctx, data.resource, data.id), data.link)
+    return {"revoked": data.link}
+
+
+@dataclass
+class Parent:
+    resource: str
+    id: str
+    parent_resource: str = ""
+    parent_id: str = ""
+
+
+@command("authority.relation.parent", permission=OWNERSHIP, audiences=MANAGE)
+def set_parent(ctx: Context, data: Parent) -> dict[str, Any]:
+    """Put a record of this container under another record, here or above; with no parent, take it out."""
+    _here(ctx, data.resource, data.id)
+    return shapes.relationship(ownership.set_parent(ctx, data.resource, data.id, data.parent_resource,
+                                                    data.parent_id))
+
+
+@dataclass
 class HandOver:
     person: UUID
     stay: bool = False
@@ -208,4 +271,5 @@ def hand_over(ctx: Context, data: HandOver) -> dict[str, Any]:
 
 
 OPERATIONS = [hand_over, list_roles, create_role, update_role, delete_role, list_assignments, grant, revoke, suspend, restore,
-              access_of, list_records, transfer, collaborator]
+              access_of, list_records, transfer, collaborator, list_relations, grant_relation, revoke_relation,
+              set_parent]

@@ -20,6 +20,10 @@ ENDED = (REVOKED, EXPIRED)
 OWNED, HELD, ORPHANED = "owned", "container", "orphaned"
 OWNER, COLLABORATOR = "owner", "collaborator"
 
+# Who a link gives a relation to.
+PERSON, ROLE, MEMBERS = "person", "role", "members"
+SUBJECTS = (PERSON, ROLE, MEMBERS)
+
 # What happens to a departing member's records (the setting authority.ownership.on_leave).
 ON_LEAVE = (HELD, ORPHANED, "keep")
 
@@ -74,27 +78,43 @@ class Assignment:
 
 @dataclass
 class Relationship:
-    """Who owns one record, and who works on it with them."""
+    """One record authority knows of: who owns it, which place holds it, and the record above it, if any.
+    Who else holds a relation to it is kept in links."""
 
     id: UUID
     resource: str
     resource_id: str
     container_id: UUID
     owner_id: UUID | None = None
-    collaborators: list[UUID] = field(default_factory=list)
     status: str = OWNED
     previous_owner_id: UUID | None = None
     orphaned_at: datetime | None = None
+    parent_resource: str = ""
+    parent_id: str = ""
     created_at: datetime | None = None
     changed_at: datetime | None = None
 
+    @property
+    def parent(self) -> tuple[str, str] | None:
+        return (self.parent_resource, self.parent_id) if self.parent_resource else None
+
     def relations_of(self, person_id: UUID) -> set[str]:
-        found = set()
-        if self.status == OWNED and self.owner_id == person_id:
-            found.add(OWNER)
-        if person_id in self.collaborators:
-            found.add(COLLABORATOR)
-        return found
+        return {OWNER} if self.status == OWNED and self.owner_id == person_id else set()
+
+
+@dataclass
+class Link:
+    """A relation to one record held by someone: a person, everyone holding a role in the record's place,
+    or every member of a place."""
+
+    id: UUID
+    record_id: UUID
+    container_id: UUID  # the record's, kept here to look links up by place
+    relation: str
+    subject_kind: str  # person, role or members
+    subject_id: str  # a person's id, a role's code or a place's id
+    created_by: UUID | None = None
+    created_at: datetime | None = None
 
 
 @dataclass

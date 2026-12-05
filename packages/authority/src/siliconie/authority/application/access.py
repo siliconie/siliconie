@@ -21,9 +21,11 @@ from siliconie.kernel.settings import resolve
 
 from siliconie.container.interface import api as containers
 
-from ..domain.entities import CONTAINER_WIDE, EVERYONE_ROLE, EVERYTHING, NONE, Role
+from ..domain.entities import (CONTAINER_WIDE, EVERYONE_ROLE, EVERYTHING, MEMBERS, NONE, OWNER, PERSON, ROLE, Link,
+                               Relationship, Role)
+from ..domain.rules import MAX_DEPTH
 from .catalogue import catalogue
-from .ports import at_platform, platform_root, store, version
+from .ports import at_platform, platform_root, ref, store, version
 
 KEEP = 300  # seconds
 _STRENGTH = {NONE: 0, CONTAINER_WIDE: 1, EVERYTHING: 2}
@@ -135,6 +137,53 @@ def decide(ctx: Any, permission: str, resource: Any = None) -> Decision | None:
     return Decision(False, "no role grants it", code="no_role")
 
 
+def _reach(where: ContainerRef) -> list[UUID]:
+    path = list(where.path)
+    return path[path.index(where.boundary):]
+
+
+class _Holder:
+    """One actor's relations to records, worked out once per decision."""
+
+    def __init__(self, actor_id: UUID, reach: list[UUID], now: datetime) -> None:
+        self.actor, self.reach, self.now = actor_id, set(reach), now
+        self._roles: dict[UUID, set[str]] = {}
+        self._member: dict[UUID, bool] = {}
+
+    def roles_at(self, container_id: UUID) -> set[str]:
+        if container_id not in self._roles:
+            self._roles[container_id] = set(access(self.actor, ref(container_id), self.now).inside.roles)
+        return self._roles[container_id]
+
+    def member_of(self, container_id: UUID) -> bool:
+        if container_id not in self._member:
+            self._member[container_id] = containers.is_member(self.actor, container_id)
+        return self._member[container_id]
+
+    def holds(self, link: Link) -> bool:
+        if link.subject_kind == PERSON:
+            return link.subject_id == str(self.actor)
+        if link.subject_kind == ROLE:
+            return link.subject_id in self.roles_at(link.container_id)
+        if link.subject_kind == MEMBERS:
+            return self.member_of(UUID(link.subject_id))
+        return False
+
+    def relations(self, record: Relationship, depth: int = 0) -> set[str]:
+        """What the actor holds on a record: owning it, its links, and what comes down from above."""
+        if record.container_id not in self.reach:
+            return set()
+        held = record.relations_of(self.actor)
+        held |= {link.relation for link in store().links.of_record(record.id) if self.holds(link)}
+        if record.parent and depth < MAX_DEPTH and relations.inherits(record.resource):
+            above = store().relationships.get(*record.parent)
+            if above is not None:
+                from_above = self.relations(above, depth + 1)
+                held |= {n for n in relations.of(record.resource)
+                         if relations.from_parent(record.resource, n) & from_above}
+        return held
+
+
 def related(ctx: Any, permission: str, resource: Any) -> bool:
     names = {name for res, name in relations.granting(permission) if res == resource.type}
     if not names:
@@ -142,21 +191,58 @@ def related(ctx: Any, permission: str, resource: Any) -> bool:
     found = store().relationships.get(resource.type, str(resource.id))
     if found is None:
         return False
-    path = list(ctx.container.path)
-    if found.container_id not in path[path.index(ctx.container.boundary):]:
-        return False
-    return bool(found.relations_of(ctx.actor.id) & names)
+    return bool(_Holder(ctx.actor.id, _reach(ctx.container), ctx.now).relations(found) & names)
+
+
+def relations_of(ctx: Any, record: Relationship) -> set[str]:
+    """The relations the caller holds on a record."""
+    return _Holder(ctx.actor.id, _reach(ctx.container), ctx.now).relations(record)
 
 
 def related_ids(ctx: Any, permission: str, limit: int = 10000) -> dict[str, list[str]]:
-    """For a list: the ids of each resource's records the actor's relationships grant ``permission`` on."""
-    path = list(ctx.container.path)
-    reach = path[path.index(ctx.container.boundary):]
-    by_resource: dict[str, set[str]] = {}
+    """For a list: the ids of each resource's records the actor's relations grant ``permission`` on, counting
+    relations that come down from records above."""
+    wanted: dict[str, set[str]] = {}
     for res, name in relations.granting(permission):
-        by_resource.setdefault(res, set()).add(name)
-    return {res: store().relationships.related_ids(ctx.actor.id, res, names, reach, limit)
-            for res, names in by_resource.items()}
+        wanted.setdefault(res, set()).add(name)
+    if not wanted:
+        return {}
+    reach = _reach(ctx.container)
+    holder = _Holder(ctx.actor.id, reach, ctx.now)
+    member_of = [m.container for m in containers.memberships_of(ctx.actor.id) if m.container in holder.reach]
+    s = store()
+    held: dict[UUID, set[str]] = {}
+    records: dict[UUID, Relationship] = {}
+    for r in s.relationships.owned(ctx.actor.id, reach, limit):
+        records[r.id] = r
+        held.setdefault(r.id, set()).add(OWNER)
+    links = s.links.held(ctx.actor.id, {c: holder.roles_at(c) for c in reach}, member_of, reach, limit)
+    for r in s.relationships.many({link.record_id for link in links} - set(records)):
+        records[r.id] = r
+    for link in links:
+        held.setdefault(link.record_id, set()).add(link.relation)
+    frontier = list(records.values())
+    for _ in range(MAX_DEPTH):
+        if not frontier:
+            break
+        by_key = {(r.resource, r.resource_id): r for r in frontier}
+        frontier = []
+        for child in s.relationships.children(by_key, reach, limit):
+            if not relations.inherits(child.resource):
+                continue
+            above = held.get(by_key[child.parent].id, set())
+            gained = {n for n in relations.of(child.resource) if relations.from_parent(child.resource, n) & above}
+            gained -= held.get(child.id, set())
+            if gained:
+                records[child.id] = child
+                held.setdefault(child.id, set()).update(gained)
+                frontier.append(child)
+    out: dict[str, list[str]] = {res: [] for res in wanted}
+    for record_id, names in held.items():
+        r = records[record_id]
+        if r.resource in wanted and names & wanted[r.resource]:
+            out[r.resource].append(r.resource_id)
+    return {res: sorted(ids)[:limit] for res, ids in out.items()}
 
 
 def explain(ctx: Any, actor_id: UUID, where: ContainerRef, permission: str) -> dict[str, Any]:

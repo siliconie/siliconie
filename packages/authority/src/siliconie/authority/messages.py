@@ -9,10 +9,17 @@ MESSAGES = {
     "not_owner": _("Only an owner of this place can hand it over."),
     "beyond_your_role": _("You can only hand out what you hold yourself."),
     "invalid_change": _("This change is not possible from the current status."),
+    "link_not_found": _("This relation was not given on this record."),
+    "not_inside": _("Only the members of the record's place, or of a place inside it, can be given it."),
+    "parent_elsewhere": _("A record can only sit under one in its own place or a place above it."),
 }
 
 FIELD_MESSAGES = {
     "before_start": _("The end must come after the start."),
     "suggested_permission": _("A suggested permission cannot be removed; it comes with the package."),
     "unknown_permission": _("There is no such permission."),
+    "owner_by_transfer": _("A record gets a new owner by a transfer."),
+    "relation_not_declared": _("Records of this kind cannot have this relation."),
+    "parent_cycle": _("A record cannot sit under itself or under a record below it."),
+    "too_deep": _("Records cannot sit this many levels deep."),
 }

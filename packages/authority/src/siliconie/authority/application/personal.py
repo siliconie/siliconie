@@ -28,8 +28,11 @@ def export_ownership(ctx: Any, person_id: UUID) -> dict[str, Any] | None:
     found = store().relationships.involving(person_id, None)
     if not found:
         return None
+    given: dict = {}
+    for x in store().links.of_person(person_id, None):
+        given.setdefault(x.record_id, set()).add(x.relation)
     return {"records": [{"resource": r.resource, "id": r.resource_id, "container": r.container_id,
-                         "relation": sorted(r.relations_of(person_id))} for r in found]}
+                         "relation": sorted(r.relations_of(person_id) | given.get(r.id, set()))} for r in found]}
 
 
 def erase_ownership(ctx: Any, person_id: UUID) -> int:

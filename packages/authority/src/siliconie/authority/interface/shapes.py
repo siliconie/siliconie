@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..domain.entities import Assignment, Relationship, Role
+from ..domain.entities import Assignment, Link, Relationship, Role
 
 
 def role(r: Role) -> dict[str, Any]:
@@ -23,5 +23,11 @@ def assignment(a: Assignment, roles: dict | None = None) -> dict[str, Any]:
 
 def relationship(r: Relationship) -> dict[str, Any]:
     return {"resource": r.resource, "id": r.resource_id, "container": r.container_id, "owner": r.owner_id,
-            "collaborators": list(r.collaborators), "status": r.status, "previous_owner": r.previous_owner_id,
-            "orphaned_at": r.orphaned_at, "changed_at": r.changed_at}
+            "status": r.status, "previous_owner": r.previous_owner_id, "orphaned_at": r.orphaned_at,
+            "parent": {"resource": r.parent_resource, "id": r.parent_id} if r.parent else None,
+            "changed_at": r.changed_at}
+
+
+def link(x: Link) -> dict[str, Any]:
+    return {"id": x.id, "relation": x.relation, "kind": x.subject_kind, "subject": x.subject_id,
+            "created_by": x.created_by, "created_at": x.created_at}

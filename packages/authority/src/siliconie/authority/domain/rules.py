@@ -6,8 +6,8 @@ from collections.abc import Iterable
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from .entities import (CONTAINER_WIDE, EVERYTHING, HELD, NONE, ORPHANED, OWNED, WILDCARDS, Assignment, Relationship,
-                       Role)
+from .entities import (CONTAINER_WIDE, EVERYTHING, HELD, NONE, ORPHANED, OWNED, OWNER, SUBJECTS, WILDCARDS, Assignment,
+                       Relationship, Role)
 from .errors import Blocked, Rejected
 
 _CODE = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
@@ -15,7 +15,8 @@ _KEY = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$")
 MAX_LABEL = 120
 MAX_PERMISSIONS = 500
 MAX_KEYS = 500
-MAX_COLLABORATORS = 100
+MAX_LINKS = 200  # relations given on one record
+MAX_DEPTH = 10  # records above records
 
 
 def check_code(code: str) -> str:
@@ -100,31 +101,37 @@ def transfer(r: Relationship, to: UUID) -> None:
     if r.owner_id == to and r.status == OWNED:
         raise Blocked("already_owner")
     r.previous_owner_id, r.owner_id, r.status, r.orphaned_at = r.owner_id, to, OWNED, None
-    if to in r.collaborators:
-        r.collaborators.remove(to)
 
 
-def add_collaborator(r: Relationship, person: UUID) -> None:
-    if person == r.owner_id and r.status == OWNED:
-        raise Blocked("already_owner")
-    if person in r.collaborators:
-        return
-    if len(r.collaborators) >= MAX_COLLABORATORS:
-        raise Rejected("collaborator", "too_many")
-    r.collaborators.append(person)
+def check_link(declared: Iterable[str], relation: str, kind: str, given: int) -> None:
+    """Whether a relation can be given on a record that already has ``given`` links."""
+    if relation == OWNER:
+        raise Rejected("relation", "owner_by_transfer")
+    if relation not in declared:
+        raise Rejected("relation", "relation_not_declared")
+    if kind not in SUBJECTS:
+        raise Rejected("kind", "invalid")
+    if given >= MAX_LINKS:
+        raise Rejected("relation", "too_many")
 
 
-def remove_collaborator(r: Relationship, person: UUID) -> None:
-    if person in r.collaborators:
-        r.collaborators.remove(person)
+def check_parent(r: Relationship, chain: list[Relationship]) -> None:
+    """``chain`` is the would-be parent and the records above it, nearest first."""
+    if any(p.id == r.id for p in chain):
+        raise Rejected("parent", "parent_cycle")
+    if len(chain) >= MAX_DEPTH:
+        raise Rejected("parent", "too_deep")
+
+
+def inherited(declared: dict[str, frozenset[str]], from_parent, held_above: set[str]) -> set[str]:
+    """The relations on a record that come down from what is held on its parent. ``from_parent(name)`` gives the
+    parent relations that bring ``name``."""
+    return {name for name in declared if from_parent(name) & held_above}
 
 
 def departed(r: Relationship, person: UUID, policy: str, now: datetime) -> bool:
     """A person left the record's container. True when the record changed."""
     changed = False
-    if person in r.collaborators:
-        r.collaborators.remove(person)
-        changed = True
     if r.owner_id == person and r.status == OWNED and policy != "keep":
         r.previous_owner_id, r.owner_id = person, None
         r.status = ORPHANED if policy == ORPHANED else HELD

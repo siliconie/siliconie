@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from .entities import Assignment, Entitlements, Relationship, Role
+from .entities import Assignment, Entitlements, Link, Relationship, Role
 
 
 class Roles(Protocol):
@@ -43,16 +43,34 @@ class Assignments(Protocol):
 
 class Relationships(Protocol):
     def get(self, resource: str, resource_id: str) -> Relationship | None: ...
+    def many(self, ids: Iterable[UUID]) -> list[Relationship]: ...
     def add(self, relationship: Relationship) -> bool:
         """False when the record already has one."""
     def save(self, relationship: Relationship) -> None: ...
-    def delete(self, resource: str, resource_id: str) -> None: ...
-    def related_ids(self, person_id: UUID, resource: str, relations: Iterable[str], container_ids: Iterable[UUID],
-                    limit: int) -> list[str]: ...
+    def delete(self, resource: str, resource_id: str) -> None:
+        """Forget the record and its links; records below it lose their parent."""
+    def owned(self, person_id: UUID, container_ids: Iterable[UUID], limit: int) -> list[Relationship]: ...
+    def children(self, parents: Iterable[tuple[str, str]], container_ids: Iterable[UUID],
+                 limit: int) -> list[Relationship]: ...
     def involving(self, person_id: UUID, container_id: UUID | None) -> list[Relationship]:
-        """Records the person owns or collaborates on, in one container or anywhere."""
+        """Records the person owns or holds a relation to by name, in one container or anywhere."""
     def of_container(self, container_id: UUID, after: str | None, limit: int, *, status: str = "",
                      resource: str = "") -> list[Relationship]: ...
+
+
+class Links(Protocol):
+    def add(self, link: Link) -> bool:
+        """False when the same relation is already given to the same subject."""
+    def find(self, record_id: UUID, relation: str, kind: str, subject: str) -> Link | None: ...
+    def get(self, link_id: UUID) -> Link | None: ...
+    def delete(self, link_id: UUID) -> None: ...
+    def of_record(self, record_id: UUID) -> list[Link]: ...
+    def held(self, person_id: UUID, roles: dict[UUID, set[str]], member_of: Iterable[UUID],
+             container_ids: Iterable[UUID], limit: int) -> list[Link]:
+        """Links in these containers given to the person, to a role they hold in the link's container, or to
+        the members of a place they belong to."""
+    def of_person(self, person_id: UUID, container_id: UUID | None) -> list[Link]: ...
+    def remove_person(self, person_id: UUID, container_id: UUID | None) -> int: ...
 
 
 class EntitlementStore(Protocol):

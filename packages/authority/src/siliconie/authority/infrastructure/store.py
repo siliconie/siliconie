@@ -147,6 +147,9 @@ class Relationships(_Repository):
     def get(self, resource: str, resource_id: str) -> e.Relationship | None:
         return self._one(m.Relationship.objects.filter(resource=resource, resource_id=resource_id))
 
+    def many(self, ids: Iterable[UUID]) -> list[e.Relationship]:
+        return self._all(m.Relationship.objects.filter(id__in=list(ids)))
+
     def add(self, relationship: e.Relationship) -> bool:
         return self._insert(relationship)
 
@@ -154,21 +157,25 @@ class Relationships(_Repository):
         self._update(relationship)
 
     def delete(self, resource: str, resource_id: str) -> None:
+        m.Relationship.objects.filter(parent_resource=resource, parent_id=resource_id).update(
+            parent_resource="", parent_id="")
         m.Relationship.objects.filter(resource=resource, resource_id=resource_id).delete()
 
-    def related_ids(self, person_id: UUID, resource: str, relations: Iterable[str], container_ids: Iterable[UUID],
-                    limit: int) -> list[str]:
-        relations = set(relations)
-        who = Q(pk__in=[])
-        if e.OWNER in relations:
-            who |= Q(owner_id=person_id, status=e.OWNED)
-        if e.COLLABORATOR in relations:
-            who |= Q(collaborators__contains=[person_id])
-        rows = m.Relationship.objects.filter(who, resource=resource, container_id__in=list(container_ids))
-        return list(rows.order_by("resource_id").values_list("resource_id", flat=True)[:limit])
+    def owned(self, person_id: UUID, container_ids: Iterable[UUID], limit: int) -> list[e.Relationship]:
+        rows = m.Relationship.objects.filter(owner_id=person_id, status=e.OWNED, container_id__in=list(container_ids))
+        return self._all(rows.order_by("id")[:limit])
+
+    def children(self, parents: Iterable[tuple[str, str]], container_ids: Iterable[UUID],
+                 limit: int) -> list[e.Relationship]:
+        which = Q(pk__in=[])
+        for resource, resource_id in parents:
+            which |= Q(parent_resource=resource, parent_id=resource_id)
+        rows = m.Relationship.objects.filter(which, container_id__in=list(container_ids))
+        return self._all(rows.order_by("id")[:limit])
 
     def involving(self, person_id: UUID, container_id: UUID | None) -> list[e.Relationship]:
-        rows = m.Relationship.objects.filter(Q(owner_id=person_id) | Q(collaborators__contains=[person_id]))
+        linked = m.Link.objects.filter(subject_kind=e.PERSON, subject_id=str(person_id)).values("record_id")
+        rows = m.Relationship.objects.filter(Q(owner_id=person_id) | Q(id__in=linked))
         if container_id is not None:
             rows = rows.filter(container_id=container_id)
         return self._all(rows.order_by("created_at"))
@@ -183,6 +190,50 @@ class Relationships(_Repository):
         if after:
             rows = rows.filter(id__gt=after)
         return self._all(rows.order_by("id")[:limit])
+
+
+class Links(_Repository):
+    model, entity = m.Link, e.Link
+
+    def add(self, link: e.Link) -> bool:
+        return self._insert(link)
+
+    def find(self, record_id: UUID, relation: str, kind: str, subject: str) -> e.Link | None:
+        return self._one(m.Link.objects.filter(record_id=record_id, relation=relation, subject_kind=kind,
+                                               subject_id=subject))
+
+    def get(self, link_id: UUID) -> e.Link | None:
+        return self._one(m.Link.objects.filter(id=link_id))
+
+    def delete(self, link_id: UUID) -> None:
+        m.Link.objects.filter(id=link_id).delete()
+
+    def of_record(self, record_id: UUID) -> list[e.Link]:
+        return self._all(m.Link.objects.filter(record_id=record_id).order_by("created_at", "id"))
+
+    def held(self, person_id: UUID, roles: dict[UUID, set[str]], member_of: Iterable[UUID],
+             container_ids: Iterable[UUID], limit: int) -> list[e.Link]:
+        who = Q(subject_kind=e.PERSON, subject_id=str(person_id))
+        member_of = [str(c) for c in member_of]
+        if member_of:
+            who |= Q(subject_kind=e.MEMBERS, subject_id__in=member_of)
+        for container_id, codes in roles.items():
+            if codes:
+                who |= Q(subject_kind=e.ROLE, subject_id__in=sorted(codes), container_id=container_id)
+        rows = m.Link.objects.filter(who, container_id__in=list(container_ids))
+        return self._all(rows.order_by("id")[:limit])
+
+    def of_person(self, person_id: UUID, container_id: UUID | None) -> list[e.Link]:
+        rows = m.Link.objects.filter(subject_kind=e.PERSON, subject_id=str(person_id))
+        if container_id is not None:
+            rows = rows.filter(container_id=container_id)
+        return self._all(rows.order_by("created_at", "id"))
+
+    def remove_person(self, person_id: UUID, container_id: UUID | None) -> int:
+        rows = m.Link.objects.filter(subject_kind=e.PERSON, subject_id=str(person_id))
+        if container_id is not None:
+            rows = rows.filter(container_id=container_id)
+        return rows.delete()[0]
 
 
 class EntitlementStore(_Repository):
@@ -206,4 +257,5 @@ class DjangoStore(Store):
         self.roles = Roles()
         self.assignments = Assignments()
         self.relationships = Relationships()
+        self.links = Links()
         self.entitlements = EntitlementStore()

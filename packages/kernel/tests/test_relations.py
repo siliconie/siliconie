@@ -23,6 +23,19 @@ class Declarations(SimpleTestCase):
         with self.assertRaises(ConfigurationError):
             r.declare(Relation("crm.deal", "owner"))
 
+    def test_relations_that_come_down_from_a_parent(self):
+        with self.assertRaises(ConfigurationError):
+            Relation("crm.deal", "viewer", from_parent=["Viewer"])
+        r = Relations()
+        r.declare(Relation("crm.deal", "viewer", ["crm.deal.read"], from_parent=["viewer", "owner"]))
+        r.declare(Relation("crm.deal", "owner", ["crm.deal.read"]))
+        self.assertEqual(r.from_parent("crm.deal", "viewer"), {"viewer", "owner"})
+        self.assertEqual(r.from_parent("crm.deal", "owner"), frozenset())
+        self.assertTrue(r.inherits("crm.deal"))
+        self.assertFalse(r.inherits("crm.stage"))
+        r.forget("crm.deal", "viewer")
+        self.assertFalse(r.inherits("crm.deal"))
+
     def test_a_manifest_may_only_relate_its_own_records_to_its_own_permissions(self):
         with self.assertRaises(ConfigurationError):
             install(Manifest("relx", "1.0", permissions=["relx.a"], relations=[Relation("other.deal", "owner", ["relx.a"])]))
