@@ -2,7 +2,9 @@
 so an error raised with only a code reaches every client as the same sentence, in the caller's language."""
 from django.utils.translation import gettext_lazy as _
 
-MESSAGES: dict = {}
+MESSAGES = {
+    "job_not_found": _("There is no such job."),
+}
 
 FIELD_MESSAGES = {
     "required": _("This is required."),
@@ -35,4 +37,6 @@ FIELD_MESSAGES = {
     "unknown_setting": _("There is no such setting."),
     "email_address_expected": _("Expected an email address."),
     "sms_address_expected": _("Expected a phone number."),
+    "unknown_outcome": _("Choose ok, refused or failed."),
+    "unknown_status": _("There is no such status."),
 }

@@ -152,3 +152,18 @@ msgstr "Anwani ya barua pepe inahitajika."
 
 msgid "Expected a phone number."
 msgstr "Namba ya simu inahitajika."
+
+msgid "There is no such job."
+msgstr "Hakuna kazi hiyo."
+
+msgid "Choose ok, refused or failed."
+msgstr "Chagua ok, refused au failed."
+
+msgid "There is no such status."
+msgstr "Hakuna hali hiyo."
+
+msgid "Only a waiting job can be cancelled."
+msgstr "Ni kazi inayosubiri tu inayoweza kughairiwa."
+
+msgid "Only a job that gave up can be run again."
+msgstr "Ni kazi iliyoshindwa tu inayoweza kuendeshwa tena."
