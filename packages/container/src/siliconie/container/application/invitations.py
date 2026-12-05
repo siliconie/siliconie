@@ -20,7 +20,7 @@ from ..domain.errors import Blocked, Rejected
 from .containers import setting
 from .events import InvitationAccepted, InvitationCreated
 from .members import admit
-from .ports import digest, now, refusals, store
+from .ports import check_promised, digest, now, refusals, store
 
 CODE_PREFIX = "inv_"
 MAX_DAYS = 90
@@ -62,6 +62,7 @@ def create(ctx: Context, container: Container, *, type: str, email: str = "", in
             max_uses = 1
         if days is not None and not 1 <= days <= MAX_DAYS:
             raise Rejected("days", "out_of_range")
+    check_promised(ctx, container.id, roles)
     at = now()
     lifetime = timedelta(days=days) if days else timedelta(seconds=setting("container.invitation.lifetime", container))
     code = new_code()

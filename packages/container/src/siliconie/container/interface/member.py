@@ -240,7 +240,8 @@ def template_show(ctx: Context, data: TemplateCode) -> dict[str, Any]:
     t = templates.get(data.code)
     if t.status != ACTIVE:
         raise NotFound(code="template_not_found")
-    return {**templates.describe(t), "problems": templates.problems(ctx, t, _here(ctx) if data.inside else None)}
+    problems = templates.problems(ctx, t, _here(ctx) if data.inside else None)
+    return {**templates.describe(t), "problems": problems, "reasons": templates.reasons(problems, ctx.locale)}
 
 
 @dataclass

@@ -14,7 +14,7 @@ from ..domain.entities import ACTIVE, ADDED, JOINED, SIGNED_UP, Container, Membe
 from ..domain.errors import Blocked
 from .containers import setting
 from .events import MemberJoined, MemberLeft, MemberRemoved, MemberRestored, MemberSuspended
-from .ports import guard, now, refusals, store
+from .ports import check_promised, guard, now, refusals, store
 
 
 def default_roles(container: Container) -> tuple[str, ...]:
@@ -63,6 +63,7 @@ def add(ctx: Context, container: Container, person_id: UUID, roles: Iterable[str
         raise NotFound(code="person_not_found")
     with refusals():
         roles = rules.check_roles(roles)
+    check_promised(ctx, container.id, roles)
     return admit(ctx, container, person_id, origin=ADDED, roles=roles)
 
 

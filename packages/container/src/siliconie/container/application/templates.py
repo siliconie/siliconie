@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, KernelError, NotFound, new_id
+from siliconie.kernel import Context, KernelError, NotFound, field_text, message_text, new_id
 
 from ..domain import rules
 from ..domain import templates as plans
@@ -74,6 +74,8 @@ def add_child(ctx: Context, code: str, child_code: str, *, order: int = 0, name:
     with refusals():
         if plans.contains(child.id, parent.id, children):
             raise Blocked("template_loop", "That would make the template contain itself.")
+        kinds = store().kinds.all()
+        rules.check_placement(kinds.get(child.kind), kinds, parent.kind)
         name = rules.check_name(name, required=False)
     row = TemplateChild(id=new_id(), template_id=parent.id, child_id=child.id, order=order, name=name)
     store().templates.add_child(row)
@@ -138,6 +140,15 @@ def problems(ctx: Context, t: Template, parent: Container | None) -> list[str]:
         except KernelError as exc:
             out.append(exc.code)
     return list(dict.fromkeys(out))
+
+
+def reasons(codes: list[str], locale: str | None = None) -> list[dict[str, str]]:
+    """What each problem code means, for people."""
+    out = []
+    for code in codes:
+        text = message_text(code, locale)
+        out.append({"code": code, "message": field_text(code, locale) if text == code else text})
+    return out
 
 
 def _check(ctx: Context, t: Template, parent: Container | None) -> list[plans.Node]:

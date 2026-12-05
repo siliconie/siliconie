@@ -1,4 +1,6 @@
 """Form's manifest: forms with sections, conditional questions and published versions; answers; insights."""
+from django.utils.translation import gettext_lazy as _
+
 from siliconie.kernel import Manifest, PersonalData, Relation, Role
 
 from . import __version__
@@ -43,4 +45,12 @@ manifest = Manifest(
     ],
     messages=MESSAGES,
     field_messages=FIELD_MESSAGES,
+    permission_labels={
+        CREATE: _("Make forms"),
+        LIST: _("See the list of forms"),
+        READ: _("Open any form"),
+        MANAGE: _("Change, publish and close any form"),
+        ANSWERS_READ: _("Read the answers to any form"),
+        ANSWERS_MANAGE: _("Delete answers to any form"),
+    },
 )

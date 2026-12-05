@@ -56,6 +56,8 @@ class Manifest:
     # What its codes mean, for people (gettext_lazy): error codes, and the codes it puts in ``fields``.
     messages: Mapping[str, Any] = field(default_factory=dict)
     field_messages: Mapping[str, Any] = field(default_factory=dict)
+    # What each of its permissions lets people do, for people choosing what to give (gettext_lazy).
+    permission_labels: Mapping[str, Any] = field(default_factory=dict)
 
 
 installed: dict[str, Manifest] = {}
@@ -100,6 +102,9 @@ def install(manifest: Manifest) -> None:
         _owned(manifest, t.name, "template")
     for item in manifest.personal_data:
         _owned(manifest, item.name, "personal data")
+    for p in manifest.permission_labels:
+        if p not in permissions:
+            raise ConfigurationError(f"{manifest.name}: it labels {p!r}, which it does not declare")
     for role in manifest.roles:
         for p in role.permissions:
             if p not in permissions:

@@ -61,6 +61,28 @@ class MemberGuard(Contract):
         raise NotImplementedError
 
 
+@contract
+class RoleGuard(Contract):
+    """Asked before roles are promised to someone who is not a member yet: by an invitation, or when an
+    administrator adds a person. The package that keeps roles refuses a role that is not offered here, or that the
+    person promising it does not hold, by raising a kernel error."""
+
+    name = "container.role_guard"
+    mode = Mode.ALL
+
+    def check(self, ctx: Any, container_id: UUID, roles: list[str]) -> None:
+        """Return to allow; raise to refuse."""
+        raise NotImplementedError
+
+
+def check_promised(ctx: Any, container_id: UUID, roles: list[str]) -> None:
+    """Roles promised by an invitation or an addition must be ones the promiser may give."""
+    if not roles:
+        return
+    for impl in registry.active("container.role_guard"):
+        impl.check(ctx, container_id, roles)
+
+
 def guard(ctx: Any, container_id: UUID, member_id: UUID, action: str) -> None:
     for impl in registry.active("container.member_guard"):
         impl.check(ctx, container_id, member_id, action)

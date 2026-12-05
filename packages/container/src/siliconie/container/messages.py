@@ -13,6 +13,14 @@ MESSAGES = {
     "invalid_change": _("This change is not possible from the current status."),
     "template_archived": _("This template is archived."),
     "stale_version": _("Someone changed this meanwhile. Reload and try again."),
+    "not_a_root_kind": _("This kind of place cannot stand on its own; it is built inside another place."),
+    "kind_not_allowed_here": _("This kind of place cannot go here."),
+    "template_loop": _("This template would contain itself."),
+    "template_too_deep": _("This template goes too deep."),
+    "template_too_big": _("This template makes too many places."),
+    "requirement_unchecked": _("This template needs something nothing here can check."),
+    "invitations_closed": _("This place does not take invitations."),
+    "container_not_active": _("This place is not active."),
 }
 
 FIELD_MESSAGES = {
@@ -23,5 +31,6 @@ FIELD_MESSAGES = {
     "code_format": _("Use 2 to 64 lowercase letters, digits or underscores, starting with a letter."),
     "slug_format": _("Use lowercase letters, digits or hyphens, starting and ending with a letter or digit."),
     "unknown_visibility": _("Choose public, protected or private."),
+    "unknown_role": _("That role is not offered here."),
     "role_format": _("Give at most 20 role codes of lowercase letters, digits or underscores."),
 }

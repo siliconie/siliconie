@@ -8,7 +8,7 @@ from .application.directory import StoredDirectory
 from .application.events import ALL as EVENTS
 from .application.members import LISTENERS
 from .application.personal import erase_person, export_person
-from .application.ports import MemberGuard, Store, TemplateRequirement, store
+from .application.ports import MemberGuard, RoleGuard, Store, TemplateRequirement, store
 from .infrastructure.store import DjangoStore
 from .interface import manage, member, platform
 
@@ -42,7 +42,7 @@ manifest = Manifest(
     links=LINKS,
     version=__version__,
     requires={"kernel": ">=0.3,<0.4", "identity": ">=0.1,<0.2"},
-    contracts=[Store, TemplateRequirement, MemberGuard],
+    contracts=[Store, TemplateRequirement, MemberGuard, RoleGuard],
     plugins=[DjangoStore, StoredDirectory],
     commands=[*member.OPERATIONS, *manage.OPERATIONS, *platform.OPERATIONS],
     events=EVENTS,

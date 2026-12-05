@@ -77,6 +77,21 @@ class Templates(ContainerTestCase):
         # A department cannot stand on its own.
         shown = self.call("container.template.show", {"code": "department"}, token=self.token)
         self.assertEqual(shown["problems"], ["not_a_root_kind"])
+        self.assertEqual(shown["reasons"][0]["code"], "not_a_root_kind")
+        self.assertIn("inside another place", shown["reasons"][0]["message"])
+
+    def test_a_part_must_fit_inside_its_template(self):
+        self.kind("club", "Club", parents=["department"])
+        self.staff_call("container.template.define", {"code": "club", "name": "Club", "kind": "club"})
+        # A club sits in a department, not straight in a school.
+        with self.assertRaises(Conflict) as caught:
+            self.staff_call("container.template.add_child", {"code": "school", "child": "club"})
+        self.assertEqual(caught.exception.code, "kind_not_allowed_here")
+        # Parts nest: a club in the department, built three levels deep.
+        self.staff_call("container.template.add_child", {"code": "department", "child": "club", "name": "Chess"})
+        out = self.call("container.template.build", {"code": "school", "name": "Mlimani"}, token=self.token)
+        made = Container.objects.filter(path__contains=[out["container"]]).order_by("created_at")
+        self.assertEqual([c.name for c in made], ["Mlimani", "Science", "Chess", "Arts", "Chess"])
 
     def test_requirements_are_checked_and_never_skipped(self):
         self.staff_call("container.template.update", {"code": "school",

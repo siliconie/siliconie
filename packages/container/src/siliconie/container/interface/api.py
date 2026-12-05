@@ -16,7 +16,7 @@ from uuid import UUID
 from siliconie.kernel import NotFound
 
 from ..application import kinds, members
-from ..application.ports import MemberGuard, store  # noqa: F401 - MemberGuard: a contract other packages implement
+from ..application.ports import MemberGuard, RoleGuard, store  # noqa: F401 - contracts other packages implement
 from ..domain.entities import ACTIVE, Container
 
 MAX_BATCH = 500
