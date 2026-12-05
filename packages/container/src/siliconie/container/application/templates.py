@@ -1,0 +1,217 @@
+"""Templates: blueprints of container trees that platform staff define and people build from."""
+from __future__ import annotations
+
+from typing import Any
+from uuid import UUID
+
+from siliconie.kernel import Context, KernelError, NotFound, new_id
+
+from ..domain import rules
+from ..domain import templates as plans
+from ..domain.entities import (ACTIVE, ARCHIVED, BUILT, PENDING, REJECTED, Build, Container, Template,
+                               TemplateChild)
+from ..domain.errors import Blocked, Rejected
+from . import containers
+from .events import TemplateBuilt
+from .kinds import clean_settings
+from .ports import now, refusals, requirement, store
+
+
+def get(code: str) -> Template:
+    found = store().templates.by_code(code)
+    if found is None:
+        raise NotFound(code="template_not_found")
+    return found
+
+
+def _clean(t: Template) -> None:
+    rules.check_code(t.code)
+    t.name = rules.check_name(t.name)
+    t.description = rules.check_description(t.description)
+    t.visibility = rules.check_visibility(t.visibility)
+    kind = store().kinds.get(t.kind)
+    if kind is None or not kind.active or kind.abstract:
+        raise Rejected("kind", "unknown")
+    t.settings = clean_settings(t.settings, "settings")
+    if not isinstance(t.entitlements, list) or not all(isinstance(e, str) and e for e in t.entitlements):
+        raise Rejected("entitlements", "invalid")
+    if not isinstance(t.requirements, dict) or not all(isinstance(k, str) and k for k in t.requirements):
+        raise Rejected("requirements", "invalid")
+    if t.status not in (ACTIVE, ARCHIVED):
+        raise Rejected("status", "invalid")
+
+
+def define(ctx: Context, **fields: Any) -> Template:
+    t = Template(id=new_id(), created_at=now(), **fields)
+    with refusals():
+        _clean(t)
+        if not store().templates.add(t):
+            raise Rejected("code", "taken")
+    ctx.changed("template", resource=t.id)
+    return t
+
+
+CHANGEABLE = ("name", "kind", "description", "visibility", "settings", "entitlements", "needs_approval",
+              "requirements", "status")
+
+
+def update(ctx: Context, code: str, changes: dict[str, Any]) -> Template:
+    t = get(code)
+    changes = {k: v for k, v in changes.items() if k in CHANGEABLE and v is not None}
+    for k, v in changes.items():
+        setattr(t, k, v)
+    with refusals():
+        _clean(t)
+    t.version += 1
+    store().templates.save(t)
+    ctx.changed(*changes, resource=t.id)
+    return t
+
+
+def add_child(ctx: Context, code: str, child_code: str, *, order: int = 0, name: str = "") -> TemplateChild:
+    parent, child = get(code), get(child_code)
+    _all, children = store().templates.all()
+    with refusals():
+        if plans.contains(child.id, parent.id, children):
+            raise Blocked("template_loop", "That would make the template contain itself.")
+        name = rules.check_name(name, required=False)
+    row = TemplateChild(id=new_id(), template_id=parent.id, child_id=child.id, order=order, name=name)
+    store().templates.add_child(row)
+    parent.version += 1
+    store().templates.save(parent)
+    ctx.changed("children", resource=parent.id)
+    return row
+
+
+def remove_child(ctx: Context, code: str, child_id: UUID) -> None:
+    parent = get(code)
+    row = store().templates.child(child_id)
+    if row is None or row.template_id != parent.id:
+        raise NotFound(code="template_child_not_found")
+    store().templates.remove_child(child_id)
+    parent.version += 1
+    store().templates.save(parent)
+    ctx.changed("children", resource=parent.id)
+
+
+def listed(include_archived: bool = False) -> list[Template]:
+    found, _children = store().templates.all()
+    return sorted((t for t in found.values() if include_archived or t.status == ACTIVE), key=lambda t: t.code)
+
+
+def describe(t: Template) -> dict[str, Any]:
+    found, children = store().templates.all()
+    return {"code": t.code, "name": t.name, "kind": t.kind, "description": t.description,
+            "visibility": t.visibility, "settings": t.settings, "entitlements": t.entitlements,
+            "needs_approval": t.needs_approval, "requirements": sorted(t.requirements), "status": t.status,
+            "version": t.version,
+            "children": [{"id": c.id, "template": found[c.child_id].code, "order": c.order, "name": c.name}
+                         for c in sorted(children.get(t.id, []), key=lambda c: (c.order, str(c.id)))
+                         if c.child_id in found]}
+
+
+def _plan(t: Template, name: str = "") -> list[plans.Node]:
+    found, children = store().templates.all()
+    return plans.plan(t, found, children, name=name)
+
+
+def problems(ctx: Context, t: Template, parent: Container | None) -> list[str]:
+    """What would stop this template being built here, as codes. Empty when nothing would."""
+    out: list[str] = []
+    if t.status != ACTIVE:
+        out.append("template_archived")
+    try:
+        with refusals():
+            nodes = _plan(t)
+            if any(n.template.status != ACTIVE for n in nodes):
+                raise Blocked("template_archived")
+            plans.check_plan(nodes, store().kinds.all(), parent.kind if parent else None)
+    except KernelError as exc:
+        out.append(exc.code if not getattr(exc, "fields", None) else next(iter(exc.fields.values())))
+    for key, options in sorted(t.requirements.items()):
+        check = requirement(key)
+        if check is None:
+            out.append("requirement_unchecked")
+            continue
+        try:
+            check.check(ctx, t.code, options, parent.id if parent else None)
+        except KernelError as exc:
+            out.append(exc.code)
+    return list(dict.fromkeys(out))
+
+
+def _check(ctx: Context, t: Template, parent: Container | None) -> list[plans.Node]:
+    if t.status != ACTIVE:
+        raise NotFound(code="template_not_found")
+    with refusals():
+        nodes = _plan(t)
+        if any(n.template.status != ACTIVE for n in nodes):
+            raise Blocked("template_archived", "Part of this template is archived.")
+        plans.check_plan(nodes, store().kinds.all(), parent.kind if parent else None)
+    for key, options in sorted(t.requirements.items()):
+        check = requirement(key)
+        if check is None:
+            with refusals():
+                raise Blocked("requirement_unchecked", "This template needs something nothing here can check.")
+        check.check(ctx, t.code, options, parent.id if parent else None)
+    return nodes
+
+
+def build(ctx: Context, code: str, *, name: str = "", slug: str = "", parent: Container | None = None
+          ) -> dict[str, Any]:
+    """Build a template's tree for the caller: as a new workspace (no parent), or inside ``parent``. A template
+    that needs approval waits for platform staff."""
+    t = get(code)
+    nodes = _check(ctx, t, parent)
+    if t.needs_approval:
+        b = Build(id=new_id(), template_id=t.id, person_id=ctx.actor.id, name=name, slug=slug,
+                  parent_id=parent.id if parent else None, created_at=now())
+        store().builds.add(b)
+        ctx.changed("build", resource=b.id)
+        return {"status": PENDING, "build": b.id, "container": None}
+    top = _make(ctx, t, nodes, name=name, slug=slug, parent=parent, creator=ctx.actor.id)
+    return {"status": BUILT, "build": None, "container": top.id}
+
+
+def _make(ctx: Context, t: Template, nodes: list[plans.Node], *, name: str, slug: str, parent: Container | None,
+          creator: UUID) -> Container:
+    made: list[Container] = []
+    for i, n in enumerate(nodes):
+        above = parent if n.parent is None else made[n.parent]
+        made.append(containers.create(
+            ctx, kind=n.template.kind, name=(name or n.name) if i == 0 else n.name, parent=above,
+            slug=slug if i == 0 else "", visibility=n.template.visibility, description=n.template.description,
+            creator=creator if i == 0 else None, settings=n.template.settings,
+            origin=("template", n.template.code), origin_version=n.template.version,
+            entitlements=n.template.entitlements, template=n.template.code))
+    ctx.emit(TemplateBuilt(template=t.code, container=made[0].id, containers=tuple(c.id for c in made),
+                           creator=creator))
+    return made[0]
+
+
+def decide(ctx: Context, build_id: UUID, approve: bool) -> Build:
+    """Platform staff approve or reject a waiting build. An approved one is built at once, for the person who
+    asked."""
+    b = store().builds.get(build_id)
+    if b is None:
+        raise NotFound(code="build_not_found")
+    with refusals():
+        if b.status != PENDING:
+            raise Blocked(f"build_{b.status}", "This build was already decided.")
+    if approve:
+        found, _children = store().templates.all()
+        t = found.get(b.template_id)
+        if t is None:
+            raise NotFound(code="template_not_found")
+        parent = containers.get(b.parent_id) if b.parent_id else None
+        nodes = _check(ctx, t, parent)
+        top = _make(ctx, t, nodes, name=b.name, slug=b.slug, parent=parent, creator=b.person_id)
+        b.container_id, b.status = top.id, BUILT
+    else:
+        b.status = REJECTED
+    b.decided_at, b.decided_by = now(), ctx.actor.id
+    store().builds.save(b)
+    ctx.changed("status", resource=b.id)
+    return b
+
+

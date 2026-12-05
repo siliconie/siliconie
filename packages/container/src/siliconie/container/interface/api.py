@@ -1,0 +1,118 @@
+"""What other packages may use of container, called in-process from inside their own operations. Answers are
+plain summaries, never container's records.
+
+    from siliconie.container.interface import api as containers
+
+    if containers.is_member(person_id, ctx.container.id, through_ancestors=True):
+        ...
+"""
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from ..application import kinds
+from ..application.ports import store
+from ..domain.entities import ACTIVE, Container
+
+MAX_BATCH = 500
+
+
+@dataclass(frozen=True)
+class ContainerSummary:
+    id: UUID
+    kind: str
+    slug: str
+    name: str
+    display_name: str
+    visibility: str
+    status: str
+    parent: UUID | None
+    path: tuple[UUID, ...]
+    actor: UUID | None  # the represented actor that stands for the container
+
+    @property
+    def active(self) -> bool:
+        return self.status == ACTIVE
+
+
+@dataclass(frozen=True)
+class MembershipSummary:
+    container: UUID
+    member: UUID
+    status: str
+    origin: str
+
+    @property
+    def active(self) -> bool:
+        return self.status == ACTIVE
+
+
+def _summary(c: Container) -> ContainerSummary:
+    return ContainerSummary(c.id, c.kind, c.slug, c.name, c.display_name, c.visibility, c.status, c.parent_id,
+                            tuple(c.path), c.actor_id)
+
+
+def container_of(container_id: UUID) -> ContainerSummary | None:
+    found = store().containers.get(container_id)
+    return None if found is None else _summary(found)
+
+
+def containers_of(ids: Iterable[UUID]) -> dict[UUID, ContainerSummary]:
+    """Summaries by id, at most 500 at a time. Ids not found are left out."""
+    wanted = list(dict.fromkeys(ids))
+    if len(wanted) > MAX_BATCH:
+        raise ValueError(f"ask for at most {MAX_BATCH} containers at a time")
+    return {c.id: _summary(c) for c in store().containers.many(wanted)}
+
+
+def root() -> ContainerSummary | None:
+    """The platform's root: the first root made."""
+    roots = store().containers.roots()
+    return _summary(roots[0]) if roots else None
+
+
+def children(container_id: UUID, limit: int = 1000) -> list[ContainerSummary]:
+    return [_summary(c) for c in store().containers.children(container_id, None, limit)]
+
+
+def ancestors(container_id: UUID) -> list[ContainerSummary]:
+    """The containers above, the root first."""
+    found = store().containers.get(container_id)
+    if found is None:
+        return []
+    rows = {c.id: c for c in store().containers.many(found.path[:-1])}
+    return [_summary(rows[i]) for i in found.path[:-1] if i in rows]
+
+
+def descendants(container_id: UUID, limit: int = 1000) -> list[ContainerSummary]:
+    found = store().containers.get(container_id)
+    return [] if found is None else [_summary(c) for c in store().containers.below(found.path, None, limit)]
+
+
+def is_member(person_id: UUID, container_id: UUID, *, through_ancestors: bool = False) -> bool:
+    """Whether the person is an active member here, or with ``through_ancestors``, here or anywhere above."""
+    if not through_ancestors:
+        m = store().memberships.get(container_id, person_id)
+        return m is not None and m.status == ACTIVE
+    found = store().containers.get(container_id)
+    return found is not None and store().memberships.any_active(person_id, found.path)
+
+
+def member_ids(container_id: UUID, limit: int = 10000) -> list[UUID]:
+    return store().memberships.member_ids(container_id, limit)
+
+
+def memberships_of(person_id: UUID, *, status: str = ACTIVE, limit: int = 10000) -> list[MembershipSummary]:
+    return [MembershipSummary(m.container_id, m.member_id, m.status, m.origin)
+            for m in store().memberships.of_member(person_id, None, limit, status=status)]
+
+
+def ensure_kind(code: str, name: str, *, package: str, **options: Any) -> bool:
+    """Ship a kind with a package: defined the first time, left as it is after. True when it was added."""
+    if store().kinds.get(code) is not None:
+        return False
+    kinds.define(None, code=code, name=name, package=package, **options)
+    return True

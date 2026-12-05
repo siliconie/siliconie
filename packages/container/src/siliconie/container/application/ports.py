@@ -1,0 +1,79 @@
+"""Container's ports: the contracts its storage and template requirements are plugged in through, and small helpers
+the use cases share."""
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from typing import Any
+from uuid import UUID
+
+from siliconie.kernel import Conflict, Contract, Invalid, Mode, contract, registry
+from siliconie.kernel.vault import digest as _digest
+
+from ..domain.errors import Blocked, Rejected
+from ..domain.repositories import (Builds, Containers, ContainerSettings, Invitations, JoinRequests, Kinds,
+                                   Memberships, Templates)
+
+
+@contract
+class Store(Contract):
+    """Where container keeps its records."""
+
+    name = "container.store"
+    mode = Mode.ONE
+
+    kinds: Kinds
+    containers: Containers
+    memberships: Memberships
+    invitations: Invitations
+    requests: JoinRequests
+    templates: Templates
+    builds: Builds
+    settings: ContainerSettings
+
+
+@contract
+class TemplateRequirement(Contract):
+    """A condition a template may require before it is built, such as a paid plan or a filled form. The package
+    that knows the condition plugs in a check for its ``key``. A template that names a key no active plug-in
+    checks is refused: a condition nobody checks is never skipped."""
+
+    name = "container.template_requirement"
+    mode = Mode.ALL
+    key: str = ""
+
+    def check(self, ctx: Any, template: str, options: Any, parent: UUID | None) -> None:
+        """Return to allow; raise a kernel error (such as ``Forbidden``) to refuse."""
+        raise NotImplementedError
+
+
+def store() -> Store:
+    return registry.one("container.store")
+
+
+def requirement(key: str) -> TemplateRequirement | None:
+    for impl in registry.active("container.template_requirement"):
+        if impl.key == key:
+            return impl
+    return None
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def digest(purpose: str, value: str) -> str:
+    """A keyed digest for a code container looks up but never keeps."""
+    return _digest(f"container.{purpose}", value)
+
+
+@contextmanager
+def refusals() -> Iterator[None]:
+    """Turn the domain's refusals into the kernel's errors."""
+    try:
+        yield
+    except Rejected as exc:
+        raise Invalid(fields={exc.field: exc.code}) from None
+    except Blocked as exc:
+        raise Conflict(exc.message or None, code=exc.code) from None

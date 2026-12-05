@@ -15,9 +15,11 @@ This repository holds the specification and the Python reference implementation,
 | --- | --- |
 | `spec/` | The language-neutral specification: wire shapes as JSON Schema, rules in Markdown |
 | `packages/kernel/` | `siliconie-kernel`: contracts, the command pipeline, settings, audit and events |
+| `packages/identity/` | `siliconie-identity`: people, sign-in, sessions and API keys |
+| `packages/container/` | `siliconie-container`: the container tree, memberships, invitations and templates |
 | `tools/` | The test project and helper scripts |
 
-The core packages (`siliconie-identity`, `siliconie-container`, `siliconie-authority`) follow the kernel.
+`siliconie-authority` (roles and grants) comes next.
 
 ## Requirements
 
@@ -29,7 +31,7 @@ The core packages (`siliconie-identity`, `siliconie-container`, `siliconie-autho
 
 ```
 python -m venv .venv
-.venv/Scripts/python -m pip install -e packages/kernel
+.venv/Scripts/python -m pip install -e packages/kernel -e packages/identity -e packages/container
 .venv/Scripts/python tools/run_tests.py
 ```
 

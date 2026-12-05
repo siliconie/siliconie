@@ -1,0 +1,104 @@
+from siliconie.kernel import Conflict, Forbidden, plugin, registry
+from siliconie.kernel.models import OutboxEvent, SettingValue
+
+from siliconie.container.application.ports import TemplateRequirement
+from siliconie.container.models import Container
+from support import MANAGE, MEMBER, PLATFORM, ContainerTestCase
+
+
+@plugin("paid_plan")
+class PaidPlan(TemplateRequirement):
+    key = "billing.subscription"
+    paid: set = set()
+
+    def check(self, ctx, template, options, parent):
+        if ctx.actor.id not in self.paid:
+            raise Forbidden("Subscribe first.", code="subscription_required")
+
+
+class Templates(ContainerTestCase):
+    def setUp(self):
+        super().setUp()
+        self.kind("school", "School", can_be_root=True, isolates=True)
+        self.kind("department", "Department", parents=["school"])
+        self.staff, self.staff_token = self.person("staff@example.com", "Staff")
+        self.grant(self.staff, PLATFORM, self.root)
+        self.p, self.token = self.person()
+        self.grant(self.p, MEMBER, self.root)
+        self.staff_call("container.template.define", {"code": "department", "name": "Department",
+                                                      "kind": "department", "entitlements": ["learning"]})
+        self.staff_call("container.template.define", {"code": "school", "name": "School", "kind": "school",
+                                                      "settings": {"container.invitations.open": False}})
+        self.staff_call("container.template.add_child", {"code": "school", "child": "department",
+                                                         "name": "Science", "order": 1})
+        self.staff_call("container.template.add_child", {"code": "school", "child": "department",
+                                                         "name": "Arts", "order": 2})
+
+    def staff_call(self, op, data=None):
+        return self.call(op, data, token=self.staff_token, audience="platform")
+
+    def test_building_makes_the_whole_tree(self):
+        shown = self.call("container.template.show", {"code": "school"}, token=self.token)
+        self.assertEqual(([c["name"] for c in shown["children"]], shown["problems"]), (["Science", "Arts"], []))
+        out = self.call("container.template.build", {"code": "school", "name": "Mlimani"}, token=self.token)
+        self.assertEqual(out["status"], "built")
+        made = Container.objects.filter(path__contains=[out["container"]]).order_by("created_at")
+        self.assertEqual([c.name for c in made], ["Mlimani", "Science", "Arts"])
+        self.assertTrue(all(c.origin_type == "template" for c in made))
+        self.assertFalse(SettingValue.objects.get(container_id=out["container"],
+                                                  key="container.invitations.open").value)
+        created = OutboxEvent.objects.filter(name="container.created", payload__template="department")
+        self.assertEqual([e.payload["entitlements"] for e in created], [["learning"], ["learning"]])
+        self.assertTrue(OutboxEvent.objects.filter(name="container.template.built").exists())
+        mine = self.call("container.mine", token=self.token)
+        self.assertEqual([m["container"]["name"] for m in mine["items"]], ["Mlimani"])
+
+    def test_loops_and_bad_placements_are_refused(self):
+        with self.assertRaises(Conflict) as caught:
+            self.staff_call("container.template.add_child", {"code": "department", "child": "school"})
+        self.assertEqual(caught.exception.code, "template_loop")
+        # A department cannot stand on its own.
+        shown = self.call("container.template.show", {"code": "department"}, token=self.token)
+        self.assertEqual(shown["problems"], ["not_a_root_kind"])
+
+    def test_requirements_are_checked_and_never_skipped(self):
+        self.staff_call("container.template.update", {"code": "school",
+                                                      "requirements": {"billing.subscription": {"plan": "x"}}})
+        with self.assertRaises(Conflict) as caught:
+            self.call("container.template.build", {"code": "school"}, token=self.token)
+        self.assertEqual(caught.exception.code, "requirement_unchecked")
+        with registry.use("container.template_requirement", PaidPlan()):
+            with self.assertRaises(Forbidden):
+                self.call("container.template.build", {"code": "school"}, token=self.token)
+            PaidPlan.paid = {self.p.id}
+            try:
+                self.assertEqual(self.call("container.template.build", {"code": "school"}, token=self.token)
+                                 ["status"], "built")
+            finally:
+                PaidPlan.paid = set()
+
+    def test_a_build_can_wait_for_approval(self):
+        self.staff_call("container.template.update", {"code": "school", "needs_approval": True})
+        out = self.call("container.template.build", {"code": "school", "name": "Pending"}, token=self.token)
+        self.assertEqual((out["status"], out["container"]), ("pending", None))
+        waiting = self.staff_call("container.build.list")
+        self.assertEqual([b["id"] for b in waiting["items"]], [out["build"]])
+        done = self.staff_call("container.build.approve", {"id": out["build"]})
+        self.assertEqual(done["status"], "built")
+        top = Container.objects.get(id=done["container"])
+        self.assertEqual((top.name, top.created_by), ("Pending", self.p.id))
+        with self.assertRaises(Conflict):
+            self.staff_call("container.build.reject", {"id": out["build"]})
+
+    def test_building_inside_a_container(self):
+        self.kind("faculty", "Faculty", can_be_root=True, isolates=True)
+        self.staff_call("container.template.define", {"code": "dept_only", "name": "Dept", "kind": "department"})
+        school = self.call("container.template.build", {"code": "school", "name": "Shule"}, token=self.token)
+        self.grant(self.p, MANAGE, school["container"])
+        inside = self.call("container.template.build_here", {"code": "dept_only", "name": "Music"},
+                           token=self.token, container=school["container"], audience="manage")
+        self.assertEqual(str(Container.objects.get(id=inside["container"]).parent_id), school["container"])
+        archived = self.staff_call("container.template.update", {"code": "dept_only", "status": "archived"})
+        self.assertEqual(archived["status"], "archived")
+        listed = self.call("container.template.list", token=self.token)
+        self.assertNotIn("dept_only", [t["code"] for t in listed])

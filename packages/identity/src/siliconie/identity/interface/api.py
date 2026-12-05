@@ -17,7 +17,7 @@ from siliconie.kernel.context import current
 
 from ..application import profiles
 from ..application.ports import store
-from ..domain.entities import ACTIVE, PERSON, REPRESENTED, Person, RepresentedActor
+from ..domain.entities import ACTIVE, EMAIL, PERSON, REPRESENTED, Person, RepresentedActor
 
 MAX_BATCH = 500
 
@@ -86,3 +86,9 @@ def update_represented(actor_id: UUID, **changes: Any) -> ActorSummary:
     """Change a represented actor's ``display_name``, ``handle``, ``avatar`` or ``archived``."""
     found = profiles.update_represented(current(), actor_id, **changes)
     return _represented(found, profiles.handle_of(REPRESENTED, found.id))
+
+
+def verified_emails(person_id: UUID) -> list[str]:
+    """The email addresses a person has proved they hold, for matching an invitation sent to one. Never show
+    them to anyone but the person."""
+    return [i.value for i in store().identifiers.of(person_id, kind=EMAIL, verified=True)]
