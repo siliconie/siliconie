@@ -202,7 +202,9 @@ def about(manifest: Manifest, *, version: bool = False) -> dict[str, Any]:
 
     out: dict[str, Any] = {"name": manifest.name, "summary": manifest.summary, "tier": manifest.tier,
                            "categories": [{"code": c, "label": label(c)} for c in manifest.categories],
-                           "tags": list(manifest.tags), "links": dict(manifest.links)}
+                           "tags": list(manifest.tags), "links": dict(manifest.links),
+                           # a container can be licensed for it: it has operations, and is not always on
+                           "licensable": manifest.tier not in ("kernel", "core") and bool(manifest.commands)}
     if version:
         out["version"] = manifest.version
     return out

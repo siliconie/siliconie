@@ -54,6 +54,11 @@ class ClientContract(KernelTestCase):
         with registry.use("kernel.authorizer", self.grants, RefuseAuthorizer("sample.note.delete")):
             self.assertEqual(self.page()["items"][0]["can"], [])
 
+    def test_the_package_list_says_which_can_be_licensed(self):
+        got = {p["name"]: p for p in self.call("kernel.packages.list", container=self.org).data["packages"]}
+        self.assertFalse(got["kernel"]["licensable"])
+        self.assertTrue(got["sample"]["licensable"])
+
     def test_capabilities_list_what_will_work_here(self):
         got = self.call("kernel.capabilities", token=self.token, container=self.org).data
         names = [c["operation"] for c in got]
