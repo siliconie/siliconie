@@ -20,7 +20,7 @@ from .relations import Relation
 from .refs import ANONYMOUS, SYSTEM, ActorRef, ContainerRef, ResourceRef
 from .settings import (CONTAINER, PLATFORM, Bool, Choice, Duration, Json, Many, Number, SecretRef, Settings, Text)
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "ALLOW", "ANONYMOUS", "Address", "Template", "CONTAINER", "DENY", "PLATFORM", "SYSTEM", "ActorRef", "Bool", "Choice", "ConfigurationError",

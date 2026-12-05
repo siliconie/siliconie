@@ -4,12 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-kernel"
-version = "0.2.0"
-description = "The Siliconie Framework kernel: contracts, the command pipeline, settings, audit and events."
+version = "0.3.0"
+description = "The pipeline every operation runs through: contracts, settings, audit, events and jobs."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
+keywords = ["siliconie", "kernel", "foundation.runtime", "compliance.audit", "pipeline", "settings", "events", "jobs", "multi-tenant"]
 dependencies = [
     "django>=5.2,<6",
     "psycopg>=3.2",

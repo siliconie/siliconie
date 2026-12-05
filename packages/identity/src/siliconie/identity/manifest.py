@@ -61,10 +61,17 @@ SERVICE = ["identity.service_account.manage", "identity.service_account.read", "
 PEOPLE = ["identity.person.read", "identity.person.manage", "identity.person.lock", "identity.person.sessions",
           "identity.person.factors"]
 
+LINKS = {"source": "https://github.com/siliconie/siliconie", "issues": "https://github.com/siliconie/siliconie/issues"}
+
 manifest = Manifest(
     name="identity",
+    summary="People and service accounts, how they sign in, and how they prove it.",
+    tier="core",
+    categories=["foundation.identity"],
+    tags=["authentication", "sessions", "mfa", "oidc", "api-keys"],
+    links=LINKS,
     version=__version__,
-    requires={"kernel": ">=0.1,<0.3"},
+    requires={"kernel": ">=0.3,<0.4"},
     contracts=[Store, PasswordHasher, Authenticator, BreachedPasswords, OidcClient],
     plugins=[DjangoStore, Argon2Hasher, *AUTHENTICATORS, PwnedPasswordsRange, HttpOidcClient, *ACTORS],
     commands=[*SIGN_IN, *ACCOUNT, *ADMIN],

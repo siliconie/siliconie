@@ -4,14 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-identity"
-version = "0.1.1"
-description = "The Siliconie Framework identity package: people, sign-in, sessions and API keys."
+version = "0.1.2"
+description = "People and service accounts, how they sign in, and how they prove it."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
+keywords = ["siliconie", "core", "foundation.identity", "authentication", "sessions", "mfa", "oidc", "api-keys"]
 dependencies = [
-    "siliconie-kernel>=0.1,<0.3",
+    "siliconie-kernel>=0.3,<0.4",
     "argon2-cffi>=23",
     "cryptography>=44",
 ]

@@ -25,10 +25,17 @@ settings = Settings("authority", [
 
 MEMBER, MANAGE, PLATFORM = member.PERMISSIONS, manage.PERMISSIONS, platform.PERMISSIONS
 
+LINKS = {"source": "https://github.com/siliconie/siliconie", "issues": "https://github.com/siliconie/siliconie/issues"}
+
 manifest = Manifest(
     name="authority",
+    summary="Who may do what, where: roles, assignments, ownership and entitlements.",
+    tier="core",
+    categories=["foundation.access", "compliance.audit"],
+    tags=["rbac", "rebac", "roles", "ownership", "entitlements"],
+    links=LINKS,
     version=__version__,
-    requires={"kernel": ">=0.2,<0.3", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2"},
+    requires={"kernel": ">=0.3,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2"},
     commands=[*member.OPERATIONS, *manage.OPERATIONS, *platform.OPERATIONS],
     events=events.ALL,
     listeners=LISTENERS,

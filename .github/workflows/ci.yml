@@ -35,4 +35,5 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: pip install -e packages/kernel -e packages/identity -e packages/container -e packages/authority
       - run: python tools/compile_messages.py --check
+      - run: python tools/check_metadata.py
       - run: python tools/run_tests.py

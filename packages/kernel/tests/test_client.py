@@ -57,8 +57,9 @@ class ClientContract(KernelTestCase):
     def test_capabilities_list_what_will_work_here(self):
         got = self.call("kernel.capabilities", token=self.token, container=self.org).data
         names = [c["operation"] for c in got]
-        self.assertEqual(names, ["kernel.capabilities", "kernel.operations.describe", "sample.note.create", "sample.note.list"])
-        self.assertEqual(got[2]["kind"], "command")
+        self.assertEqual(names, ["kernel.capabilities", "kernel.operations.describe", "kernel.packages.list",
+                                 "sample.note.create", "sample.note.list"])
+        self.assertEqual(got[3]["kind"], "command")
 
     def test_capabilities_leave_out_internal_operations_and_disabled_packages(self):
         self.grants.grant(self.actor, "kernel.delivery.dispatch", self.org)
@@ -68,14 +69,15 @@ class ClientContract(KernelTestCase):
         self.call("kernel.settings.set", {"key": "kernel.packages.disabled", "value": ["sample"]},
                   token=self.token, container=self.org)
         names = [c["operation"] for c in self.call("kernel.capabilities", token=self.token, container=self.org).data]
-        self.assertEqual(names, ["kernel.capabilities", "kernel.operations.describe", "kernel.settings.set", "kernel.settings.unset"])
+        self.assertEqual(names, ["kernel.capabilities", "kernel.operations.describe", "kernel.packages.list",
+                                 "kernel.settings.set", "kernel.settings.unset"])
 
     def test_anonymous_callers_see_only_anonymous_operations(self):
         self.grants.grant(ANONYMOUS, "kernel.capabilities.read", self.org)
         self.grants.grant(ANONYMOUS, "sample.ping", self.org)
         self.grants.grant(ANONYMOUS, "sample.note.read", self.org)
         names = [c["operation"] for c in self.call("kernel.capabilities", container=self.org).data]
-        self.assertEqual(names, ["kernel.capabilities", "kernel.operations.describe", "sample.ping"])
+        self.assertEqual(names, ["kernel.capabilities", "kernel.operations.describe", "kernel.packages.list", "sample.ping"])
 
 
 class PagingFromAFunction(KernelTestCase):

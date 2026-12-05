@@ -47,6 +47,12 @@ class Manifest:
     audiences: Sequence[Any] = ()  # audiences.Audience: interfaces this package adds
     roles: Sequence[Any] = ()  # audiences.Role: suggested bundles of this package's permissions
     relations: Sequence[Any] = ()  # relations.Relation: what a relationship to one of its records grants
+    # What the package is for (siliconie.kernel.taxonomy): one line, a tier, categories (main first), tags, links.
+    summary: str = ""
+    tier: str = ""
+    categories: Sequence[str] = ()
+    tags: Sequence[str] = ()
+    links: Mapping[str, str] = field(default_factory=dict)
 
 
 installed: dict[str, Manifest] = {}
@@ -66,6 +72,12 @@ def install(manifest: Manifest) -> None:
         return
     if known is not None:
         raise ConfigurationError(f"two packages are named {manifest.name!r}")
+
+    from .taxonomy import check as check_description
+
+    manifest.tier, manifest.categories, manifest.tags = check_description(
+        manifest.name, summary=manifest.summary, tier=manifest.tier, categories=manifest.categories,
+        tags=manifest.tags, links=manifest.links)
 
     permissions = set(manifest.permissions)
     for p in permissions:
@@ -174,3 +186,16 @@ def load_installed() -> None:
         if isinstance(manifest, Manifest):
             install(manifest)
     check_requirements()
+
+
+def about(manifest: Manifest, *, version: bool = False) -> dict[str, Any]:
+    """What a package says about itself, for clients and catalogues. The version only when asked: it tells an
+    attacker what to try, so open answers leave it out."""
+    from .taxonomy import label
+
+    out: dict[str, Any] = {"name": manifest.name, "summary": manifest.summary, "tier": manifest.tier,
+                           "categories": [{"code": c, "label": label(c)} for c in manifest.categories],
+                           "tags": list(manifest.tags), "links": dict(manifest.links)}
+    if version:
+        out["version"] = manifest.version
+    return out

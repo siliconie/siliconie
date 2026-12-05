@@ -1,0 +1,334 @@
+{
+  "$comment": "Written by tools/check_metadata.py from siliconie.kernel.taxonomy; do not edit by hand.",
+  "tiers": [
+    {
+      "code": "kernel",
+      "label": "The pipeline every call runs through"
+    },
+    {
+      "code": "core",
+      "label": "Who, where, and what they may do"
+    },
+    {
+      "code": "supporting",
+      "label": "Shared services other packages use"
+    },
+    {
+      "code": "domain",
+      "label": "A business area apps are built from"
+    },
+    {
+      "code": "integration",
+      "label": "Connects an outside service"
+    }
+  ],
+  "categories": [
+    {
+      "code": "foundation",
+      "label": "Foundation",
+      "children": [
+        {
+          "code": "foundation.runtime",
+          "label": "Runtime"
+        },
+        {
+          "code": "foundation.identity",
+          "label": "Identity"
+        },
+        {
+          "code": "foundation.structure",
+          "label": "Structure"
+        },
+        {
+          "code": "foundation.access",
+          "label": "Access"
+        }
+      ]
+    },
+    {
+      "code": "communication",
+      "label": "Communication",
+      "children": [
+        {
+          "code": "communication.notifications",
+          "label": "Notifications"
+        },
+        {
+          "code": "communication.email",
+          "label": "Email"
+        },
+        {
+          "code": "communication.sms",
+          "label": "SMS"
+        },
+        {
+          "code": "communication.push",
+          "label": "Push"
+        },
+        {
+          "code": "communication.chat",
+          "label": "Chat"
+        }
+      ]
+    },
+    {
+      "code": "payments",
+      "label": "Payments",
+      "children": [
+        {
+          "code": "payments.mobile_money",
+          "label": "Mobile money"
+        },
+        {
+          "code": "payments.cards",
+          "label": "Cards"
+        },
+        {
+          "code": "payments.bank",
+          "label": "Bank transfers"
+        },
+        {
+          "code": "payments.wallets",
+          "label": "Wallets"
+        },
+        {
+          "code": "payments.payouts",
+          "label": "Payouts"
+        }
+      ]
+    },
+    {
+      "code": "commerce",
+      "label": "Commerce",
+      "children": [
+        {
+          "code": "commerce.catalogue",
+          "label": "Catalogue"
+        },
+        {
+          "code": "commerce.orders",
+          "label": "Orders"
+        },
+        {
+          "code": "commerce.billing",
+          "label": "Billing"
+        },
+        {
+          "code": "commerce.subscriptions",
+          "label": "Subscriptions"
+        },
+        {
+          "code": "commerce.invoicing",
+          "label": "Invoicing"
+        }
+      ]
+    },
+    {
+      "code": "finance",
+      "label": "Finance",
+      "children": [
+        {
+          "code": "finance.accounting",
+          "label": "Accounting"
+        },
+        {
+          "code": "finance.budgeting",
+          "label": "Budgeting"
+        },
+        {
+          "code": "finance.tax",
+          "label": "Tax"
+        }
+      ]
+    },
+    {
+      "code": "people",
+      "label": "People",
+      "children": [
+        {
+          "code": "people.hr",
+          "label": "Human resources"
+        },
+        {
+          "code": "people.payroll",
+          "label": "Payroll"
+        },
+        {
+          "code": "people.attendance",
+          "label": "Attendance"
+        },
+        {
+          "code": "people.recruitment",
+          "label": "Recruitment"
+        }
+      ]
+    },
+    {
+      "code": "customers",
+      "label": "Customers",
+      "children": [
+        {
+          "code": "customers.crm",
+          "label": "CRM"
+        },
+        {
+          "code": "customers.support",
+          "label": "Support"
+        },
+        {
+          "code": "customers.marketing",
+          "label": "Marketing"
+        }
+      ]
+    },
+    {
+      "code": "content",
+      "label": "Content",
+      "children": [
+        {
+          "code": "content.files",
+          "label": "Files"
+        },
+        {
+          "code": "content.media",
+          "label": "Media"
+        },
+        {
+          "code": "content.documents",
+          "label": "Documents"
+        },
+        {
+          "code": "content.publishing",
+          "label": "Publishing"
+        }
+      ]
+    },
+    {
+      "code": "work",
+      "label": "Work",
+      "children": [
+        {
+          "code": "work.tasks",
+          "label": "Tasks"
+        },
+        {
+          "code": "work.approvals",
+          "label": "Approvals"
+        },
+        {
+          "code": "work.workflow",
+          "label": "Workflow"
+        },
+        {
+          "code": "work.scheduling",
+          "label": "Scheduling"
+        },
+        {
+          "code": "work.forms",
+          "label": "Forms"
+        }
+      ]
+    },
+    {
+      "code": "data",
+      "label": "Data",
+      "children": [
+        {
+          "code": "data.reporting",
+          "label": "Reporting"
+        },
+        {
+          "code": "data.analytics",
+          "label": "Analytics"
+        },
+        {
+          "code": "data.search",
+          "label": "Search"
+        },
+        {
+          "code": "data.exchange",
+          "label": "Import and export"
+        }
+      ]
+    },
+    {
+      "code": "compliance",
+      "label": "Compliance",
+      "children": [
+        {
+          "code": "compliance.audit",
+          "label": "Audit"
+        },
+        {
+          "code": "compliance.consent",
+          "label": "Consent"
+        },
+        {
+          "code": "compliance.privacy",
+          "label": "Privacy"
+        },
+        {
+          "code": "compliance.legal",
+          "label": "Legal"
+        }
+      ]
+    },
+    {
+      "code": "location",
+      "label": "Location",
+      "children": [
+        {
+          "code": "location.maps",
+          "label": "Maps"
+        },
+        {
+          "code": "location.addresses",
+          "label": "Addresses"
+        }
+      ]
+    },
+    {
+      "code": "sectors",
+      "label": "Sectors",
+      "children": [
+        {
+          "code": "sectors.education",
+          "label": "Education"
+        },
+        {
+          "code": "sectors.health",
+          "label": "Health"
+        },
+        {
+          "code": "sectors.agriculture",
+          "label": "Agriculture"
+        },
+        {
+          "code": "sectors.hospitality",
+          "label": "Hospitality"
+        },
+        {
+          "code": "sectors.transport",
+          "label": "Transport"
+        },
+        {
+          "code": "sectors.finance_services",
+          "label": "Financial services"
+        }
+      ]
+    }
+  ],
+  "aliases": {},
+  "suggested_tags": [
+    "tz",
+    "ke",
+    "ug",
+    "rw",
+    "ussd",
+    "offline",
+    "realtime",
+    "multi-currency",
+    "webhooks",
+    "rest"
+  ]
+}

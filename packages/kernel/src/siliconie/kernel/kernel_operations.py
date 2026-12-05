@@ -196,6 +196,26 @@ def show_capabilities(ctx: Context) -> list[dict[str, str]]:
     return capabilities(ctx)
 
 
+@query("kernel.packages.list", permission="kernel.capabilities.read", anonymous=True)
+def list_packages(ctx: Context) -> dict[str, Any]:
+    """The packages installed, what each is for, and the category tree, for finding and grouping them.
+    Versions are left out; platform staff see them with ``kernel.packages.versions``."""
+    from .packages import about, installed
+    from .taxonomy import TIERS, tree
+
+    return {"packages": [about(m) for _, m in sorted(installed.items())],
+            "tiers": [{"code": k, "label": v} for k, v in TIERS.items()], "categories": tree()}
+
+
+@query("kernel.packages.versions", permission="kernel.packages.read", audiences=["platform"])
+def package_versions(ctx: Context) -> dict[str, Any]:
+    """The packages installed, with their versions and what they require."""
+    from .packages import about, installed
+
+    return {"packages": [{**about(m, version=True), "requires": dict(m.requires)}
+                         for _, m in sorted(installed.items())]}
+
+
 @dataclass
 class DescribeOperations:
     package: str = ""

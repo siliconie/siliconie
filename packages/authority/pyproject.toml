@@ -4,14 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-authority"
-version = "0.1.0"
-description = "The Siliconie Framework authority package: roles, assignments, ownership as a relationship, and entitlements."
+version = "0.1.1"
+description = "Who may do what, where: roles, assignments, ownership and entitlements."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
+keywords = ["siliconie", "core", "foundation.access", "compliance.audit", "rbac", "rebac", "roles", "ownership", "entitlements"]
 dependencies = [
-    "siliconie-kernel>=0.2,<0.3",
+    "siliconie-kernel>=0.3,<0.4",
     "siliconie-identity>=0.1,<0.2",
     "siliconie-container>=0.1.1,<0.2",
 ]

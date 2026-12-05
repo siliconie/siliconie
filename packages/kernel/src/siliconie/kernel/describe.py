@@ -35,6 +35,7 @@ def describe(packages: list[str] | None = None, audience: str | None = None) -> 
     roles packages suggest for them."""
     from . import __version__
     from .audiences import audiences, offered
+    from .packages import about, installed
     from .relations import relations
 
     ops = [op for op in operations.all() if not op.internal and (not packages or op.package in packages)
@@ -48,5 +49,6 @@ def describe(packages: list[str] | None = None, audience: str | None = None) -> 
         "relations": [{"resource": res, "name": name, "permissions": sorted(perms)}
                       for res in relations.resources() if not packages or res.split(".")[0] in packages
                       for name, perms in relations.of(res).items()],
+        "packages": [about(m) for name, m in sorted(installed.items()) if not packages or name in packages],
         "operations": [describe_operation(op) for op in ops],
     }

@@ -6,12 +6,15 @@ from .contracts import (AuditSink, Authentication, Cache, Authorizer, ContainerD
                         IdempotencyStore, RateLimiter)
 from .kernel_operations import (PersonalDataErased, SecretChanged, SettingChanged, delete_secret, describe_operations,
                                 dispatch, erase_personal_data, export_personal_data, list_secrets, set_secret,
-                                set_setting, show_capabilities, show_settings, unset_setting)
+                                list_packages, package_versions, set_setting, show_capabilities, show_settings,
+                                unset_setting)
 from .delivery import Console, DeliveryChannel, DjangoEmail
 from .jobs import DatabaseJobQueue, JobQueue
 from .packages import Manifest, installed
 from .settings import Duration, Json, Many, Settings
 from .vault import DatabaseSecretStore, DatabaseSigningKeys, SecretStore, SigningKeys
+
+LINKS = {"source": "https://github.com/siliconie/siliconie", "issues": "https://github.com/siliconie/siliconie/issues"}
 
 settings = Settings("kernel", [
     Many("packages.disabled", default=[], label="Packages turned off here",
@@ -29,16 +32,19 @@ manifest = Manifest(
              DatabaseSecretStore, DatabaseSigningKeys, DatabaseJobQueue, DjangoEmail,
              Console],
     commands=[set_setting, unset_setting, show_settings, set_secret, delete_secret, list_secrets,
-              dispatch, show_capabilities, describe_operations, export_personal_data, erase_personal_data],
+              dispatch, show_capabilities, describe_operations, list_packages, package_versions,
+              export_personal_data, erase_personal_data],
     events=[SettingChanged, SecretChanged, PersonalDataErased],
     settings=settings,
     audiences=[PLATFORM, MANAGE, MEMBER],
     roles=[
         Role("super_admin", "platform", ["kernel.settings.change", "kernel.settings.read", "kernel.secrets.change",
                                          "kernel.secrets.read", "kernel.personal_data.export",
-                                         "kernel.personal_data.erase", "kernel.capabilities.read"],
+                                         "kernel.personal_data.erase", "kernel.capabilities.read",
+                                         "kernel.packages.read"],
              label="Super administrator"),
-        Role("support", "platform", ["kernel.settings.read", "kernel.capabilities.read"], label="Support"),
+        Role("support", "platform", ["kernel.settings.read", "kernel.capabilities.read", "kernel.packages.read"],
+             label="Support"),
         Role("owner", "manage", ["kernel.settings.change", "kernel.settings.read", "kernel.secrets.change",
                                  "kernel.secrets.read", "kernel.personal_data.export", "kernel.personal_data.erase",
                                  "kernel.capabilities.read"], label="Owner"),
@@ -47,5 +53,10 @@ manifest = Manifest(
     ],
     permissions=["kernel.settings.change", "kernel.settings.read", "kernel.secrets.change", "kernel.secrets.read",
                  "kernel.delivery.dispatch", "kernel.capabilities.read",
-                 "kernel.personal_data.export", "kernel.personal_data.erase"],
+                 "kernel.personal_data.export", "kernel.personal_data.erase", "kernel.packages.read"],
+    summary="The pipeline every operation runs through: contracts, settings, audit, events and jobs.",
+    tier="kernel",
+    categories=["foundation.runtime", "compliance.audit"],
+    tags=["pipeline", "settings", "events", "jobs", "multi-tenant"],
+    links=LINKS,
 )

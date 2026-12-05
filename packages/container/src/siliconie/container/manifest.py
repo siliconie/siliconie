@@ -28,10 +28,17 @@ settings = Settings("container", [
     Bool("join_on_sign_up", default=False, scope=CONTAINER, label="People who sign up here become members"),
 ])
 
+LINKS = {"source": "https://github.com/siliconie/siliconie", "issues": "https://github.com/siliconie/siliconie/issues"}
+
 manifest = Manifest(
     name="container",
+    summary="The tree of places people work in, who belongs to each, and how they join.",
+    tier="core",
+    categories=["foundation.structure"],
+    tags=["workspaces", "organisations", "membership", "invitations", "templates"],
+    links=LINKS,
     version=__version__,
-    requires={"kernel": ">=0.1,<0.3", "identity": ">=0.1,<0.2"},
+    requires={"kernel": ">=0.3,<0.4", "identity": ">=0.1,<0.2"},
     contracts=[Store, TemplateRequirement, MemberGuard],
     plugins=[DjangoStore, StoredDirectory],
     commands=[*member.OPERATIONS, *manage.OPERATIONS, *platform.OPERATIONS],

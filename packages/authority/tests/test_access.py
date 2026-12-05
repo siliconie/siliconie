@@ -291,3 +291,18 @@ class Platform(AuthorityTestCase):
 
 class AuthorityLayers(LayerTests):
     package = "siliconie.authority"
+
+
+class Packages(AuthorityTestCase):
+    def test_anyone_lists_packages_but_only_staff_see_versions(self):
+        found = self.call("kernel.packages.list")
+        names = {p["name"]: p for p in found["packages"]}
+        self.assertEqual(names["authority"]["tier"], "core")
+        self.assertNotIn("version", names["authority"])
+        self.assertTrue(any(c["code"] == "payments" for c in found["categories"]))
+        p, token = self.person()
+        with self.assertRaises(Forbidden):
+            self.call("kernel.packages.versions", token=token, audience="platform")
+        self.grant_command(p, "support")
+        versions = self.call("kernel.packages.versions", token=token, audience="platform")
+        self.assertTrue(all(v["version"] for v in versions["packages"]))
