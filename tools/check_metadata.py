@@ -15,7 +15,7 @@ import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "testproject.authority_settings")
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "testproject.all_settings")
 
 
 def expected_keywords(m) -> list[str]:

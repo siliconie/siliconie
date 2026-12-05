@@ -33,7 +33,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install -e packages/kernel -e packages/identity -e packages/container -e packages/authority
+      - run: pip install -e packages/kernel -e packages/identity -e packages/container -e packages/authority -e packages/http
       - run: python tools/compile_messages.py --check
       - run: python tools/check_metadata.py
       - run: python tools/run_tests.py

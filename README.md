@@ -18,9 +18,10 @@ This repository holds the specification and the Python reference implementation,
 | `packages/identity/` | `siliconie-identity`: people, sign-in, sessions and API keys |
 | `packages/container/` | `siliconie-container`: the container tree, memberships, invitations and templates |
 | `packages/authority/` | `siliconie-authority`: roles, assignments, ownership as a relationship, and entitlements |
+| `packages/http/` | `siliconie-http`: every operation over one JSON endpoint, browser sessions, and a generated TypeScript SDK |
 | `tools/` | The test project and helper scripts |
 
-`siliconie-authority` (roles and grants) comes next.
+The first client, Siliconie Alpha (the system-wide administration app), is built on `siliconie-http`.
 
 ## Requirements
 
@@ -32,7 +33,7 @@ This repository holds the specification and the Python reference implementation,
 
 ```
 python -m venv .venv
-.venv/Scripts/python -m pip install -e packages/kernel -e packages/identity -e packages/container -e packages/authority
+.venv/Scripts/python -m pip install -e packages/kernel -e packages/identity -e packages/container -e packages/authority -e packages/http
 .venv/Scripts/python tools/run_tests.py
 ```
 
