@@ -43,6 +43,7 @@ class Generator(SimpleTestCase):
         self.assertIn("export type IdentitySignInStartInput = {", text)
         self.assertIn('export type Audience = "manage" | "member" | "platform";', text)
         self.assertIn("} as const;", text)
+        self.assertIn('"identity.sign_in.start": {\n    kind: "command";\n    audience: Audience;', text)
         self.assertNotIn("kernel.delivery.dispatch", text)  # internal operations stay out
         self.assertEqual(text, generate())
 

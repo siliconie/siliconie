@@ -46,7 +46,7 @@ def render(doc: dict[str, Any]) -> str:
 
     entries = []
     for op in ops:
-        aud = " | ".join(json.dumps(a) for a in op["audiences"]) or "never"
+        aud = " | ".join(json.dumps(a) for a in op["audiences"]) or "Audience"  # no audience named: every one
         entries.append("\n".join([
             f"  {json.dumps(op['name'])}: {{",
             f"    kind: {json.dumps(op['kind'])};",
