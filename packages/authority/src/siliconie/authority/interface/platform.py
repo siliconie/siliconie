@@ -106,7 +106,8 @@ class ContainerRefInput:
 @query("authority.entitlement.get", permission=ENTITLEMENTS, audiences=PLATFORM)
 def get_entitlements(ctx: Context, data: ContainerRefInput) -> dict[str, Any]:
     """A container's own entitlement keys, and those it inherits."""
-    return {"own": entitlements.own(data.container), "effective": sorted(entitlements.keys(ref(data.container)))}
+    return {"own": entitlements.own(data.container), "effective": sorted(entitlements.keys(ref(data.container))),
+            "inside": entitlements.inside(data.container)}
 
 
 @dataclass
@@ -119,6 +120,13 @@ class SetEntitlements:
 def set_entitlements(ctx: Context, data: SetEntitlements) -> dict[str, Any]:
     ref(data.container)
     return {"own": entitlements.put(ctx, data.container, data.keys)}
+
+
+@command("authority.entitlement.revoke", permission=ENTITLEMENTS, audiences=PLATFORM)
+def revoke_entitlements(ctx: Context, data: SetEntitlements) -> dict[str, Any]:
+    """Take packages back from a place and from every place inside it, such as the parts a template built."""
+    ref(data.container)
+    return {"changed": entitlements.revoke(ctx, data.container, data.keys), "own": entitlements.own(data.container)}
 
 
 @dataclass
@@ -152,4 +160,4 @@ def list_permissions(ctx: Context) -> dict[str, Any]:
 
 
 OPERATIONS = [list_permissions, list_platform_roles, update_platform_role, sync_roles, list_anywhere, grant_anywhere, change_anywhere,
-              get_entitlements, set_entitlements, explain, expire]
+              get_entitlements, set_entitlements, revoke_entitlements, explain, expire]

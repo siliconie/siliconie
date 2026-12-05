@@ -326,6 +326,16 @@ class Platform(AuthorityTestCase):
         self.assertTrue(entitlements.entitled(ctx, "crm.deal.create"))
         got = self.platform("authority.entitlement.get", {"container": org["id"]})
         self.assertEqual(got["effective"], ["crm"])
+        # a place inside holding its own licence, as a template part does, loses it with the place above
+        team = self.call("container.child.create", {"kind": "team", "name": "Sales"}, token=boss_token,
+                         container=org["id"], audience="manage")
+        self.platform("authority.entitlement.set", {"container": team["id"], "keys": ["crm", "chat"]})
+        got = self.platform("authority.entitlement.get", {"container": org["id"]})
+        self.assertEqual(got["inside"], [{"container": team["id"], "name": "Sales", "keys": ["chat", "crm"]}])
+        out = self.platform("authority.entitlement.revoke", {"container": org["id"], "keys": ["crm"]})
+        self.assertEqual((sorted(out["changed"]), out["own"]), (sorted([org["id"], team["id"]]), []))
+        self.assertEqual(self.platform("authority.entitlement.get", {"container": team["id"]})["own"], ["chat"])
+        self.assertFalse(entitlements.entitled(ctx, "crm.deal.create"))
 
     def test_personal_data(self):
         from siliconie.authority.application import personal
