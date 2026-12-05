@@ -122,6 +122,8 @@ class Template(models.Model):
     needs_approval = models.BooleanField(default=False)
     requirements = models.JSONField(default=dict, blank=True)
     standalone = models.BooleanField(default=False)
+    inside = models.CharField(max_length=10, default="anywhere")
+    parents = ArrayField(models.CharField(max_length=64), default=list, blank=True)
     status = models.CharField(max_length=20, default="active")
     version = models.IntegerField(default=1)
     created_at = models.DateTimeField(null=True)

@@ -127,14 +127,20 @@ def check_kind_parent(code: str, parent: str | None, kinds: Mapping[str, Kind]) 
         raise Rejected("parent", "loop")
 
 
-def check_placement(kind: Kind | None, kinds: Mapping[str, Kind], parent_kind: str | None, *,
-                    standalone: bool = False) -> Kind:
-    """Whether a container of ``kind`` may be made under a container of ``parent_kind`` (None: as a root).
-    ``standalone`` is for the top of a template that may be built on its own, whatever its kind."""
+def check_kind(kind: Kind | None) -> Kind:
+    """A kind containers may be made of: known, active and not abstract."""
     if kind is None or not kind.active:
         raise Rejected("kind", "unknown")
     if kind.abstract:
         raise Rejected("kind", "abstract")
+    return kind
+
+
+def check_placement(kind: Kind | None, kinds: Mapping[str, Kind], parent_kind: str | None, *,
+                    standalone: bool = False) -> Kind:
+    """Whether a container of ``kind`` may be made under a container of ``parent_kind`` (None: as a root).
+    ``standalone`` is for the top of a template that may be built on its own, whatever its kind."""
+    check_kind(kind)
     if parent_kind is None:
         if not (kind.can_be_root or standalone):
             raise Blocked("not_a_root_kind", "This kind of container cannot stand on its own.")

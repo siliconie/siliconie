@@ -56,13 +56,16 @@ def create(ctx: Context, *, kind: str, name: str, parent: Container | None, slug
            visibility: str = PROTECTED, description: str = "", display_name: str = "",
            creator: UUID | None = None, settings: dict[str, Any] | None = None, origin: tuple[str, str] = ("", ""),
            origin_version: int | None = None, entitlements: Iterable[str] = (), template: str = "",
-           standalone: bool = False) -> Container:
-    """Make a container. Its creator, when given, becomes its first member, as an owner. ``standalone``: the top of
-    a template that may stand on its own, whatever its kind."""
+           placed: bool = False) -> Container:
+    """Make a container. Its creator, when given, becomes its first member, as an owner. ``placed``: a template
+    already decided it may go here, so the kind's own placement rules are not asked."""
     s = store()
     with refusals():
         kinds = s.kinds.all()
-        k = rules.check_placement(kinds.get(kind), kinds, parent.kind if parent else None, standalone=standalone)
+        if placed:
+            k = rules.check_kind(kinds.get(kind))
+        else:
+            k = rules.check_placement(kinds.get(kind), kinds, parent.kind if parent else None)
         name = rules.check_name(name)
         display_name = rules.check_name(display_name, "display_name", required=False)
         description = rules.check_description(description)

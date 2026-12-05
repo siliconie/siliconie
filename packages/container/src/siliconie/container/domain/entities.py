@@ -8,6 +8,8 @@ from uuid import UUID
 
 # Container status
 ACTIVE, SUSPENDED, ARCHIVED = "active", "suspended", "archived"
+NOWHERE, ANYWHERE, KINDS = "nowhere", "anywhere", "kinds"
+INSIDE = (NOWHERE, ANYWHERE, KINDS)  # where a template may be built inside other places
 CONTAINER_STATUSES = (ACTIVE, SUSPENDED, ARCHIVED)
 
 # Visibility
@@ -154,7 +156,9 @@ class Template:
     entitlements: list[str] = field(default_factory=list)
     needs_approval: bool = False
     requirements: dict[str, Any] = field(default_factory=dict)  # requirement key -> its options
-    standalone: bool = False  # may be built on its own, as a root, even where its kind would need a place above
+    standalone: bool = False  # may be built on its own, as a root
+    inside: str = "anywhere"  # where it may be built inside other places: nowhere, anywhere, or kinds
+    parents: list[str] = field(default_factory=list)  # with ``kinds``: the kinds of place it may go inside
     status: str = ACTIVE
     version: int = 1
     created_at: datetime | None = None

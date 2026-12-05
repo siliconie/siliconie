@@ -16,6 +16,9 @@ MESSAGES = {
     "not_a_root_kind": _("This kind of place cannot stand on its own; it is built inside another place."),
     "kind_not_allowed_here": _("This kind of place cannot go here."),
     "template_loop": _("This template would contain itself."),
+    "template_not_alone": _("This template cannot be built on its own; it is built inside another place."),
+    "template_only_alone": _("This template is built only on its own, not inside another place."),
+    "template_not_here": _("This template cannot be built inside this kind of place."),
     "template_too_deep": _("This template goes too deep."),
     "template_too_big": _("This template makes too many places."),
     "requirement_unchecked": _("This template needs something nothing here can check."),
@@ -24,6 +27,7 @@ MESSAGES = {
 }
 
 FIELD_MESSAGES = {
+    "nowhere_to_go": _("It must be possible to build it somewhere: on its own, or inside other places."),
     "abstract": _("This kind only groups others; choose a more specific kind."),
     "unknown_kind": _("There is no such kind."),
     "unknown_template": _("There is no such template."),

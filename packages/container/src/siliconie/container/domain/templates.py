@@ -1,6 +1,8 @@
-"""Templates: the plan of a container tree. Templates compose, so a plan is walked through its children. Being a
-part of another template takes nothing from a template: it can still be built where its kind may go, and anywhere
-on its own when it is ``standalone``.
+"""Templates: the plan of a container tree. Templates compose, so a plan is walked through its children.
+
+Where a template may be built is its author's choice, not its kind's: on its own (``standalone``), and inside other
+places nowhere, anywhere, or only inside places of chosen kinds (``inside`` and ``parents``). Being a part of
+another template takes nothing from it. The place it is built in still applies its own limits.
 
 A plan is good when it has no loop, every kind may sit where the plan puts it, it is no deeper than MAX_DEPTH and
 it makes no more than MAX_NODES containers."""
@@ -10,9 +12,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from uuid import UUID
 
-from .entities import Kind, Template, TemplateChild
+from .entities import KINDS, NOWHERE, Kind, Template, TemplateChild
 from .errors import Blocked, Rejected
-from .rules import check_placement
+from .rules import check_kind, lineage
 
 MAX_DEPTH = 8
 MAX_NODES = 200
@@ -55,8 +57,19 @@ def check_plan(nodes: list[Node], kinds: Mapping[str, Kind], parent_kind: str | 
     root)."""
     for n in nodes:
         above = parent_kind if n.parent is None else nodes[n.parent].template.kind
-        alone = n.parent is None and n.template.standalone
-        check_placement(kinds.get(n.template.kind), kinds, above, standalone=alone)
+        check_fit(n.template, kinds, above)
+
+
+def check_fit(t: Template, kinds: Mapping[str, Kind], parent_kind: str | None) -> None:
+    """Whether its author lets this template be built under a place of ``parent_kind`` (None: on its own)."""
+    check_kind(kinds.get(t.kind))
+    if parent_kind is None:
+        if not t.standalone:
+            raise Blocked("template_not_alone", "This template cannot be built on its own.")
+    elif t.inside == NOWHERE:
+        raise Blocked("template_only_alone", "This template is built only on its own.")
+    elif t.inside == KINDS and not set(t.parents) & set(lineage(parent_kind, kinds)):
+        raise Blocked("template_not_here", "This template cannot be built inside this kind of place.")
 
 
 def contains(top: UUID, other: UUID, children: Mapping[UUID, list[TemplateChild]]) -> bool:

@@ -180,7 +180,9 @@ class NewTemplate:
     entitlements: list[str] = field(default_factory=list)
     needs_approval: bool = False
     requirements: dict[str, Any] = field(default_factory=dict)
-    standalone: bool = False
+    standalone: bool | None = None  # these three, when left out, start from what the kind allows
+    inside: str | None = None
+    parents: list[str] | None = None
 
 
 @command("container.template.define", permission=TEMPLATES, audiences=PLATFORM)
@@ -201,6 +203,8 @@ class TemplateChange:
     needs_approval: bool | None = None
     requirements: dict[str, Any] | None = None
     standalone: bool | None = None
+    inside: str | None = None
+    parents: list[str] | None = None
     status: str | None = None
 
 

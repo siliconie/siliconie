@@ -10,8 +10,8 @@ from siliconie.identity.interface import api as identity
 
 from ..domain import rules
 from ..domain import templates as plans
-from ..domain.entities import (ACTIVE, ARCHIVED, BUILT, PENDING, REJECTED, Build, Container, Template,
-                               TemplateChild)
+from ..domain.entities import (ACTIVE, ANYWHERE, ARCHIVED, BUILT, INSIDE, KINDS, NOWHERE, PENDING, REJECTED,
+                               Build, Container, Template, TemplateChild)
 from ..domain.errors import Blocked, Rejected
 from . import containers
 from .events import TemplateBuilt
@@ -41,11 +41,32 @@ def _clean(t: Template) -> None:
         raise Rejected("requirements", "invalid")
     if not isinstance(t.standalone, bool):
         raise Rejected("standalone", "invalid")
+    if t.inside not in INSIDE:
+        raise Rejected("inside", "invalid")
+    if t.inside == KINDS:
+        if not isinstance(t.parents, list) or not t.parents:
+            raise Rejected("parents", "required")
+        known = store().kinds.all()
+        if not all(isinstance(c, str) and c in known for c in t.parents):
+            raise Rejected("parents", "unknown_kind")
+        t.parents = list(dict.fromkeys(t.parents))
+    else:
+        t.parents = []
+    if t.inside == NOWHERE and not t.standalone:
+        raise Rejected("inside", "nowhere_to_go")
     if t.status not in (ACTIVE, ARCHIVED):
         raise Rejected("status", "invalid")
 
 
 def define(ctx: Context, **fields: Any) -> Template:
+    """A new template. Where it may be built, when not given, starts from what its kind allows."""
+    kind = store().kinds.get(fields.get("kind", ""))
+    if fields.get("standalone") is None:
+        fields["standalone"] = bool(kind and kind.can_be_root)
+    if fields.get("inside") is None:
+        fields["inside"] = KINDS if kind and kind.parents else ANYWHERE
+    if fields.get("parents") is None:
+        fields["parents"] = list(kind.parents) if kind else []
     t = Template(id=new_id(), created_at=now(), **fields)
     with refusals():
         _clean(t)
@@ -56,7 +77,7 @@ def define(ctx: Context, **fields: Any) -> Template:
 
 
 CHANGEABLE = ("name", "kind", "description", "visibility", "settings", "entitlements", "needs_approval",
-              "requirements", "standalone", "status")
+              "requirements", "standalone", "inside", "parents", "status")
 
 
 def update(ctx: Context, code: str, changes: dict[str, Any]) -> Template:
@@ -78,8 +99,7 @@ def add_child(ctx: Context, code: str, child_code: str, *, order: int = 0, name:
     with refusals():
         if plans.contains(child.id, parent.id, children):
             raise Blocked("template_loop", "That would make the template contain itself.")
-        kinds = store().kinds.all()
-        rules.check_placement(kinds.get(child.kind), kinds, parent.kind)
+        plans.check_fit(child, store().kinds.all(), parent.kind)
         name = rules.check_name(name, required=False)
     row = TemplateChild(id=new_id(), template_id=parent.id, child_id=child.id, order=order, name=name)
     store().templates.add_child(row)
@@ -110,7 +130,7 @@ def describe(t: Template) -> dict[str, Any]:
     return {"code": t.code, "name": t.name, "kind": t.kind, "description": t.description,
             "visibility": t.visibility, "settings": t.settings, "entitlements": t.entitlements,
             "needs_approval": t.needs_approval, "requirements": sorted(t.requirements), "standalone": t.standalone,
-            "status": t.status,
+            "inside": t.inside, "parents": t.parents, "status": t.status,
             "version": t.version,
             "children": [{"id": c.id, "template": found[c.child_id].code, "order": c.order, "name": c.name}
                          for c in sorted(children.get(t.id, []), key=lambda c: (c.order, str(c.id)))
@@ -216,7 +236,7 @@ def _make(ctx: Context, t: Template, nodes: list[plans.Node], *, name: str, slug
             slug=slug if i == 0 else "", visibility=n.template.visibility, description=n.template.description,
             creator=creator if i == 0 else None, settings=n.template.settings,
             origin=("template", n.template.code), origin_version=n.template.version,
-            entitlements=own, template=n.template.code, standalone=i == 0 and n.template.standalone))
+            entitlements=own, template=n.template.code, placed=True))
     ctx.emit(TemplateBuilt(template=t.code, container=made[0].id, containers=tuple(c.id for c in made),
                            creator=creator))
     return made[0]

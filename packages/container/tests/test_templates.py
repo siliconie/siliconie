@@ -1,4 +1,4 @@
-from siliconie.kernel import Conflict, Forbidden, plugin, registry
+from siliconie.kernel import Conflict, Forbidden, Invalid, plugin, registry
 from siliconie.kernel.models import OutboxEvent, SettingValue
 
 from siliconie.container.application.ports import TemplateRequirement
@@ -76,8 +76,8 @@ class Templates(ContainerTestCase):
         self.assertEqual(caught.exception.code, "template_loop")
         # A department cannot stand on its own.
         shown = self.call("container.template.show", {"code": "department"}, token=self.token)
-        self.assertEqual(shown["problems"], ["not_a_root_kind"])
-        self.assertEqual(shown["reasons"][0]["code"], "not_a_root_kind")
+        self.assertEqual(shown["problems"], ["template_not_alone"])
+        self.assertEqual(shown["reasons"][0]["code"], "template_not_alone")
         self.assertIn("inside another place", shown["reasons"][0]["message"])
 
     def test_a_part_must_fit_inside_its_template(self):
@@ -86,7 +86,7 @@ class Templates(ContainerTestCase):
         # A club sits in a department, not straight in a school.
         with self.assertRaises(Conflict) as caught:
             self.staff_call("container.template.add_child", {"code": "school", "child": "club"})
-        self.assertEqual(caught.exception.code, "kind_not_allowed_here")
+        self.assertEqual(caught.exception.code, "template_not_here")
         # Parts nest: a club in the department, built three levels deep.
         self.staff_call("container.template.add_child", {"code": "department", "child": "club", "name": "Chess"})
         out = self.call("container.template.build", {"code": "school", "name": "Mlimani"}, token=self.token)
@@ -96,7 +96,7 @@ class Templates(ContainerTestCase):
     def test_a_part_can_also_stand_on_its_own(self):
         # A department needs a school above it, so its template cannot be built alone...
         shown = self.call("container.template.show", {"code": "department"}, token=self.token)
-        self.assertEqual(shown["problems"], ["not_a_root_kind"])
+        self.assertEqual(shown["problems"], ["template_not_alone"])
         # ...until staff say it may stand on its own; it stays a part of the school all the same.
         self.staff_call("container.template.update", {"code": "department", "standalone": True})
         out = self.call("container.template.build", {"code": "department", "name": "Lab"}, token=self.token)
@@ -104,6 +104,28 @@ class Templates(ContainerTestCase):
         self.assertEqual((top.kind, top.parent_id), ("department", None))
         school = self.call("container.template.build", {"code": "school", "name": "Mlimani"}, token=self.token)
         self.assertEqual(Container.objects.filter(path__contains=[school["container"]]).count(), 3)
+
+    def test_the_author_decides_where_a_template_goes(self):
+        made = self.staff_call("container.template.define", {"code": "club", "name": "Club", "kind": "department",
+                                                             "standalone": True, "inside": "nowhere"})
+        self.assertEqual((made["standalone"], made["inside"], made["parents"]), (True, "nowhere", []))
+        # only on its own: never a part
+        with self.assertRaises(Conflict) as caught:
+            self.staff_call("container.template.add_child", {"code": "school", "child": "club"})
+        self.assertEqual(caught.exception.code, "template_only_alone")
+        # inside any place, whatever its kind would say: a department inside a department
+        self.staff_call("container.template.update", {"code": "club", "inside": "anywhere"})
+        self.staff_call("container.template.add_child", {"code": "department", "child": "club"})
+        # inside chosen kinds only
+        self.staff_call("container.template.update", {"code": "club", "inside": "kinds", "parents": ["school"]})
+        shown = self.call("container.template.show", {"code": "school"}, token=self.token)
+        self.assertEqual(shown["problems"], ["template_not_here"])  # it is still a part of the department
+        with self.assertRaises(Invalid) as caught:
+            self.staff_call("container.template.update", {"code": "club", "inside": "kinds", "parents": []})
+        self.assertEqual(caught.exception.fields, {"parents": "required"})
+        with self.assertRaises(Invalid) as caught:
+            self.staff_call("container.template.update", {"code": "club", "inside": "nowhere", "standalone": False})
+        self.assertEqual(caught.exception.fields, {"inside": "nowhere_to_go"})
 
     def test_parts_are_licensed_only_for_what_the_place_above_lacks(self):
         self.staff_call("container.template.update", {"code": "school", "entitlements": ["learning"]})
