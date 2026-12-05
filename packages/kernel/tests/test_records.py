@@ -68,3 +68,21 @@ class Records(KernelTestCase):
         Job.objects.filter(id=job).update(status="dead", attempts=5, last_error="boom")
         again = self.staff_call("kernel.jobs.retry", {"id": str(job)})
         self.assertEqual((again["status"], again["attempts"], again["last_error"]), ("queued", 0, ""))
+
+
+class SystemEvents(KernelTestCase):
+    def test_an_event_made_by_maintenance_code_reaches_its_listeners(self):
+        from siliconie.kernel import new_id
+        from siliconie.kernel.events import deliver, publish
+        from siliconie.kernel.isolation import system_context
+        from siliconie.kernel.models import OutboxEvent
+
+        from sample.manifest import NoteCreated
+        from sample.models import Seen
+
+        with system_context() as ctx:
+            publish(ctx, NoteCreated(note=new_id(), title="Installed"))
+        deliver()
+        self.assertTrue(OutboxEvent.objects.get().completed_at)
+        with system_context():
+            self.assertTrue(Seen.objects.filter(title="Installed").exists())

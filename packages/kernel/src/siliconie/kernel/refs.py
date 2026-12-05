@@ -34,6 +34,7 @@ class ActorRef:
 
 ANONYMOUS = ActorRef(None, "anonymous")
 SYSTEM = ActorRef(UUID("00000000-0000-7000-8000-000000000001"), "system", proof="kernel")
+SYSTEM_CONTAINER = UUID(int=0)  # where maintenance code acts when it names no container
 
 
 @dataclass(frozen=True, slots=True)

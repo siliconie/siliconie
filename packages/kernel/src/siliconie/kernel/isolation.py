@@ -92,15 +92,14 @@ def system_context(container: UUID | None = None) -> Iterator[object]:
     from .contracts import registry
     from .ids import new_id
     from .pipeline import isolate
-    from .refs import SYSTEM, ContainerRef
+    from .refs import SYSTEM, SYSTEM_CONTAINER, ContainerRef
 
     if container is not None:
         ref = registry.one("kernel.container_directory").resolve(container)
         if ref is None:
             raise LookupError(f"no container {container}")
     else:
-        root = UUID(int=0)
-        ref = ContainerRef(root, "system", (root,), root)
+        ref = ContainerRef(SYSTEM_CONTAINER, "system", (SYSTEM_CONTAINER,), SYSTEM_CONTAINER)
     ctx = Context(actor=SYSTEM, container=ref, request_id=new_id(), now=timezone.now(), channel="system")
     with transaction.atomic(), bind(ctx):
         isolate(ctx)

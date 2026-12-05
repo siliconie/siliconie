@@ -19,7 +19,7 @@ from .context import Context, bind
 from .contracts import AuditSink, Cache, EventBus, IdempotencyStore, RateLimiter, plugin
 from .errors import Conflict
 from .ids import new_id
-from .refs import SYSTEM
+from .refs import SYSTEM, SYSTEM_CONTAINER, ContainerRef
 from .schema import canonical
 
 
@@ -128,7 +128,10 @@ class DatabaseEventBus(EventBus):
         listeners = events.listeners(ev.name)
         if cls is None or not listeners:
             return True
-        container = registry.one("kernel.container_directory").resolve(ev.container_id)
+        if ev.container_id == SYSTEM_CONTAINER:  # made by maintenance code before any container mattered
+            container = ContainerRef(SYSTEM_CONTAINER, "system", (SYSTEM_CONTAINER,), SYSTEM_CONTAINER)
+        else:
+            container = registry.one("kernel.container_directory").resolve(ev.container_id)
         if container is None:
             return False  # try again later; the container may not be visible yet
         ctx = Context(actor=SYSTEM, container=container, request_id=ev.request_id or new_id(),
