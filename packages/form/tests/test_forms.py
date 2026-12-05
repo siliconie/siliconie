@@ -202,6 +202,8 @@ class Forms(FormTestCase):
         with self.assertRaises(Conflict) as caught:
             self.answer(form, {"name": "Asha again"}, self.token)
         self.assertEqual(caught.exception.code, "already_answered")
+        opened = self.call("form.fill.open", {"id": form["id"]}, token=self.token, container=self.org["id"])
+        self.assertEqual((opened["taking"], opened["reason"]), (False, "already_answered"))
         self.as_boss("form.form.update", {"id": form["id"], "editable": True})
         opened = self.call("form.fill.open", {"id": form["id"]}, token=self.token, container=self.org["id"])
         self.assertEqual(opened["earlier"]["answers"], {"name": "Asha"})
@@ -228,6 +230,9 @@ class Forms(FormTestCase):
         with self.assertRaises(Conflict) as caught:
             self.answer(form, {"name": "Two"}, self.token)
         self.assertEqual(caught.exception.code, "form_not_open")
+        opened = self.call("form.fill.open", {"id": form["id"]}, token=self.token, container=self.org["id"])
+        self.assertEqual((opened["taking"], opened["reason"]), (False, "form_not_open"))
+        self.assertEqual(opened["reason_message"], "This form is not taking answers.")
 
     def test_deleting_an_answer_and_duplicating(self):
         form = self.published()

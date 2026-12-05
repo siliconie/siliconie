@@ -45,6 +45,13 @@ def _in(locale: str | None, message: Any) -> str:
         return str(message)
 
 
+def message_text(code: str, locale: str | None = None) -> str:
+    """What an error code means, for people, as an answer would say it: for showing why something cannot happen
+    without refusing the call, such as why a form takes no answers now."""
+    found = messages.get(code)
+    return _in(locale, found) if found is not None else code
+
+
 def field_text(code: str, locale: str | None = None) -> str:
     """What a field code means, for people. Text a check wrote itself (it has spaces) is kept as it is."""
     found = field_messages.get(code)

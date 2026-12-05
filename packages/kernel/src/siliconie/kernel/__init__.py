@@ -9,7 +9,7 @@ from .context import Context, current
 from .contracts import (ALLOW, DENY, Contract, Credentials, Decision, Mode, contract, installed, plugin, registry)
 from .delivery import Address, Template
 from .errors import (ConfigurationError, Conflict, Forbidden, Invalid, KernelError, Limited, NotEntitled, NotFound,
-                     Unauthenticated)
+                     Unauthenticated, message_text)
 from .events import deliver, event, on
 from .ids import new_id
 from .operations import Limit, command, query
@@ -28,5 +28,5 @@ __all__ = [
     "Json", "KernelError", "Limit", "Limited", "Manifest", "Many", "Mode", "NotEntitled", "NotFound", "Number",
     "Audience", "Page", "PersonalData", "Relation", "Role", "Request", "ResourceRef", "Response", "SecretRef", "Settings", "Text", "Unauthenticated", "authorize", "command",
     "contract", "current", "deliver", "event", "execute", "installed", "new_id", "on", "plugin", "query", "registry",
-    "visible", "allowed", "can", "paginate", "page_of",
+    "visible", "allowed", "can", "paginate", "page_of", "message_text",
 ]

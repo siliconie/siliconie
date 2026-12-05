@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, Limit, command, query
+from siliconie.kernel import Context, Limit, command, message_text, query
 
 from ..application import answers
 from . import shapes
@@ -24,7 +24,12 @@ class Open:
 def open_form(ctx: Context, data: Open) -> dict[str, Any]:
     """A published form's questions, ready to answer, and your earlier answer when you may change it."""
     found = answers.opening(ctx, data.id)
-    return shapes.to_answer(found["form"], found["version"], found["taking"], found["earlier"], found["answered"])
+    reason = found["taking"]
+    if reason is None and found["answered"] and not found["form"].editable:
+        reason = "already_answered"
+    out = shapes.to_answer(found["form"], found["version"], reason, found["earlier"], found["answered"])
+    out["reason_message"] = message_text(reason, ctx.locale) if reason else ""
+    return out
 
 
 @dataclass
