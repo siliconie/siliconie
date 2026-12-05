@@ -17,6 +17,7 @@ from .identifiers import deliverable, parse
 from .passwords import check_policy, matches
 from .ports import as_invalid, now, store
 from .sessions import end_sessions, session_of
+from . import signin
 from .signin import set_password
 
 
@@ -76,7 +77,8 @@ def add_identifier(ctx: Context, identifier: str) -> dict[str, Any]:
     kind, value = parse(identifier)
     deliverable(kind)
     challenges.throttle(ctx, value)
-    taken = store().identifiers.find(value) is not None
+    found = store().identifiers.find(value)
+    taken = found is not None and found.verified  # an unproved claim, even another's, can still be proved
     ch = challenges.new(ctx, "verify", code_method(kind), person=person.id, data={"kind": kind, "value": value})
     return {"challenge": ch.id, **challenges.send_code(ctx, ch, kind, value, not taken)}
 
@@ -87,13 +89,19 @@ def verify_identifier(ctx: Context, challenge: UUID, code: str) -> Identifier:
     challenges.attempt(ctx, ch)
     if ch.person_id != person.id or not challenges.code_matches(ch, code):
         raise challenges.failed()
-    s = store()
-    if s.identifiers.find(ch.data["value"]) is not None:
+    s, at = store(), now()
+    found = s.identifiers.find(ch.data["value"])
+    if found is not None and found.verified:
         raise challenges.failed()
-    at = now()
-    ident = Identifier(id=new_id(), person_id=person.id, kind=ch.data["kind"], value=ch.data["value"],
-                       verified_at=at, created_at=at)
-    s.identifiers.add(ident)
+    if found is not None and found.person_id == person.id:  # proving one given at sign-up
+        ident = found
+        ident.verified_at = at
+        s.identifiers.save(ident)
+    else:
+        signin.release(ch.data["value"])  # someone else claimed it without proving it
+        ident = Identifier(id=new_id(), person_id=person.id, kind=ch.data["kind"], value=ch.data["value"],
+                           verified_at=at, created_at=at)
+        s.identifiers.add(ident)
     challenges.used(ch)
     ctx.changed("identifiers", resource=person.id)
     ctx.emit(IdentifierVerified(person=person.id, identifier=ident.id, kind=ident.kind))

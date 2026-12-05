@@ -80,6 +80,25 @@ def sign_up_start(ctx: Context, data: SignUpStart) -> dict[str, Any]:
 
 
 @dataclass
+class SignUpNow:
+    identifier: str
+    password: str
+    display_name: str = ""
+
+
+@command("identity.sign_up.register", permission="identity.sign_up", anonymous=True, limits=SLOW_LIMIT)
+def sign_up_register(ctx: Context, data: SignUpNow) -> dict[str, Any]:
+    """Sign up at once with a password, where no code is asked for. The address stays unverified until proved."""
+    return signin.sign_up_now(ctx, data.identifier, data.display_name, data.password)
+
+
+@query("identity.sign_up.options", permission="identity.sign_up", anonymous=True)
+def sign_up_options(ctx: Context) -> dict[str, Any]:
+    """Whether anyone can sign up here, and whether a code is sent to prove the address."""
+    return signin.options(ctx)
+
+
+@dataclass
 class SignUpFinish:
     challenge: UUID
     code: str
@@ -149,4 +168,5 @@ def oidc_finish(ctx: Context, data: OidcFinish) -> dict[str, Any]:
 
 
 OPERATIONS = [sign_in_start, sign_in_prove, sign_in_method, step_up, sign_out, sign_up_start, sign_up_finish,
+              sign_up_register, sign_up_options,
               recovery_start, recovery_finish, oidc_providers, oidc_start, oidc_finish]

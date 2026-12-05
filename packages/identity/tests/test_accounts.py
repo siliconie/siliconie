@@ -63,6 +63,68 @@ class SignUp(IdentityTestCase):
             self.assertEqual(caught.exception.fields, {"password": code})
 
 
+def no_codes(container):
+    from django.utils import timezone
+
+    SettingValue.objects.create(container_id=container.id, key="identity.signup.verify", value=False,
+                                updated_at=timezone.now())
+    changed("identity.signup.verify")
+
+
+class SignUpWithoutCode(IdentityTestCase):
+    def setUp(self):
+        super().setUp()
+        open_signup(self.org)
+
+    def register(self, email="new@example.com", password=PASSWORD):
+        return self.call("identity.sign_up.register", {"identifier": email, "display_name": "Neema",
+                                                       "password": password})
+
+    def test_a_code_is_asked_for_unless_turned_off(self):
+        self.assertEqual(self.call("identity.sign_up.options"), {"open": True, "needs_code": True})
+        with self.assertRaises(Forbidden) as caught:
+            self.register()
+        self.assertEqual(caught.exception.code, "code_needed")
+        no_codes(self.org)
+        self.assertEqual(self.call("identity.sign_up.options"), {"open": True, "needs_code": False})
+
+    def test_the_address_stays_unverified_and_signs_in_with_the_password(self):
+        no_codes(self.org)
+        out = self.register()
+        self.assertEqual(out["status"], "signed_in")
+        self.assertEqual(len(mail.outbox), 0)
+        me = self.call("identity.me.show", token=out["token"])
+        self.assertEqual([(i["value"], i["verified"]) for i in me["identifiers"]], [("new@example.com", False)])
+        again = self.sign_in("new@example.com")
+        self.assertEqual(again["status"], "signed_in")
+        with self.assertRaises(Invalid) as caught:
+            self.register()
+        self.assertEqual(caught.exception.fields, {"identifier": "taken"})
+
+    def test_proving_it_later_verifies_it(self):
+        no_codes(self.org)
+        token = self.register()["token"]
+        ch = self.call("identity.identifier.add", {"identifier": "new@example.com"}, token=token)
+        self.call("identity.identifier.verify", {"challenge": ch["challenge"], "code": self.last_code()},
+                  token=token)
+        me = self.call("identity.me.show", token=token)
+        self.assertEqual([(i["value"], i["verified"]) for i in me["identifiers"]], [("new@example.com", True)])
+        self.assertEqual(Identifier.objects.count(), 1)
+
+    def test_the_true_owner_takes_back_an_unproved_claim(self):
+        no_codes(self.org)
+        squatter = self.register("asha@example.com")["token"]
+        self.call("identity.me.show", token=squatter)
+        SettingValue.objects.filter(key="identity.signup.verify").delete()
+        changed("identity.signup.verify")
+        ch = self.call("identity.sign_up.start", {"identifier": "asha@example.com", "display_name": "Asha"})
+        out = self.call("identity.sign_up.finish", {"challenge": ch["challenge"], "code": self.last_code(),
+                                                    "password": PASSWORD})
+        me = self.call("identity.me.show", token=out["token"])
+        self.assertEqual([(i["value"], i["verified"]) for i in me["identifiers"]], [("asha@example.com", True)])
+        self.assertEqual(Identifier.objects.filter(value="asha@example.com").count(), 1)
+
+
 class Recovery(IdentityTestCase):
     def test_recovery_sets_a_password_and_ends_sessions(self):
         self.person()
@@ -182,6 +244,21 @@ class PlatformStaff(IdentityTestCase):
     def test_finding_a_person(self):
         found = self.staff_call("identity.person.find", {"identifier": "TARGET@example.com"})
         self.assertEqual(found["person"], str(self.target.id))
+
+    def test_an_unproved_address_finds_nobody(self):
+        Identifier.objects.filter(value="target@example.com").update(verified_at=None)
+        self.assertIsNone(self.staff_call("identity.person.find", {"identifier": "target@example.com"})["person"])
+
+    def test_an_invitation_by_email_does_not_go_to_an_unproved_claim(self):
+        from siliconie.identity.application.invite import invite
+        from siliconie.kernel.isolation import system_context
+
+        Identifier.objects.filter(value="target@example.com").update(verified_at=None)
+        with system_context() as ctx:
+            person, created, _ch = invite(ctx, "target@example.com")
+        self.assertTrue(created)
+        self.assertNotEqual(person, self.target.id)
+        self.assertTrue(Identifier.objects.get(value="target@example.com").verified_at)
 
     def test_member_interface_cannot_reach_staff_operations(self):
         from siliconie.kernel import NotFound

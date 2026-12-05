@@ -14,7 +14,7 @@ from ..domain.entities import ACTIVE, CLOSED, EMAIL, LOCKED, PERSON, ApiKey, Per
 from . import account as accounts, profiles
 from .events import AccountClosed, ApiKeyIssued, ApiKeyRevoked, CredentialChanged, PersonLocked, PersonUnlocked
 from .identifiers import parse
-from .signin import register
+from .signin import register, release
 from .ports import as_invalid, now, store
 from .sessions import end_sessions, issue_key
 from .tokens import revoke_all
@@ -94,7 +94,7 @@ def revoke_api_key(ctx: Context, key_id: UUID) -> ApiKey:
 
 def find_person(ctx: Context, identifier: str) -> UUID | None:
     _kind, value = parse(identifier)
-    found = store().identifiers.find(value)
+    found = store().identifiers.find(value, verified=True)  # an unproved claim says nothing of who it is
     return found.person_id if found else None
 
 
@@ -127,9 +127,10 @@ def create_person(ctx: Context, email: str, display_name: str) -> tuple[Person, 
         raise Invalid(fields={"email": "identifier_expected"})
     with as_invalid():
         display_name = rules.check_display_name(display_name)
-    found = store().identifiers.find(value)
+    found = store().identifiers.find(value, verified=True)
     if found is not None:
         return person(found.person_id), False
+    release(value)
     created, _ident = register(ctx, kind, value, display_name)
     ctx.changed("person", resource=created.id)
     send(ctx, Address("email", value), "identity.welcome", {"name": display_name})

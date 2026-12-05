@@ -37,6 +37,8 @@ settings = Settings("identity", [
          label="Second factors"),
     Choice("methods.default", default="password", choices=_methods("first"), label="Default way to sign in"),
     Bool("signup.open", default=False, label="Anyone can sign up here"),
+    Bool("signup.verify", default=True,
+         label="New people prove their email or phone with a code to sign up (if not, it stays unverified)"),
     OidcProviders("oidc.providers", default=[], scope=PLATFORM, label="OpenID Connect providers to sign in with"),
     ByAudience("assurance.minimum", default={"platform": 2, "manage": 1, "member": 1}, minimum=1, maximum=2,
                label="Factors needed, by audience"),

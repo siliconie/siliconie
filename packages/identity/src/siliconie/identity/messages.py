@@ -3,6 +3,7 @@ from django.utils.translation import gettext_lazy as _
 
 MESSAGES = {
     "signup_closed": _("Sign-up is closed here. Ask for an invitation."),
+    "code_needed": _("Signing up here needs a code sent to your address."),
     "session_required": _("This needs a signed-in session."),
     "second_factor_required": _("Confirm it is you with your second factor first."),
     "person_required": _("Only a person can do this, not a service account."),

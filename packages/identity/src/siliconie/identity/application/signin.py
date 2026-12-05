@@ -63,7 +63,8 @@ def start(ctx: Context, identifier: str, method: str) -> dict[str, Any]:
             raise Invalid(fields={"method": "not_for_identifier"})
         deliverable(kind)
     challenges.throttle(ctx, value)
-    found = store().identifiers.find(value, verified=True)
+    # A password proves the person, not the address, so it also signs in with an address not yet verified.
+    found = store().identifiers.find(value, verified=method != "password")
     ch = challenges.new(ctx, "sign_in", method, person=found.person_id if found else None,
                         identifier=found.id if found else None)
     return {"challenge": ch.id, "method": method, **a.begin(ctx, ch)}
@@ -155,25 +156,45 @@ def sign_up_start(ctx: Context, identifier: str, display_name: str) -> dict[str,
     with as_invalid():
         display_name = rules.check_display_name(display_name)
     challenges.throttle(ctx, value)
-    taken = store().identifiers.find(value) is not None
+    taken = store().identifiers.find(value, verified=True) is not None
     ch = challenges.new(ctx, "sign_up", code_method(kind),
                         data={"kind": kind, "value": value, "display_name": display_name})
     return {"challenge": ch.id,
             **challenges.send_code(ctx, ch, kind, value, not taken, "identity.already_registered")}
 
 
+def needs_code(ctx: Context) -> bool:
+    """Whether new people must prove their email address or phone number with a code to sign up."""
+    return bool(ctx.settings("identity.signup.verify"))
+
+
+def options(ctx: Context) -> dict[str, Any]:
+    return {"open": bool(ctx.settings("identity.signup.open")), "needs_code": needs_code(ctx)}
+
+
+def release(value: str) -> None:
+    """Free an address someone claimed without proving it, once its true owner proves it."""
+    s = store()
+    found = s.identifiers.find(value)
+    if found is not None and not found.verified:
+        s.identifiers.remove(found.id)
+
+
 def register(ctx: Context, kind: str | None, value: str | None, display_name: str, *,
-             password: str | None = None, locale: str = "en") -> tuple[Person, Identifier | None]:
-    """A new person with, if given, one verified identifier and a password."""
+             password: str | None = None, locale: str = "en",
+             verified: bool = True) -> tuple[Person, Identifier | None]:
+    """A new person with, if given, one identifier (verified unless said otherwise) and a password."""
     at, s = now(), store()
     person = Person(id=new_id(), display_name=display_name[:200], locale=locale, created_at=at)
     s.people.add(person)
     ctx.emit(PersonRegistered(person=person.id))
     ident = None
     if value is not None:
-        ident = Identifier(id=new_id(), person_id=person.id, kind=kind, value=value, verified_at=at, created_at=at)
+        ident = Identifier(id=new_id(), person_id=person.id, kind=kind, value=value,
+                           verified_at=at if verified else None, created_at=at)
         s.identifiers.add(ident)
-        ctx.emit(IdentifierVerified(person=person.id, identifier=ident.id, kind=kind))
+        if verified:
+            ctx.emit(IdentifierVerified(person=person.id, identifier=ident.id, kind=kind))
     if password is not None:
         s.credentials.put(Credential(id=new_id(), person_id=person.id, method="password", created_at=at,
                                      data={"hash": hash_password(password)}))
@@ -187,12 +208,34 @@ def sign_up_finish(ctx: Context, challenge: UUID, code: str, password: str) -> d
         raise challenges.failed()
     check_policy(ctx, password)
     kind, value = ch.data["kind"], ch.data["value"]
+    release(value)
     if store().identifiers.find(value) is not None:
         raise challenges.failed()
     person, _ident = register(ctx, kind, value, ch.data.get("display_name", ""), password=password,
                               locale=ctx.locale or "en")
     challenges.used(ch)
     return signed_in(ctx, person, [ch.method])  # one factor: proving the identifier
+
+
+def sign_up_now(ctx: Context, identifier: str, display_name: str, password: str) -> dict[str, Any]:
+    """Sign up without a code, where codes are not asked for: the address stays unverified until proved.
+
+    Unlike signing up with a code, this says when the address is taken: there is no code to hide it behind.
+    """
+    if not ctx.settings("identity.signup.open"):
+        raise Forbidden(code="signup_closed")
+    if needs_code(ctx):
+        raise Forbidden(code="code_needed")
+    kind, value = parse(identifier)
+    with as_invalid():
+        display_name = rules.check_display_name(display_name)
+    challenges.throttle(ctx, value)
+    check_policy(ctx, password)
+    if store().identifiers.find(value) is not None:
+        raise Invalid(fields={"identifier": "taken"})
+    person, _ident = register(ctx, kind, value, display_name, password=password, locale=ctx.locale or "en",
+                              verified=False)
+    return signed_in(ctx, person, ["password"])
 
 
 # Recovery -----------------------------------------------------------------------------------------------------
