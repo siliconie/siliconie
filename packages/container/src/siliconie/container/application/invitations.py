@@ -87,6 +87,15 @@ def by_code(ctx: Context, code: str) -> Invitation:
     return found
 
 
+def find(code: str) -> Invitation:
+    """The open invitation a code belongs to, wherever it is: so a person holding only the code learns which
+    place it opens. A used, closed or expired one is not found."""
+    found = store().invitations.by_digest(digest("invitation", code or ""))
+    if found is None or status_of(found) != PENDING:
+        raise NotFound(code="invitation_not_found")
+    return found
+
+
 def status_of(inv: Invitation) -> str:
     if inv.status == PENDING and inv.expires_at is not None and inv.expires_at <= now():
         return "expired"

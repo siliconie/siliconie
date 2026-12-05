@@ -110,6 +110,10 @@ class Invitations(ContainerTestCase):
         self.assertNotIn(inv["code"], recorded)
         for email in ("a@example.com", "b@example.com"):
             _p, token = self.guest(email)
+            # holding only the code, a person learns which place it opens, from the platform's root
+            self.grant(_p, MEMBER, self.root)
+            found = self.call("container.invitation.find", {"code": inv["code"]}, token=token)
+            self.assertEqual((found["container"]["id"], found["roles"]), (self.org["id"], ["viewer"]))
             shown = self.call("container.invitation.show", {"code": inv["code"]}, token=token,
                               container=self.org["id"])
             self.assertEqual((shown["container"]["name"], shown["email"]), ("Acme", ""))
@@ -118,6 +122,9 @@ class Invitations(ContainerTestCase):
         with self.assertRaises(Conflict) as caught:
             self.call("container.invitation.accept", {"code": inv["code"]}, token=token, container=self.org["id"])
         self.assertEqual(caught.exception.code, "invitation_accepted")
+        self.grant(_p, MEMBER, self.root)
+        with self.assertRaises(NotFound):
+            self.call("container.invitation.find", {"code": inv["code"]}, token=token)
         joined = OutboxEvent.objects.filter(name="container.member.joined").last()
         self.assertEqual(joined.payload["roles"], ["viewer"])
 

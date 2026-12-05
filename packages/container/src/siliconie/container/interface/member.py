@@ -210,6 +210,13 @@ def show_invitation(ctx: Context, data: Code) -> dict[str, Any]:
     return {"container": shapes.brief(here), **shapes.invitation(inv, email=False)}
 
 
+@query("container.invitation.find", permission=JOIN, audiences=MEMBER)
+def find_invitation(ctx: Context, data: Code) -> dict[str, Any]:
+    """Which place an invitation code opens, from anywhere: then show, accept or decline it there."""
+    inv = invitations.find(data.code)
+    return {"container": shapes.brief(containers.get(inv.container_id)), **shapes.invitation(inv, email=False)}
+
+
 @command("container.invitation.accept", permission=JOIN, audiences=MEMBER)
 def accept_invitation(ctx: Context, data: Code) -> dict[str, Any]:
     """Join this container with an invitation."""
@@ -262,6 +269,6 @@ def build(ctx: Context, data: BuildWorkspace) -> dict[str, Any]:
 
 
 OPERATIONS = [create_workspace, mine, show, by_address, search, children, ancestors, descendants, kind_list, join,
-              leave, make_request, my_request, withdraw_request, show_invitation, accept_invitation,
+              leave, make_request, my_request, withdraw_request, show_invitation, find_invitation, accept_invitation,
               decline_invitation, template_list, template_show, build]
 
