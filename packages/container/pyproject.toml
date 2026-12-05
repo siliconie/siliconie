@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-container"
-version = "0.1.1"
+version = "0.1.2"
 description = "The Siliconie Framework container package: the tree of places, memberships, invitations and templates."
 readme = "README.md"
 license = "Apache-2.0"

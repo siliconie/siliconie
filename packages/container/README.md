@@ -48,17 +48,6 @@ python manage.py siliconie_container_install
 
 The install command makes the `platform` and `organisation` kinds and the platform's root container, once.
 
-## Moving from the old platform
-
-```
-python manage.py siliconie_container_import --database old
-```
-
-`old` is an alias in `DATABASES` for the old platform's database, which is only read. Kinds, containers,
-policies (as settings), memberships, invitations, join requests and templates come across with their ids, and old
-invitation codes keep working. Membership roles are left for authority's importer; old transfers stay behind as
-history. The command reports what it skipped and why, and can run again.
-
 ## For other packages
 
 ```python
