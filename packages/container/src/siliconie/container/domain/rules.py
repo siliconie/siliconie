@@ -21,13 +21,13 @@ ROLE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
 def check_code(value: str, field: str = "code") -> str:
     if not isinstance(value, str) or not CODE.match(value):
-        raise Rejected(field, "invalid")
+        raise Rejected(field, "code_format")
     return value
 
 
 def check_slug(value: str, field: str = "slug") -> str:
     if not isinstance(value, str) or not SLUG.match(value):
-        raise Rejected(field, "invalid")
+        raise Rejected(field, "slug_format")
     return value
 
 
@@ -56,14 +56,14 @@ def check_description(value: str) -> str:
 
 def check_visibility(value: str) -> str:
     if value not in VISIBILITIES:
-        raise Rejected("visibility", "invalid")
+        raise Rejected("visibility", "unknown_visibility")
     return value
 
 
 def check_roles(values: Iterable[str]) -> list[str]:
     roles = list(dict.fromkeys(values))
     if len(roles) > 20 or not all(isinstance(r, str) and ROLE.match(r) for r in roles):
-        raise Rejected("roles", "invalid")
+        raise Rejected("roles", "role_format")
     return roles
 
 

@@ -20,4 +20,8 @@ FIELD_MESSAGES = {
     "unknown_kind": _("There is no such kind."),
     "unknown_template": _("There is no such template."),
     "loop": _("A kind cannot be placed under itself."),
+    "code_format": _("Use 2 to 64 lowercase letters, digits or underscores, starting with a letter."),
+    "slug_format": _("Use lowercase letters, digits or hyphens, starting and ending with a letter or digit."),
+    "unknown_visibility": _("Choose public, protected or private."),
+    "role_format": _("Give at most 20 role codes of lowercase letters, digits or underscores."),
 }
