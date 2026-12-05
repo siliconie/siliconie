@@ -91,6 +91,10 @@ class Containers(_Repository):
     def roots(self) -> list[e.Container]:
         return self._all(m.Container.objects.filter(parent_id__isnull=True).order_by("created_at", "id"))
 
+    def first_root_id(self) -> UUID | None:
+        return m.Container.objects.filter(parent_id__isnull=True).order_by("created_at", "id").values_list(
+            "id", flat=True).first()
+
     def by_slug(self, parent_id: UUID | None, slug: str) -> e.Container | None:
         rows = m.Container.objects.filter(slug=slug)
         rows = rows.filter(parent_id=parent_id) if parent_id else rows.filter(parent_id__isnull=True)

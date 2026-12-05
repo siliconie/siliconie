@@ -53,6 +53,23 @@ class Templates(ContainerTestCase):
         mine = self.call("container.mine", token=self.token)
         self.assertEqual([m["container"]["name"] for m in mine["items"]], ["Mlimani"])
 
+    def test_the_builder_sees_the_private_places_built_inside(self):
+        for code in ("school", "department"):
+            self.staff_call("container.template.update", {"code": code, "visibility": "private"})
+        out = self.call("container.template.build", {"code": "school", "name": "Mlimani"}, token=self.token)
+        top = out["container"]
+        self.grant(self.p, MEMBER, Container.objects.get(id=top))  # as the owner role would, through authority
+        self.assertTrue(all(c.visibility == "private" for c in Container.objects.filter(path__contains=[top])))
+        inside = self.call("container.children", {}, token=self.token, container=top)
+        self.assertEqual(sorted(c["name"] for c in inside["items"]), ["Arts", "Science"])
+        below = self.call("container.descendants", {}, token=self.token, container=top)
+        self.assertEqual(len(below["items"]), 2)
+        # Allowed to read here but belonging to none of it shows none of them.
+        other, other_token = self.person("other@example.com", "Other")
+        self.grant(other, MEMBER, Container.objects.get(id=top))
+        self.assertEqual(self.call("container.children", {}, token=other_token, container=top)["items"], [])
+        self.assertEqual(self.call("container.descendants", {}, token=other_token, container=top)["items"], [])
+
     def test_loops_and_bad_placements_are_refused(self):
         with self.assertRaises(Conflict) as caught:
             self.staff_call("container.template.add_child", {"code": "department", "child": "school"})

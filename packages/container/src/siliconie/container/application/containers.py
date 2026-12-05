@@ -195,11 +195,27 @@ def is_member(person_id: UUID | None, container: Container) -> bool:
     return m is not None and m.active
 
 
+def belongs(person_id: UUID | None, container: Container) -> bool:
+    """Whether a person is an active member of this container or of one above it, inside its isolation boundary:
+    where roles reach it, as authority decides them. The platform's root (the first root made) does not count for
+    the places under it, for everyone is in it."""
+    if person_id is None:
+        return False
+    path = list(container.path)
+    ref = ref_of(path)
+    reach = path[path.index(ref.boundary):] if ref is not None and ref.boundary in path else path[-1:]
+    if len(reach) > 1 and reach[0] == path[0]:
+        if store().containers.first_root_id() == reach[0]:
+            reach = reach[1:]
+    return store().memberships.any_active(person_id, reach)
+
+
 def visible(person_id: UUID | None, container: Container) -> bool:
-    """Whether a person may see that a container exists: it is listed, or they belong to it."""
+    """Whether a person may see that a container exists: it is listed, or they belong to it or to one above it
+    (see ``belongs``). An archived one shows only to its own members."""
     if container.status == ARCHIVED:
         return is_member(person_id, container)
-    return rules.discoverable(container.visibility) or is_member(person_id, container)
+    return rules.discoverable(container.visibility) or belongs(person_id, container)
 
 
 def ancestors(container: Container) -> list[Container]:

@@ -69,6 +69,24 @@ class Workspaces(ContainerTestCase):
         self.assertEqual(caught.exception.code, "workspaces_closed")
 
 
+class Seeing(ContainerTestCase):
+    def test_belonging_to_the_root_shows_nothing_private_under_it(self):
+        from siliconie.container.models import Membership
+
+        self.kind("ward", "Ward", parents=["platform"])
+        staff, staff_token = self.person("staff@example.com", "Staff")
+        self.grant(staff, MEMBER + MANAGE, self.root)
+        ward = self.call("container.child.create", {"kind": "ward", "name": "Ward 4", "visibility": "private"},
+                         token=staff_token, container=self.root, audience="manage")
+        p, token = self.person()
+        self.grant(p, MEMBER, self.root)
+        Membership.objects.create(container_id=self.root.id, member_id=p.id, joined_at=timezone.now())
+        ids = lambda: [c["id"] for c in self.call("container.children", {}, token=token)["items"]]  # noqa: E731
+        self.assertNotIn(ward["id"], ids())
+        Membership.objects.create(container_id=ward["id"], member_id=p.id, joined_at=timezone.now())
+        self.assertIn(ward["id"], ids())
+
+
 class Children(ContainerTestCase):
     def setUp(self):
         super().setUp()

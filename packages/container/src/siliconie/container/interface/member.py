@@ -110,16 +110,35 @@ def search(ctx: Context, data: Search) -> dict[str, Any]:
 
 @query("container.children", permission=READ, audiences=MEMBER)
 def children(ctx: Context, data: Page) -> dict[str, Any]:
-    """The containers inside this one that you may see: listed ones, and private ones you belong to."""
-    s = store()
+    """The containers inside this one that you may see: listed ones, private ones you belong to, and every one a
+    membership here or above reaches."""
+    s, here = store(), _here(ctx)
+    if containers.belongs(ctx.actor.id, here):
+        return page_of(ctx, _seen(ctx, lambda after, limit: s.containers.children(
+            here.id, after, limit, statuses=[ACTIVE])), data, shapes.brief)
 
     mine = [m.container_id for m in s.memberships.of_member(ctx.actor.id, None, MAX_MINE, status=ACTIVE)]
 
     def fetch(after, limit):
-        return s.containers.children(ctx.container.id, after, limit, visibilities=[PUBLIC, PROTECTED], or_ids=mine,
+        return s.containers.children(here.id, after, limit, visibilities=[PUBLIC, PROTECTED], or_ids=mine,
                                      statuses=[ACTIVE])
 
     return page_of(ctx, fetch, data, shapes.brief)
+
+
+def _seen(ctx: Context, rows):
+    """A page fetcher that keeps only the containers the caller may see, reading on until the page is full."""
+    def fetch(after, limit):
+        out, cursor = [], after
+        while len(out) < limit:
+            found = rows(cursor, limit * 2)
+            if not found:
+                break
+            out += [c for c in found if containers.visible(ctx.actor.id, c)]
+            cursor = str(found[-1].id)
+        return out[:limit]
+
+    return fetch
 
 
 @query("container.ancestors", permission=READ, audiences=MEMBER)
@@ -132,18 +151,8 @@ def ancestors(ctx: Context) -> list[dict[str, Any]]:
 def descendants(ctx: Context, data: Page) -> dict[str, Any]:
     """Every container below this one that you may see."""
     here = _here(ctx)
-
-    def fetch(after, limit):
-        out, cursor = [], after
-        while len(out) < limit:
-            rows = store().containers.below(here.path, cursor, limit * 2)
-            if not rows:
-                break
-            out += [c for c in rows if containers.visible(ctx.actor.id, c)]
-            cursor = str(rows[-1].id)
-        return out[:limit]
-
-    return page_of(ctx, fetch, data, shapes.brief)
+    return page_of(ctx, _seen(ctx, lambda after, limit: store().containers.below(here.path, after, limit)), data,
+                   shapes.brief)
 
 
 @query("container.kind.list", permission=DISCOVER, audiences=MEMBER)
