@@ -64,7 +64,7 @@ PEOPLE = ["identity.person.read", "identity.person.manage", "identity.person.loc
 manifest = Manifest(
     name="identity",
     version=__version__,
-    requires={"kernel": ">=0.1,<0.2"},
+    requires={"kernel": ">=0.1,<0.3"},
     contracts=[Store, PasswordHasher, Authenticator, BreachedPasswords, OidcClient],
     plugins=[DjangoStore, Argon2Hasher, *AUTHENTICATORS, PwnedPasswordsRange, HttpOidcClient, *ACTORS],
     commands=[*SIGN_IN, *ACCOUNT, *ADMIN],

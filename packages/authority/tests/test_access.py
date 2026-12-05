@@ -1,0 +1,293 @@
+from datetime import timedelta
+
+from django.utils import timezone
+
+from siliconie.kernel import Conflict, Forbidden, Invalid
+from siliconie.kernel.models import AuditRecord
+from siliconie.kernel.testing import LayerTests
+
+from siliconie.authority.application import access
+from siliconie.authority.models import Assignment, Role
+from siliconie.container.interface import api as containers
+from support import AuthorityTestCase
+
+
+class Roles(AuthorityTestCase):
+    def test_install_writes_the_suggested_roles_and_is_safe_to_run_again(self):
+        codes = set(Role.objects.filter(container_id__isnull=True).values_list("code", flat=True))
+        self.assertTrue({"member", "manager", "owner", "super_admin", "support"} <= codes)
+        owner = Role.objects.get(code="owner", container_id__isnull=True)
+        self.assertEqual(owner.wildcard, "*")
+        self.assertIn("container.update", owner.permissions)
+        self.assertTrue(Role.objects.get(code="super_admin").crosses_boundaries)
+        self.grant_command(self.person("Boss")[0], "super_admin")
+        from siliconie.authority.application import roles
+
+        roles.sync()
+        self.assertEqual(Role.objects.filter(code="owner").count(), 1)
+
+    def test_signing_up_gives_the_root_member_role(self):
+        p, token = self.person()
+        mine = self.call("authority.access.mine", token=token)
+        self.assertEqual(mine["roles"], ["everyone", "member"])
+        self.assertIn("container.workspace.create", mine["permissions"])
+        self.assertNotIn("authority.platform.read", mine["permissions"])
+
+
+class Workspaces(AuthorityTestCase):
+    def setUp(self):
+        super().setUp()
+        self.boss, self.boss_token, self.org = self.owner()
+        self.p, self.token = self.person("Asha")
+
+    def manage(self, op, data=None, token=None, container=None):
+        return self.call(op, data, token=token or self.boss_token, container=container or self.org["id"],
+                         audience="manage")
+
+    def join(self, token=None):
+        self.manage("container.update", {"visibility": "public"})
+        self.call("container.join", token=token or self.token, container=self.org["id"])
+
+    def test_the_creator_owns_the_workspace(self):
+        mine = self.call("authority.access.mine", token=self.boss_token, container=self.org["id"])
+        self.assertIn("owner", mine["roles"])
+        self.assertIn("container.update", mine["permissions"])
+        self.assertNotIn("authority.platform.manage", mine["permissions"])
+        self.manage("container.update", {"description": "Ours"})
+        entry = AuditRecord.objects.filter(operation="container.update").latest("at")
+        self.assertTrue(entry.decided_by.startswith("roles:role:"))
+
+    def test_strangers_are_not_members(self):
+        with self.assertRaises(Forbidden) as caught:
+            self.call("container.member.list", token=self.token, container=self.org["id"], audience="manage")
+        self.assertEqual(caught.exception.code, "not_member")
+
+    def test_joining_gives_the_default_roles_and_nothing_more(self):
+        self.join()
+        mine = self.call("authority.access.mine", token=self.token, container=self.org["id"])
+        self.assertEqual(mine["roles"], ["everyone", "member"])
+        with self.assertRaises(Forbidden) as caught:
+            self.manage("container.update", {"description": "x"}, token=self.token)
+        self.assertEqual(caught.exception.code, "no_role")
+
+    def test_platform_permissions_are_only_used_at_the_root(self):
+        with self.assertRaises(Forbidden) as caught:
+            self.call("authority.platform.role.list", token=self.boss_token, container=self.org["id"],
+                      audience="platform")
+        self.assertEqual(caught.exception.code, "platform_only")
+
+    def test_roles_reach_down_to_the_next_boundary(self):
+        team = self.manage("container.child.create", {"kind": "team", "name": "Sales"})
+        inner = self.manage("container.child.create", {"kind": "organisation", "name": "Inner"})
+        self.join()
+        self.manage("authority.assignment.grant", {"person": str(self.p.id), "role": "manager"})
+        self.assertIn("manager", self.call("authority.access.mine", token=self.token, container=team["id"])["roles"])
+        mine = access.compute(self.p.id, self.ref(inner["id"]), timezone.now())
+        self.assertEqual(mine.inside.roles, ("everyone",))
+        self.assertFalse(mine.member)
+
+    def test_platform_staff_cross_boundaries_and_it_is_audited(self):
+        staff, staff_token = self.person("Staff")
+        self.grant_command(staff, "super_admin")
+        roles = self.call("authority.platform.role.list", token=staff_token, audience="platform")
+        self.assertTrue(any(r["code"] == "owner" for r in roles["items"]))
+        self.manage("container.update", {"description": "Seen by staff"}, token=staff_token)
+        entry = AuditRecord.objects.filter(operation="container.update").latest("at")
+        self.assertEqual(entry.decided_by, "roles:crossing:super_admin")
+        # an ordinary root role does not cross
+        with self.assertRaises(Forbidden):
+            self.manage("container.update", {"description": "x"}, token=self.token)
+
+    def test_open_to_members(self):
+        self.join()
+        with self.assertRaises(Forbidden):
+            self.manage("container.member.list", token=self.token)
+        self.manage("kernel.settings.set", {"key": "authority.open", "value": ["container.member.read"]})
+        self.manage("container.member.list", token=self.token)
+
+    def test_escalation_and_own_assignments(self):
+        self.join()
+        self.manage("authority.assignment.grant", {"person": str(self.p.id), "role": "manager"})
+        other, other_token = self.person("Juma")
+        self.join(other_token)
+        with self.assertRaises(Conflict) as caught:
+            self.manage("authority.assignment.grant", {"person": str(other.id), "role": "owner"}, token=self.token)
+        self.assertEqual(caught.exception.code, "beyond_your_role")
+        with self.assertRaises(Conflict) as caught:
+            self.manage("authority.assignment.grant", {"person": str(self.p.id), "role": "member"}, token=self.token)
+        self.assertEqual(caught.exception.code, "own_assignment")
+        self.manage("authority.assignment.grant", {"person": str(other.id), "role": "manager"}, token=self.token)
+        # a non-member cannot be given a role
+        stranger, _ = self.person("Stranger")
+        with self.assertRaises(Conflict) as caught:
+            self.manage("authority.assignment.grant", {"person": str(stranger.id), "role": "member"})
+        self.assertEqual(caught.exception.code, "not_member")
+
+    def test_the_last_owner_stays(self):
+        with self.assertRaises(Conflict) as caught:
+            self.call("container.leave", token=self.boss_token, container=self.org["id"])
+        self.assertEqual(caught.exception.code, "last_owner")
+        owner_assignment = Assignment.objects.get(person_id=self.boss.id, container_id=self.org["id"])
+        with self.assertRaises(Conflict) as caught:
+            self.manage("authority.assignment.revoke", {"id": str(owner_assignment.id)})
+        self.assertEqual(caught.exception.code, "last_owner")
+        self.join()
+        self.manage("authority.assignment.grant", {"person": str(self.p.id), "role": "owner"})
+        self.call("container.leave", token=self.boss_token, container=self.org["id"])
+        owner_assignment.refresh_from_db()
+        self.assertEqual(owner_assignment.status, "revoked")
+        with self.assertRaises(Forbidden) as caught:
+            self.call("authority.access.mine", token=self.boss_token, container=self.org["id"])
+        self.assertEqual(caught.exception.code, "not_member")
+
+    def test_roles_follow_membership(self):
+        self.join()
+        self.manage("container.member.suspend", {"member": str(self.p.id)})
+        self.assertEqual(set(Assignment.objects.filter(person_id=self.p.id, container_id=self.org["id"])
+                             .values_list("status", flat=True)), {"suspended"})
+        self.manage("container.member.restore", {"member": str(self.p.id)})
+        self.assertIn("container.read",
+                      self.call("authority.access.mine", token=self.token, container=self.org["id"])["permissions"])
+        self.manage("container.member.remove", {"member": str(self.p.id)})
+        self.assertEqual(set(Assignment.objects.filter(person_id=self.p.id, container_id=self.org["id"])
+                             .values_list("status", flat=True)), {"revoked"})
+
+    def test_a_window(self):
+        self.join()
+        soon = timezone.now() + timedelta(hours=1)
+        a = self.manage("authority.assignment.grant", {"person": str(self.p.id), "role": "manager",
+                                                       "effective_from": soon.isoformat()})
+        self.assertNotIn("manager", self.call("authority.access.mine", token=self.token,
+                                              container=self.org["id"])["roles"])
+        Assignment.objects.filter(id=a["id"]).update(effective_from=None,
+                                                     effective_until=timezone.now() - timedelta(seconds=1))
+        registry_clear()
+        self.assertNotIn("manager", self.call("authority.access.mine", token=self.token,
+                                              container=self.org["id"])["roles"])
+        self.assertEqual(self.as_system("authority.assignment.expire")["expired"], 1)
+        self.assertEqual(Assignment.objects.get(id=a["id"]).status, "expired")
+        with self.assertRaises(Invalid):
+            self.manage("authority.assignment.grant", {"person": str(self.p.id), "role": "manager",
+                                                       "effective_until": timezone.now().isoformat()})
+
+    def test_a_maximum_window_for_managers(self):
+        self.join()
+        self.manage("kernel.settings.set", {"key": "authority.assignment.max_duration", "value": "7d"})
+        with self.assertRaises(Invalid):
+            self.manage("authority.assignment.grant", {"person": str(self.p.id), "role": "manager"})
+        until = timezone.now() + timedelta(days=3)
+        self.manage("authority.assignment.grant", {"person": str(self.p.id), "role": "manager",
+                                                   "effective_until": until.isoformat()})
+
+    def test_custom_roles(self):
+        self.join()
+        role = self.manage("authority.role.create", {"code": "reviewer", "label": "Reviewer",
+                                                     "permissions": ["container.member.read"], "audience": "manage"})
+        a = self.manage("authority.assignment.grant", {"person": str(self.p.id), "role": "reviewer"})
+        self.manage("container.member.list", token=self.token)
+        with self.assertRaises(Conflict) as caught:
+            self.manage("authority.role.delete", {"id": role["id"]})
+        self.assertEqual(caught.exception.code, "role_in_use")
+        self.manage("authority.assignment.revoke", {"id": a["id"]})
+        self.manage("authority.role.delete", {"id": role["id"]})
+        with self.assertRaises(Invalid):
+            self.manage("authority.role.create", {"code": "staffish", "label": "x",
+                                                  "permissions": ["authority.platform.manage"]})
+        with self.assertRaises(Invalid):
+            self.manage("authority.role.create", {"code": "ghost", "label": "x", "permissions": ["nope.nothing"]})
+        listed = self.manage("authority.role.list")
+        self.assertTrue(all(r["code"] != "super_admin" for r in listed["items"]))
+
+    def test_assignment_list_and_access_of(self):
+        self.join()
+        listed = self.manage("authority.assignment.list", {"person": str(self.p.id)})
+        self.assertEqual([i["role_code"] for i in listed["items"]], ["member"])
+        of = self.manage("authority.access.of", {"person": str(self.p.id)})
+        self.assertIn("container.read", of["permissions"])
+
+    def test_check(self):
+        self.join()
+        found = self.call("authority.access.check", {"permissions": ["container.read", "container.update", "x.y"]},
+                          token=self.token, container=self.org["id"])
+        self.assertEqual(found, {"container.read": True, "container.update": False, "x.y": False})
+
+
+def registry_clear():
+    from siliconie.kernel import registry
+
+    registry.one("kernel.cache").clear()
+
+
+class Platform(AuthorityTestCase):
+    def setUp(self):
+        super().setUp()
+        self.staff, self.token = self.person("Staff")
+        self.grant_command(self.staff, "super_admin")
+
+    def platform(self, op, data=None, token=None):
+        return self.call(op, data, token=token or self.token, audience="platform")
+
+    def test_platform_roles_take_additions_but_keep_suggestions(self):
+        support = next(r for r in self.platform("authority.platform.role.list")["items"] if r["code"] == "support")
+        changed = self.platform("authority.platform.role.update", {"id": support["id"], "add": ["authority.entitlement.manage"]})
+        self.assertIn("authority.entitlement.manage", changed["permissions"])
+        with self.assertRaises(Invalid):
+            self.platform("authority.platform.role.update", {"id": support["id"],
+                                                             "remove": ["authority.access.explain"]})
+        changed = self.platform("authority.platform.role.update", {"id": support["id"],
+                                                                   "remove": ["authority.entitlement.manage"]})
+        self.assertNotIn("authority.entitlement.manage", changed["permissions"])
+
+    def test_support_can_explain_but_not_manage(self):
+        helper, helper_token = self.person("Helper")
+        self.platform("authority.platform.assignment.grant", {"container": str(self.root.id),
+                                                              "person": str(helper.id), "role": "support"})
+        boss, boss_token, org = self.owner()
+        why = self.platform("authority.access.explain", {"person": str(boss.id), "container": org["id"],
+                                                         "permission": "container.update"}, token=helper_token)
+        self.assertEqual((why["allowed"], why["step"]), (True, "role"))
+        why = self.platform("authority.access.explain", {"person": str(helper.id), "container": org["id"],
+                                                         "permission": "container.update"}, token=helper_token)
+        self.assertEqual(why["step"], "no_role")
+        with self.assertRaises(Forbidden):
+            self.platform("authority.platform.role.sync", token=helper_token)
+
+    def test_only_a_super_admin_hands_out_super_admin(self):
+        helper, helper_token = self.person("Helper")
+        self.platform("authority.platform.assignment.grant", {"container": str(self.root.id),
+                                                              "person": str(helper.id), "role": "support"})
+        other, _ = self.person("Other")
+        with self.assertRaises(Forbidden):
+            self.platform("authority.platform.assignment.grant", {"container": str(self.root.id),
+                                                                  "person": str(other.id), "role": "super_admin"},
+                          token=helper_token)
+
+    def test_entitlements(self):
+        boss, boss_token, org = self.owner()
+        ctx = self.ctx(boss, org["id"])
+        from siliconie.authority.application import entitlements
+
+        self.assertIsNone(entitlements.entitled(ctx, "crm.deal.create"))
+        self.call("kernel.settings.set", {"key": "authority.entitlements.enforced", "value": True},
+                  token=boss_token, container=org["id"], audience="manage")
+        registry_clear()
+        ctx = self.ctx(boss, org["id"])
+        self.assertFalse(entitlements.entitled(ctx, "crm.deal.create"))
+        self.assertTrue(entitlements.entitled(ctx, "container.update"))
+        self.platform("authority.entitlement.set", {"container": org["id"], "keys": ["crm"]})
+        self.assertTrue(entitlements.entitled(ctx, "crm.deal.create"))
+        got = self.platform("authority.entitlement.get", {"container": org["id"]})
+        self.assertEqual(got["effective"], ["crm"])
+
+    def test_personal_data(self):
+        from siliconie.authority.application import personal
+
+        exported = personal.export_assignments(None, self.staff.id)
+        self.assertEqual({a["role"] for a in exported["assignments"]}, {"member", "super_admin"})
+        self.assertEqual(personal.erase_assignments(None, self.staff.id), 2)
+        self.assertEqual(access.compute(self.staff.id, self.ref(self.root), timezone.now()).inside.roles,
+                         ("everyone",))
+
+
+class AuthorityLayers(LayerTests):
+    package = "siliconie.authority"

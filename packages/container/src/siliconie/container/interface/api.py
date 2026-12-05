@@ -14,7 +14,7 @@ from typing import Any
 from uuid import UUID
 
 from ..application import kinds
-from ..application.ports import store
+from ..application.ports import MemberGuard, store  # noqa: F401 - MemberGuard: a contract other packages implement
 from ..domain.entities import ACTIVE, Container
 
 MAX_BATCH = 500

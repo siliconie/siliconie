@@ -16,16 +16,17 @@ from .operations import Limit, command, query
 from .packages import Manifest
 from .personal import PersonalData
 from .pipeline import Request, Response, authorize, execute, visible
+from .relations import Relation
 from .refs import ANONYMOUS, SYSTEM, ActorRef, ContainerRef, ResourceRef
 from .settings import (CONTAINER, PLATFORM, Bool, Choice, Duration, Json, Many, Number, SecretRef, Settings, Text)
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "ALLOW", "ANONYMOUS", "Address", "Template", "CONTAINER", "DENY", "PLATFORM", "SYSTEM", "ActorRef", "Bool", "Choice", "ConfigurationError",
     "Conflict", "ContainerRef", "Context", "Contract", "Credentials", "Decision", "Duration", "Forbidden", "Invalid",
     "Json", "KernelError", "Limit", "Limited", "Manifest", "Many", "Mode", "NotEntitled", "NotFound", "Number",
-    "Audience", "Page", "PersonalData", "Role", "Request", "ResourceRef", "Response", "SecretRef", "Settings", "Text", "Unauthenticated", "authorize", "command",
+    "Audience", "Page", "PersonalData", "Relation", "Role", "Request", "ResourceRef", "Response", "SecretRef", "Settings", "Text", "Unauthenticated", "authorize", "command",
     "contract", "current", "deliver", "event", "execute", "installed", "new_id", "on", "plugin", "query", "registry",
     "visible", "allowed", "can", "paginate", "page_of",
 ]

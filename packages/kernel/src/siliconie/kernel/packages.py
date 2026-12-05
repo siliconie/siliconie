@@ -46,6 +46,7 @@ class Manifest:
     personal_data: Sequence[Any] = ()  # personal.PersonalData: how to export and erase a person's data
     audiences: Sequence[Any] = ()  # audiences.Audience: interfaces this package adds
     roles: Sequence[Any] = ()  # audiences.Role: suggested bundles of this package's permissions
+    relations: Sequence[Any] = ()  # relations.Relation: what a relationship to one of its records grants
 
 
 installed: dict[str, Manifest] = {}
@@ -88,6 +89,12 @@ def install(manifest: Manifest) -> None:
         for p in role.permissions:
             if p not in permissions:
                 raise ConfigurationError(f"{manifest.name}: the role {role.name!r} names {p!r}, which it does not declare")
+    for rel in manifest.relations:
+        _owned(manifest, rel.resource, "resource")
+        for p in rel.permissions:
+            if p not in permissions:
+                raise ConfigurationError(
+                    f"{manifest.name}: the relation {rel.name!r} on {rel.resource!r} names {p!r}, which it does not declare")
 
     for cls in manifest.contracts:
         registry.declare(cls)
@@ -113,6 +120,11 @@ def install(manifest: Manifest) -> None:
             audiences.declare(a)
         for role in manifest.roles:
             audiences.suggest(manifest.name, role)
+    if manifest.relations:
+        from .relations import relations
+
+        for rel in manifest.relations:
+            relations.declare(rel)
     if manifest.personal_data:
         from .personal import personal_data
 

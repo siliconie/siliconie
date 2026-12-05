@@ -17,6 +17,7 @@ This repository holds the specification and the Python reference implementation,
 | `packages/kernel/` | `siliconie-kernel`: contracts, the command pipeline, settings, audit and events |
 | `packages/identity/` | `siliconie-identity`: people, sign-in, sessions and API keys |
 | `packages/container/` | `siliconie-container`: the container tree, memberships, invitations and templates |
+| `packages/authority/` | `siliconie-authority`: roles, assignments, ownership as a relationship, and entitlements |
 | `tools/` | The test project and helper scripts |
 
 `siliconie-authority` (roles and grants) comes next.
@@ -31,7 +32,7 @@ This repository holds the specification and the Python reference implementation,
 
 ```
 python -m venv .venv
-.venv/Scripts/python -m pip install -e packages/kernel -e packages/identity -e packages/container
+.venv/Scripts/python -m pip install -e packages/kernel -e packages/identity -e packages/container -e packages/authority
 .venv/Scripts/python tools/run_tests.py
 ```
 

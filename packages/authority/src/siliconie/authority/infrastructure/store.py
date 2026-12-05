@@ -1,0 +1,209 @@
+"""The Django store: authority's repositories on its own tables. Records cross into the application as the
+domain's dataclasses, whose field names are the models' column names."""
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import fields
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+
+from siliconie.kernel import plugin
+
+from ..application import ports
+from ..application.ports import Store
+from ..domain import entities as e
+from . import models as m
+
+LIVE = (e.ACTIVE, e.SUSPENDED)
+
+
+def access_changed() -> None:
+    ports.changed()
+    transaction.on_commit(ports.changed)
+
+
+class _Repository:
+    model: Any
+    entity: Any
+
+    def _record(self, row: Any) -> Any:
+        values = {}
+        for f in fields(self.entity):
+            v = getattr(row, f.name)
+            values[f.name] = list(v) if isinstance(v, (list, tuple)) else v
+        return self.entity(**values)
+
+    def _one(self, rows: Any) -> Any:
+        row = rows.first()
+        return None if row is None else self._record(row)
+
+    def _all(self, rows: Any) -> list[Any]:
+        return [self._record(row) for row in rows]
+
+    @staticmethod
+    def _values(record: Any) -> dict[str, Any]:
+        return {f.name: getattr(record, f.name) for f in fields(record) if f.name != "id"}
+
+    def _insert(self, record: Any) -> bool:
+        try:
+            with transaction.atomic():
+                self.model.objects.create(id=record.id, **self._values(record))
+        except IntegrityError:
+            return False
+        return True
+
+    def _update(self, record: Any) -> None:
+        self.model.objects.filter(id=record.id).update(**self._values(record))
+
+
+class Roles(_Repository):
+    model, entity = m.Role, e.Role
+
+    def get(self, role_id: UUID) -> e.Role | None:
+        return self._one(m.Role.objects.filter(id=role_id))
+
+    def many(self, ids: Iterable[UUID]) -> dict[UUID, e.Role]:
+        return {r.id: r for r in self._all(m.Role.objects.filter(id__in=list(ids)))}
+
+    def platform(self) -> list[e.Role]:
+        return self._all(m.Role.objects.filter(container_id__isnull=True).order_by("code"))
+
+    def of_container(self, container_id: UUID) -> list[e.Role]:
+        return self._all(m.Role.objects.filter(container_id=container_id).order_by("code"))
+
+    def by_code(self, code: str, container_ids: Iterable[UUID]) -> list[e.Role]:
+        return self._all(m.Role.objects.filter(Q(container_id__isnull=True) | Q(container_id__in=list(container_ids)),
+                                               code=code))
+
+    def add(self, role: e.Role) -> bool:
+        done = self._insert(role)
+        if done:
+            access_changed()
+        return done
+
+    def save(self, role: e.Role) -> None:
+        self._update(role)
+        access_changed()
+
+    def delete(self, role_id: UUID) -> None:
+        m.Role.objects.filter(id=role_id).delete()
+        access_changed()
+
+
+class Assignments(_Repository):
+    model, entity = m.Assignment, e.Assignment
+
+    def get(self, assignment_id: UUID) -> e.Assignment | None:
+        return self._one(m.Assignment.objects.filter(id=assignment_id))
+
+    def find(self, person_id: UUID, container_id: UUID, role_id: UUID) -> e.Assignment | None:
+        return self._one(m.Assignment.objects.filter(person_id=person_id, container_id=container_id, role_id=role_id,
+                                                     status__in=LIVE))
+
+    def held(self, person_id: UUID, container_ids: Iterable[UUID]) -> list[e.Assignment]:
+        return self._all(m.Assignment.objects.filter(person_id=person_id, container_id__in=list(container_ids),
+                                                     status__in=LIVE))
+
+    def of_container(self, container_id: UUID, after: str | None, limit: int, *, person_id: UUID | None = None,
+                     role_id: UUID | None = None) -> list[e.Assignment]:
+        rows = m.Assignment.objects.filter(container_id=container_id, status__in=LIVE)
+        if person_id is not None:
+            rows = rows.filter(person_id=person_id)
+        if role_id is not None:
+            rows = rows.filter(role_id=role_id)
+        if after:
+            rows = rows.filter(id__gt=after)
+        return self._all(rows.order_by("id")[:limit])
+
+    def of_person(self, person_id: UUID) -> list[e.Assignment]:
+        return self._all(m.Assignment.objects.filter(person_id=person_id).order_by("created_at"))
+
+    def of_role(self, role_id: UUID, container_id: UUID) -> list[e.Assignment]:
+        return self._all(m.Assignment.objects.filter(role_id=role_id, container_id=container_id, status__in=LIVE))
+
+    def uses_role(self, role_id: UUID) -> bool:
+        return m.Assignment.objects.filter(role_id=role_id, status__in=LIVE).exists()
+
+    def due(self, now: datetime, limit: int) -> list[e.Assignment]:
+        return self._all(m.Assignment.objects.filter(status=e.ACTIVE, effective_until__lte=now)
+                         .order_by("effective_until")[:limit])
+
+    def add(self, assignment: e.Assignment) -> None:
+        m.Assignment.objects.create(id=assignment.id, **self._values(assignment))
+        access_changed()
+
+    def save(self, assignment: e.Assignment) -> None:
+        self._update(assignment)
+        access_changed()
+
+
+class Relationships(_Repository):
+    model, entity = m.Relationship, e.Relationship
+
+    def get(self, resource: str, resource_id: str) -> e.Relationship | None:
+        return self._one(m.Relationship.objects.filter(resource=resource, resource_id=resource_id))
+
+    def add(self, relationship: e.Relationship) -> bool:
+        return self._insert(relationship)
+
+    def save(self, relationship: e.Relationship) -> None:
+        self._update(relationship)
+
+    def delete(self, resource: str, resource_id: str) -> None:
+        m.Relationship.objects.filter(resource=resource, resource_id=resource_id).delete()
+
+    def related_ids(self, person_id: UUID, resource: str, relations: Iterable[str], container_ids: Iterable[UUID],
+                    limit: int) -> list[str]:
+        relations = set(relations)
+        who = Q(pk__in=[])
+        if e.OWNER in relations:
+            who |= Q(owner_id=person_id, status=e.OWNED)
+        if e.COLLABORATOR in relations:
+            who |= Q(collaborators__contains=[person_id])
+        rows = m.Relationship.objects.filter(who, resource=resource, container_id__in=list(container_ids))
+        return list(rows.order_by("resource_id").values_list("resource_id", flat=True)[:limit])
+
+    def involving(self, person_id: UUID, container_id: UUID | None) -> list[e.Relationship]:
+        rows = m.Relationship.objects.filter(Q(owner_id=person_id) | Q(collaborators__contains=[person_id]))
+        if container_id is not None:
+            rows = rows.filter(container_id=container_id)
+        return self._all(rows.order_by("created_at"))
+
+    def of_container(self, container_id: UUID, after: str | None, limit: int, *, status: str = "",
+                     resource: str = "") -> list[e.Relationship]:
+        rows = m.Relationship.objects.filter(container_id=container_id)
+        if status:
+            rows = rows.filter(status=status)
+        if resource:
+            rows = rows.filter(resource=resource)
+        if after:
+            rows = rows.filter(id__gt=after)
+        return self._all(rows.order_by("id")[:limit])
+
+
+class EntitlementStore(_Repository):
+    model, entity = m.Entitlements, e.Entitlements
+
+    def get(self, container_id: UUID) -> e.Entitlements | None:
+        return self._one(m.Entitlements.objects.filter(container_id=container_id))
+
+    def many(self, container_ids: Iterable[UUID]) -> list[e.Entitlements]:
+        return self._all(m.Entitlements.objects.filter(container_id__in=list(container_ids)))
+
+    def put(self, entitlements: e.Entitlements) -> None:
+        m.Entitlements.objects.update_or_create(container_id=entitlements.container_id,
+                                                defaults={"keys": entitlements.keys,
+                                                          "changed_at": entitlements.changed_at})
+
+
+@plugin("django", default=True)
+class DjangoStore(Store):
+    def __init__(self) -> None:
+        self.roles = Roles()
+        self.assignments = Assignments()
+        self.relationships = Relationships()
+        self.entitlements = EntitlementStore()

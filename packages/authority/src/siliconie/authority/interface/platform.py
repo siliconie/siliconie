@@ -1,0 +1,143 @@
+"""Operations for platform staff (the ``platform`` audience), run at the root: platform roles, roles in any
+container, entitlements, and explaining a decision."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from siliconie.kernel import Context, command, query
+
+from ..application import access, assignments, entitlements, roles
+from ..application.ports import ref, store
+from . import shapes
+
+PLATFORM = ["platform"]
+READ, MANAGE = "authority.platform.read", "authority.platform.manage"
+ENTITLEMENTS, EXPLAIN = "authority.entitlement.manage", "authority.access.explain"
+PERMISSIONS = [READ, MANAGE, ENTITLEMENTS, EXPLAIN]
+
+
+@query("authority.platform.role.list", permission=READ, audiences=PLATFORM)
+def list_platform_roles(ctx: Context) -> dict[str, Any]:
+    """The platform roles, as the packages suggest them and with what platform admins added."""
+    return {"items": [shapes.role(r) for r in store().roles.platform()]}
+
+
+@dataclass
+class PlatformRoleChange:
+    id: UUID
+    label: str | None = None
+    add: list[str] = field(default_factory=list)
+    remove: list[str] = field(default_factory=list)
+
+
+@command("authority.platform.role.update", permission=MANAGE, audiences=PLATFORM)
+def update_platform_role(ctx: Context, data: PlatformRoleChange) -> dict[str, Any]:
+    """Add permissions to a platform role, or take back ones added before. Suggested permissions stay."""
+    return shapes.role(roles.change_platform(ctx, data.id, label=data.label, add=data.add, remove=data.remove))
+
+
+@command("authority.platform.role.sync", permission=MANAGE, audiences=PLATFORM)
+def sync_roles(ctx: Context) -> dict[str, Any]:
+    """Write the platform roles again from what the installed packages suggest."""
+    return {"roles": roles.sync()}
+
+
+@dataclass
+class In:
+    container: UUID
+    person: UUID | None = None
+
+
+@query("authority.platform.assignment.list", permission=READ, audiences=PLATFORM)
+def list_anywhere(ctx: Context, data: In) -> dict[str, Any]:
+    """Who holds which role in any container (the first 500)."""
+    found = store().assignments.of_container(data.container, None, 500, person_id=data.person)
+    by_id = store().roles.many({a.role_id for a in found})
+    return {"items": [shapes.assignment(a, by_id) for a in found]}
+
+
+@dataclass
+class GrantAnywhere:
+    container: UUID
+    person: UUID
+    role: str
+    effective_from: datetime | None = None
+    effective_until: datetime | None = None
+    reason: str = ""
+
+
+@command("authority.platform.assignment.grant", permission=MANAGE, audiences=PLATFORM)
+def grant_anywhere(ctx: Context, data: GrantAnywhere) -> dict[str, Any]:
+    """Give a member of any container a role there. Escalation rules apply as they do inside it."""
+    where = ref(data.container)
+    role = roles.by_code(data.role, where)
+    a = assignments.grant(ctx, data.person, where, role, start=data.effective_from, until=data.effective_until,
+                          reason=data.reason)
+    return shapes.assignment(a, {role.id: role})
+
+
+@dataclass
+class ChangeAnywhere:
+    id: UUID
+    action: str  # revoke, suspend or restore
+    reason: str = ""
+
+
+@command("authority.platform.assignment.change", permission=MANAGE, audiences=PLATFORM)
+def change_anywhere(ctx: Context, data: ChangeAnywhere) -> dict[str, Any]:
+    from siliconie.kernel import Invalid
+
+    if data.action not in ("revoke", "suspend", "restore"):
+        raise Invalid(fields={"action": "invalid"})
+    a = assignments.get(data.id)
+    a = assignments.change(ctx, a, data.action, reason=data.reason, where=ref(a.container_id))
+    return shapes.assignment(a, store().roles.many([a.role_id]))
+
+
+@dataclass
+class ContainerRefInput:
+    container: UUID
+
+
+@query("authority.entitlement.get", permission=ENTITLEMENTS, audiences=PLATFORM)
+def get_entitlements(ctx: Context, data: ContainerRefInput) -> dict[str, Any]:
+    """A container's own entitlement keys, and those it inherits."""
+    return {"own": entitlements.own(data.container), "effective": sorted(entitlements.keys(ref(data.container)))}
+
+
+@dataclass
+class SetEntitlements:
+    container: UUID
+    keys: list[str] = field(default_factory=list)
+
+
+@command("authority.entitlement.set", permission=ENTITLEMENTS, audiences=PLATFORM)
+def set_entitlements(ctx: Context, data: SetEntitlements) -> dict[str, Any]:
+    ref(data.container)
+    return {"own": entitlements.put(ctx, data.container, data.keys)}
+
+
+@dataclass
+class Explain:
+    person: UUID
+    container: UUID
+    permission: str
+
+
+@query("authority.access.explain", permission=EXPLAIN, audiences=PLATFORM)
+def explain(ctx: Context, data: Explain) -> dict[str, Any]:
+    """Why a person may or may not use a permission in a container."""
+    return access.explain(ctx, data.person, ref(data.container), data.permission)
+
+
+@command("authority.assignment.expire", permission=MANAGE, internal=True)
+def expire(ctx: Context) -> dict[str, Any]:
+    """Mark assignments whose window closed. Run daily by the job the install command schedules."""
+    return {"expired": assignments.expire_due(ctx)}
+
+
+OPERATIONS = [list_platform_roles, update_platform_role, sync_roles, list_anywhere, grant_anywhere, change_anywhere,
+              get_entitlements, set_entitlements, explain, expire]

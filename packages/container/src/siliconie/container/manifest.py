@@ -7,7 +7,7 @@ from .application.directory import StoredDirectory
 from .application.events import ALL as EVENTS
 from .application.members import LISTENERS
 from .application.personal import erase_person, export_person
-from .application.ports import Store, TemplateRequirement, store
+from .application.ports import MemberGuard, Store, TemplateRequirement, store
 from .infrastructure.store import DjangoStore
 from .interface import manage, member, platform
 
@@ -31,8 +31,8 @@ settings = Settings("container", [
 manifest = Manifest(
     name="container",
     version=__version__,
-    requires={"kernel": ">=0.1,<0.2", "identity": ">=0.1,<0.2"},
-    contracts=[Store, TemplateRequirement],
+    requires={"kernel": ">=0.1,<0.3", "identity": ">=0.1,<0.2"},
+    contracts=[Store, TemplateRequirement, MemberGuard],
     plugins=[DjangoStore, StoredDirectory],
     commands=[*member.OPERATIONS, *manage.OPERATIONS, *platform.OPERATIONS],
     events=EVENTS,
@@ -40,6 +40,7 @@ manifest = Manifest(
     permissions=[*member.PERMISSIONS, *manage.PERMISSIONS, *platform.PERMISSIONS],
     settings=settings,
     roles=[
+        Role("everyone", "member", [member.DISCOVER, member.JOIN], label="Everyone signed in"),
         Role("member", "member", member.PERMISSIONS, label="Member"),
         Role("owner", "manage", manage.PERMISSIONS, label="Owner"),
         Role("manager", "manage", [manage.MEMBERS_READ, manage.MEMBERS, manage.INVITATIONS, manage.REQUESTS],

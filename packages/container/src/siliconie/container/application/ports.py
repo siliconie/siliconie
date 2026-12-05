@@ -48,6 +48,24 @@ class TemplateRequirement(Contract):
         raise NotImplementedError
 
 
+@contract
+class MemberGuard(Contract):
+    """Asked before a member is suspended or removed, or leaves. A package that needs someone to stay (the last
+    owner of a container, say) refuses by raising a kernel error such as ``Conflict``."""
+
+    name = "container.member_guard"
+    mode = Mode.ALL
+
+    def check(self, ctx: Any, container_id: UUID, member_id: UUID, action: str) -> None:
+        """``action`` is ``suspend``, ``remove`` or ``leave``. Return to allow; raise to refuse."""
+        raise NotImplementedError
+
+
+def guard(ctx: Any, container_id: UUID, member_id: UUID, action: str) -> None:
+    for impl in registry.active("container.member_guard"):
+        impl.check(ctx, container_id, member_id, action)
+
+
 def store() -> Store:
     return registry.one("container.store")
 

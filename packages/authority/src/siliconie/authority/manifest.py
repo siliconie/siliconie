@@ -1,0 +1,53 @@
+"""Authority's manifest: roles and assignments, ownership as a relationship, and entitlements."""
+from siliconie.kernel import Bool, Choice, Duration, Many, Manifest, PersonalData, Role, Settings
+
+from . import __version__
+from .application import events, personal
+from .application.catalogue import catalogue
+from .application.listeners import LISTENERS
+from .application.plugins import LastOwnerGuard, RoleAuthorizer, StoredEntitlements
+from .application.ports import Store
+from .domain.entities import ON_LEAVE
+from .infrastructure.store import DjangoStore
+from .interface import manage, member, platform
+
+settings = Settings("authority", [
+    Many("open", default=[], label="Permissions every member has here without a role",
+         choices=lambda: sorted(catalogue().permissions - catalogue().root_only)),
+    Bool("roles.custom", default=True, label="This container may define its own roles"),
+    Duration("assignment.max_duration", default=0, maximum="3650d",
+             label="Longest time a manager may give a role for (0: no limit)"),
+    Bool("entitlements.enforced", default=False, label="Only entitled features may be used here"),
+    Choice("ownership.on_leave", default="container", choices=list(ON_LEAVE),
+           label="What happens to a departing member's records: the container keeps them, they are orphaned, or "
+                 "the person keeps them"),
+])
+
+MEMBER, MANAGE, PLATFORM = member.PERMISSIONS, manage.PERMISSIONS, platform.PERMISSIONS
+
+manifest = Manifest(
+    name="authority",
+    version=__version__,
+    requires={"kernel": ">=0.2,<0.3", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2"},
+    commands=[*member.OPERATIONS, *manage.OPERATIONS, *platform.OPERATIONS],
+    events=events.ALL,
+    listeners=LISTENERS,
+    permissions=[*MEMBER, *MANAGE, *PLATFORM],
+    settings=settings,
+    contracts=[Store],
+    plugins=[DjangoStore, RoleAuthorizer, StoredEntitlements, LastOwnerGuard],
+    personal_data=[
+        PersonalData("authority.assignments", personal.export_assignments, personal.erase_assignments,
+                     "The roles a person holds, and held, in each container."),
+        PersonalData("authority.ownership", personal.export_ownership, personal.erase_ownership,
+                     "The records a person owns or works on."),
+    ],
+    roles=[
+        Role("member", "member", MEMBER, label="Member"),
+        Role("manager", "manage", [*MEMBER, "authority.role.read", "authority.assignment.read",
+                                   "authority.assignment.manage", "authority.ownership.manage"], label="Manager"),
+        Role("owner", "manage", [*MEMBER, *MANAGE], label="Owner"),
+        Role("super_admin", "platform", PLATFORM, label="Super administrator"),
+        Role("support", "platform", ["authority.platform.read", "authority.access.explain"], label="Support"),
+    ],
+)

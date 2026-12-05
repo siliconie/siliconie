@@ -14,6 +14,7 @@ PACKAGES = {  # package -> its test settings
     "kernel": "testproject.settings",
     "identity": "testproject.identity_settings",
     "container": "testproject.container_settings",
+    "authority": "testproject.authority_settings",
 }
 
 

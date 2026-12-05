@@ -14,7 +14,7 @@ from ..domain.entities import ACTIVE, ADDED, JOINED, SIGNED_UP, Container, Membe
 from ..domain.errors import Blocked
 from .containers import setting
 from .events import MemberJoined, MemberLeft, MemberRemoved, MemberRestored, MemberSuspended
-from .ports import now, refusals, store
+from .ports import guard, now, refusals, store
 
 
 def default_roles(container: Container) -> tuple[str, ...]:
@@ -80,6 +80,8 @@ def change(ctx: Context, container: Container, member_id: UUID, action: str) -> 
         if action != "leave" and member_id == ctx.actor.id and container.id == ctx.container.id:
             raise Blocked("own_place", "You cannot change your own place in the container you are using.")
         to = rules.member_change(found.status, action)
+    if action in ("suspend", "remove", "leave"):
+        guard(ctx, container.id, member_id, action)
     found.status, found.changed_by = to, ctx.actor.id
     if to in ("left", "removed"):
         found.ended_at = now()

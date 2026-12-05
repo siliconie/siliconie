@@ -1,0 +1,27 @@
+"""How authority's records are shown in answers."""
+from __future__ import annotations
+
+from typing import Any
+
+from ..domain.entities import Assignment, Relationship, Role
+
+
+def role(r: Role) -> dict[str, Any]:
+    return {"id": r.id, "code": r.code, "label": r.label, "audience": r.audience, "container": r.container_id,
+            "permissions": sorted(r.grants()), "suggested_permissions": sorted(r.permissions) if r.suggested else [],
+            "added_permissions": sorted(r.added_permissions), "wildcard": r.wildcard,
+            "crosses_boundaries": r.crosses_boundaries, "platform": r.platform, "retired": r.retired}
+
+
+def assignment(a: Assignment, roles: dict | None = None) -> dict[str, Any]:
+    found = (roles or {}).get(a.role_id)
+    return {"id": a.id, "person": a.person_id, "container": a.container_id, "role": a.role_id,
+            "role_code": found.code if found else "", "status": a.status, "effective_from": a.effective_from,
+            "effective_until": a.effective_until, "origin": a.origin, "assigned_by": a.assigned_by,
+            "reason": a.reason, "created_at": a.created_at}
+
+
+def relationship(r: Relationship) -> dict[str, Any]:
+    return {"resource": r.resource, "id": r.resource_id, "container": r.container_id, "owner": r.owner_id,
+            "collaborators": list(r.collaborators), "status": r.status, "previous_owner": r.previous_owner_id,
+            "orphaned_at": r.orphaned_at, "changed_at": r.changed_at}

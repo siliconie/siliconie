@@ -204,7 +204,8 @@ def authorize(ctx: Context, permission: str, resource: ResourceRef | None = None
         decision = authorizer.decide(ctx, permission, resource)
         if decision is None:
             continue
-        decision = replace(decision, by=authorizer.plugin or type(authorizer).__name__)
+        name = authorizer.plugin or type(authorizer).__name__
+        decision = replace(decision, by=f"{name}:{decision.by}"[:100] if decision.by else name)
         if not decision.allowed:
             exc = Forbidden(code=decision.code or None)
             exc.decided_by = decision.by

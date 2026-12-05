@@ -3,10 +3,11 @@ from datetime import timedelta
 from django.core import mail
 from django.utils import timezone
 
-from siliconie.kernel import Conflict, NotFound, deliver
+from siliconie.kernel import Conflict, NotFound, deliver, plugin, registry
 from siliconie.kernel.isolation import system_context
 from siliconie.kernel.models import AuditRecord, OutboxEvent
 
+from siliconie.container.application.ports import MemberGuard
 from siliconie.container.interface import api
 from siliconie.container.models import Invitation, Membership
 from siliconie.identity.application.events import AccountClosed, PersonRegistered
@@ -200,3 +201,24 @@ class Api(ContainerTestCase):
         self.assertEqual(api.root().id, self.root.id)
         self.assertTrue(api.ensure_kind("ward", "Ward", package="hospital"))
         self.assertFalse(api.ensure_kind("ward", "Ward", package="hospital"))
+
+
+@plugin("keep_everyone")
+class KeepEveryone(MemberGuard):
+    def check(self, ctx, container_id, member_id, action):
+        raise Conflict(code="keep_" + action)
+
+
+class Guard(Joining):
+    def test_a_guard_can_keep_a_member(self):
+        self.manage("container.member.add", {"person": str(self.p.id)})
+        with registry.use("container.member_guard", KeepEveryone()):
+            for op, code in (("container.member.suspend", "keep_suspend"), ("container.member.remove", "keep_remove")):
+                with self.assertRaises(Conflict) as caught:
+                    self.manage(op, {"member": str(self.p.id)})
+                self.assertEqual(caught.exception.code, code)
+            with self.assertRaises(Conflict) as caught:
+                self.call("container.leave", token=self.token, container=self.org["id"])
+            self.assertEqual(caught.exception.code, "keep_leave")
+        self.assertTrue(api.is_member(self.p.id, self.org["id"]))
+

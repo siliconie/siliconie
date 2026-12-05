@@ -58,7 +58,7 @@ class ContainerDirectory(Contract):
 class Decision:
     allowed: bool
     reason: str = ""
-    by: str = ""  # the authorizer that decided; filled in by the pipeline
+    by: str = ""  # which rule decided, if the authorizer says; the pipeline puts the authorizer's name in front
     code: str = ""  # for a refusal: the error code the client sees, such as "second_factor_required"
 
 
