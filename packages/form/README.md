@@ -1,0 +1,43 @@
+# siliconie-form
+
+Forms and surveys for Siliconie: build a form, publish it, collect answers, and see what they say. The first
+business (domain-tier) package: it shows how a package uses the kernel, containers, roles and ownership.
+
+## What it offers
+
+- **Forms with sections and ten kinds of question**: short and long text, email, phone, number, date, single and
+  multiple choice, rating and yes-or-no. A question can be shown only when an earlier choice or yes-or-no question
+  got certain answers.
+- **A draft and published versions.** Makers edit a draft; saving names the revision it started from, so two
+  editors cannot overwrite each other. Publishing makes a new version only when the questions changed. Answers keep
+  the version they answered.
+- **Who may answer**: anyone with the link (`public`), anyone signed in (`signed_in`), or the members of the form's
+  container and the containers above it (`members`). One answer each, changing an answer, a closing time and an
+  answer limit are settings.
+- **Insights**: totals and a trend over time, when people answer, each question's figures, a crosstab of two
+  choice questions, a number broken down by a choice, and every answer as a table for a spreadsheet (cells that
+  would run as formulas are defused).
+- **Ownership**: whoever makes a form owns it, through `siliconie-authority`. Members see and change their own
+  forms; managers read every form and its answers; owners do everything.
+- **Personal data**: a person's answers are exported and erased with the kernel's personal-data operations.
+
+## Operations
+
+| Operation | Who |
+| --- | --- |
+| `form.form.create`, `form.form.list` | members |
+| `form.form.show`, `form.form.versions`, `form.form.duplicate` | the form's owner and collaborators, managers |
+| `form.form.update`, `form.form.save`, `form.form.publish`, `form.form.close`, `form.form.archive` | the form's owner and collaborators, owners here |
+| `form.response.list`, `form.insights`, `form.crosstab`, `form.breakdown`, `form.export` | the form's owner and collaborators, managers |
+| `form.response.delete` | the form's owner, owners here |
+| `form.fill.open`, `form.fill.submit` | anyone the form's audience lets in |
+
+Every operation's name starts with `form.`, so the entitlement key `form` licenses all of it in a container.
+
+## Install
+
+```
+pip install siliconie-form
+```
+
+Add `"siliconie.form"` to `INSTALLED_APPS` after the kernel, identity, container and authority, and migrate.

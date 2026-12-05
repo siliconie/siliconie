@@ -1,0 +1,68 @@
+"""What form's codes mean, for people."""
+from django.utils.translation import gettext_lazy as _
+
+MESSAGES = {
+    "form_not_found": _("There is no such form."),
+    "version_not_found": _("This form has no such version."),
+    "response_not_found": _("There is no such answer."),
+    "form_not_published": _("This form has not been published yet."),
+    "form_draft": _("This form is still a draft. Publish it first."),
+    "form_closed": _("This form is closed."),
+    "form_archived": _("This form is archived."),
+    "form_not_open": _("This form is not taking answers."),
+    "form_past_closing": _("This form stopped taking answers at its closing time."),
+    "form_full": _("This form has all the answers it takes."),
+    "form_changed": _("This form changed while you answered it. Reload it and answer again."),
+    "already_answered": _("You have already answered this form."),
+    "stale_revision": _("Someone saved this form meanwhile. Reload it and try again."),
+    "sign_in_to_answer": _("Sign in to answer this form."),
+    "members_only": _("Only members may answer this form."),
+}
+
+FIELD_MESSAGES = {
+    # The draft
+    "section_id_invalid": _("A section's id may use letters, digits, - and _, up to 40 of them, once each."),
+    "question_id_invalid": _("A question's id may use letters, digits, - and _, up to 40 of them, once each."),
+    "question_type_unknown": _("There is no such kind of question."),
+    "question_label_required": _("Every question needs its wording."),
+    "section_unknown": _("This question is in a section the form does not have."),
+    "number_setting_invalid": _("This setting must be a number."),
+    "choices_required": _("A choice question needs its choices."),
+    "too_many_choices": _("A question may offer at most 200 choices."),
+    "choice_label_required": _("Every choice needs its wording."),
+    "choice_id_invalid": _("A choice's id may use letters, digits, - and _, up to 40 of them."),
+    "choice_twice": _("Two choices have the same id or the same wording."),
+    "max_length_out_of_range": _("The longest answer allowed is out of range for this kind of question."),
+    "min_above_max": _("The smallest allowed is above the largest."),
+    "picks_out_of_range": _("The number of choices a person may pick is out of range."),
+    "scale_out_of_range": _("A rating scale goes from 3 to 10 points."),
+    "show_if_invalid": _("The condition for showing this question is incomplete."),
+    "show_if_not_before": _("A question can only depend on a question asked before it."),
+    "show_if_not_a_choice": _("A question can only depend on a choice or yes-or-no question."),
+    "show_if_value_unknown": _("The condition names an answer the other question does not offer."),
+    "no_questions": _("Add at least one question before publishing."),
+    # Settings
+    "unknown_audience": _("There is no such audience."),
+    "needs_signed_in_answers": _("Only possible when people sign in to answer."),
+    "not_clearable": _("Only the closing time and the answer limit can be emptied."),
+    # Answers
+    "not_a_question": _("This form has no such question."),
+    "answer_required": _("Please answer this question."),
+    "answer_text_expected": _("Please answer with text."),
+    "answer_too_long": _("This answer is too long."),
+    "answer_email_expected": _("Please give an email address."),
+    "answer_phone_expected": _("Please give a phone number, digits only, with the country code."),
+    "answer_number_expected": _("Please give a number."),
+    "answer_whole_number_expected": _("Please give a whole number."),
+    "answer_too_small": _("This number is below the smallest allowed."),
+    "answer_too_big": _("This number is above the largest allowed."),
+    "answer_date_expected": _("Please give a date."),
+    "answer_choice_expected": _("Please pick one of the choices offered."),
+    "answer_too_few_picks": _("Please pick more choices."),
+    "answer_too_many_picks": _("Please pick fewer choices."),
+    "answer_rating_out_of_range": _("Please pick a rating on the scale."),
+    "answer_yes_no_expected": _("Please answer yes or no."),
+    # Insights
+    "question_type_unsuitable": _("This kind of question cannot be used here."),
+    "unknown_bucket": _("Group by day, week or month."),
+}

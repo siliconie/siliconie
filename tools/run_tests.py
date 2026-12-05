@@ -15,6 +15,7 @@ PACKAGES = {  # package -> its test settings
     "identity": "testproject.identity_settings",
     "container": "testproject.container_settings",
     "authority": "testproject.authority_settings",
+    "form": "testproject.form_settings",
     "http": "testproject.http_settings",
 }
 
