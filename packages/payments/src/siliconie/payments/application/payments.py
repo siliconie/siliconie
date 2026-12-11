@@ -1,0 +1,221 @@
+"""Moving money: take it in (a charge), send it out (a payout), give it back (a refund), and settle each one
+when its provider answers.
+
+A payment is recorded first, then handed to its provider. Most providers answer later: the payment waits as
+``sent`` until a callback or a check settles it, and a job checks with the provider, less and less often, until
+it gives up and marks it ``expired`` (an answer that comes later still settles it). Each payment settles once,
+whatever the provider sends; succeeding or failing raises ``payments.payment.succeeded`` or ``…failed``.
+
+A refund gives back part or all of a charge that succeeded, never more than is left. A provider that can refund
+does it; otherwise the money goes back as a payout to the account that paid.
+"""
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from datetime import timedelta
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+from siliconie.kernel import Context, NotFound, jobs, new_id
+
+from ..domain import rules
+from ..domain.entities import (CHARGE, EXPIRED, FAILED, MOBILE_MONEY, OPEN, PAYOUT, REFUND, SENT, SUCCEEDED,
+                               Payment)
+from . import routing
+from .events import PaymentFailed, PaymentSucceeded
+from .ports import (Charge, Check, Declined, NotSetUp, Outcome, Payout, Refund, Started, now, providers,
+                    refusals, store)
+
+log = logging.getLogger("siliconie.payments")
+
+CURRENCY = "payments.currency"
+CHECK = "payments.payment.check"
+WAIT = {CHARGE: timedelta(hours=1), PAYOUT: timedelta(days=2), REFUND: timedelta(days=2)}
+FIRST_CHECK, MOST_BETWEEN = timedelta(minutes=1), timedelta(hours=1)
+
+
+def currency_of(ctx: Context, given: str = "") -> str:
+    return given or str(ctx.settings(CURRENCY) or "TZS")
+
+
+def _person(ctx: Context) -> UUID | None:
+    return ctx.actor.id if ctx.actor.kind == "person" else None
+
+
+def _record(ctx: Context, kind: str, amount: Any, currency: str, method: str, account: str, network: str, *,
+            name: str = "", purpose: str = "", reference: str = "", description: str = "",
+            person: UUID | None = None, refund_of: UUID | None = None) -> Payment:
+    with refusals():
+        method = rules.clean_method(method)
+        return Payment(id=new_id(), container_id=ctx.container.id, kind=kind, amount=rules.clean_amount(amount),
+                       currency=rules.clean_currency(currency_of(ctx, currency)), method=method,
+                       account=rules.clean_account(method, account), network=rules.clean_network(network),
+                       account_name=rules.clean_text("name", name, 100), purpose=rules.check_purpose(purpose),
+                       reference=rules.clean_text("reference", reference, 100),
+                       description=rules.clean_text("description", description, 200), person=person,
+                       refund_of=refund_of, created_by=_person(ctx), created_at=now())
+
+
+def collect(ctx: Context, amount: Any, account: str, *, method: str = MOBILE_MONEY, currency: str = "",
+            network: str = "", purpose: str = "", reference: str = "", description: str = "",
+            person: UUID | None = None) -> Payment:
+    """Ask someone to pay: their provider asks them to confirm, such as by a prompt on their phone."""
+    p = _record(ctx, CHARGE, amount, currency, method, account, network, purpose=purpose, reference=reference,
+                description=description, person=person)
+    p.provider, provider = routing.carrier(ctx, CHARGE, p.method, p.currency, p.network)
+    store().payments.add(p)
+    _send(ctx, p, lambda: provider.collect(ctx, Charge(
+        id=p.id.hex, amount=p.amount, currency=p.currency, method=p.method, account=p.account, network=p.network,
+        description=p.description)))
+    return p
+
+
+def pay_out(ctx: Context, amount: Any, account: str, *, method: str = MOBILE_MONEY, currency: str = "",
+            network: str = "", name: str = "", purpose: str = "", reference: str = "", description: str = "",
+            person: UUID | None = None) -> Payment:
+    """Send money to someone."""
+    p = _record(ctx, PAYOUT, amount, currency, method, account, network, name=name, purpose=purpose,
+                reference=reference, description=description, person=person)
+    p.provider, provider = routing.carrier(ctx, PAYOUT, p.method, p.currency, p.network)
+    store().payments.add(p)
+    _send(ctx, p, lambda: provider.pay_out(ctx, _payout(p)))
+    return p
+
+
+def _payout(p: Payment) -> Payout:
+    return Payout(id=p.id.hex, amount=p.amount, currency=p.currency, method=p.method, account=p.account,
+                  network=p.network, name=p.account_name, description=p.description)
+
+
+def refundable(ctx: Context, charge: Payment) -> Decimal:
+    return rules.refundable(charge, store().payments.refunding(charge.id))
+
+
+def refund(ctx: Context, charge_id: UUID, amount: Any = None, description: str = "") -> Payment:
+    """Give back part (``amount``) or all of what is left of a charge that succeeded."""
+    s = store()
+    charge = s.payments.locked(charge_id)
+    if charge is None or charge.container_id != ctx.container.id:
+        raise NotFound(code="payment_not_found")
+    refunding = s.payments.refunding(charge.id)
+    with refusals():
+        wanted = rules.refundable(charge, refunding) if amount in (None, "") else rules.clean_amount(amount)
+        rules.check_refund(charge, wanted, refunding)
+    p = _record(ctx, REFUND, wanted, charge.currency, charge.method, charge.account, charge.network,
+                purpose=charge.purpose, reference=charge.reference, description=description or charge.description,
+                person=charge.person, refund_of=charge.id)
+    original = providers().get(charge.provider)
+    if original is not None and original.refunds and routing.is_ready(ctx, original):
+        p.provider = charge.provider
+        s.payments.add(p)
+        _send(ctx, p, lambda: original.refund(ctx, Refund(
+            id=p.id.hex, charge_id=charge.id.hex, charge_ref=charge.provider_ref, amount=p.amount,
+            currency=p.currency, account=p.account, network=p.network, description=p.description)))
+        return p
+    p.provider, provider = routing.carrier(ctx, REFUND, p.method, p.currency, p.network, prefer=charge.provider)
+    s.payments.add(p)
+    _send(ctx, p, lambda: provider.pay_out(ctx, _payout(p)))
+    return p
+
+
+def _send(ctx: Context, p: Payment, call: Callable[[], Started]) -> None:
+    """Hand a recorded payment to its provider, and keep what it answered."""
+    try:
+        started = call()
+    except NotSetUp:
+        return _finish(ctx, p, FAILED, "not_set_up")
+    except Declined as exc:
+        return _finish(ctx, p, FAILED, str(exc) or "declined")
+    except Exception:
+        log.warning("the payment provider %s failed to take a payment", p.provider, exc_info=True)
+        return _finish(ctx, p, FAILED, "provider_error")
+    p.provider_ref, p.sent_at = (started.provider_ref or "")[:100], now()
+    if started.status in (SUCCEEDED, FAILED):
+        return _finish(ctx, p, started.status, started.detail)
+    p.status, p.check_until = SENT, p.sent_at + WAIT[p.kind]
+    store().payments.save(p)
+    _check_later(p, p.sent_at + FIRST_CHECK)
+
+
+def _check_later(p: Payment, at) -> None:
+    jobs.schedule(CHECK, {"id": str(p.id)}, container=p.container_id, at=at, key=f"payments:check:{p.id}",
+                  max_attempts=3)
+
+
+def settle(ctx: Context, payment_id: UUID, outcome: Outcome) -> Payment | None:
+    """A provider's answer for a payment. Answers come at least once: a payment already settled stays so."""
+    p = store().payments.locked(payment_id)
+    if p is None:
+        return None
+    to = SUCCEEDED if outcome.succeeded else FAILED
+    if rules.can_move(p.status, to):
+        if outcome.provider_ref and not p.provider_ref:
+            p.provider_ref = outcome.provider_ref[:100]
+        _finish(ctx, p, to, outcome.detail)
+    return p
+
+
+def _finish(ctx: Context, p: Payment, to: str, detail: str = "") -> None:
+    s = store()
+    p.status, p.settled_at = to, now()
+    p.detail = " ".join((detail or "").split())[:200] if to == FAILED else ""
+    s.payments.save(p)
+    if p.kind == REFUND and to == SUCCEEDED and p.refund_of:
+        charge = s.payments.locked(p.refund_of)
+        if charge is not None:
+            charge.refunded += p.amount
+            s.payments.save(charge)
+    if to == SUCCEEDED:
+        ctx.emit(PaymentSucceeded(payment=p.id, container=p.container_id, kind=p.kind, amount=str(p.amount),
+                                  currency=p.currency, method=p.method, provider=p.provider, purpose=p.purpose,
+                                  reference=p.reference, refund_of=p.refund_of))
+    else:
+        ctx.emit(PaymentFailed(payment=p.id, container=p.container_id, kind=p.kind, amount=str(p.amount),
+                               currency=p.currency, purpose=p.purpose, reference=p.reference,
+                               refund_of=p.refund_of))
+
+
+def check(ctx: Context, payment_id: UUID, *, again: bool = True) -> Payment | None:
+    """Ask a payment's provider what became of it. Without an answer, ask again later, less and less often,
+    until the wait is over: then the payment expires."""
+    s = store()
+    p = s.payments.get(payment_id)
+    if p is None or p.status not in (SENT, EXPIRED):
+        return p
+    provider, outcome = providers().get(p.provider), None
+    if provider is not None:
+        try:
+            outcome = provider.check(ctx, Check(id=p.id.hex, kind=p.kind, provider_ref=p.provider_ref,
+                                                method=p.method, network=p.network))
+        except Exception:
+            log.warning("the payment provider %s could not check a payment", p.provider, exc_info=True)
+    if outcome is not None:
+        return settle(ctx, p.id, outcome)
+    at = now()
+    if p.status == SENT and p.check_until and at >= p.check_until:
+        p = s.payments.locked(p.id)
+        if p is not None and rules.can_move(p.status, EXPIRED):
+            p.status = EXPIRED
+            s.payments.save(p)
+        return p
+    if again and p.status == SENT:
+        waited = at - (p.sent_at or at)
+        _check_later(p, at + min(max(waited, FIRST_CHECK), MOST_BETWEEN))
+    return p
+
+
+def get(ctx: Context, payment_id: UUID) -> Payment:
+    p = store().payments.get(payment_id)
+    if p is None or p.container_id != ctx.container.id:
+        raise NotFound(code="payment_not_found")
+    return p
+
+
+def page(ctx: Context, before: str | None, limit: int, **only: Any) -> list[Payment]:
+    return store().payments.page(ctx.container.id, before, limit, **only)
+
+
+def is_open(p: Payment) -> bool:
+    return p.status in OPEN

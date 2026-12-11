@@ -1,0 +1,178 @@
+"""Payments' ports: the record store, the provider contract other packages implement to move money, and small
+helpers the use cases share."""
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from decimal import Decimal
+from typing import Any, ClassVar
+
+from siliconie.kernel import Contract, Incoming, Invalid, Mode, contract, registry
+
+from ..domain.entities import SENT
+from ..domain.errors import Rejected
+from ..domain.repositories import Payments
+
+
+@contract
+class Store(Contract):
+    """Where payments keep their records."""
+
+    name = "payments.store"
+    mode = Mode.ONE
+
+    payments: Payments
+
+
+@dataclass(frozen=True)
+class Charge:
+    """Money to take from someone: the provider asks them to confirm, such as by a prompt on their phone."""
+
+    id: str  # payments' own id for it (32 hex digits): send it to the provider as your reference
+    amount: Decimal
+    currency: str
+    method: str
+    account: str  # the payer's phone number or account number
+    network: str = ""  # such as "Airtel"; empty when the provider can tell from the number
+    description: str = ""
+
+
+@dataclass(frozen=True)
+class Payout:
+    """Money to send to someone."""
+
+    id: str
+    amount: Decimal
+    currency: str
+    method: str
+    account: str
+    network: str = ""
+    name: str = ""  # the payee's name, which some services check against the account
+    description: str = ""
+
+
+@dataclass(frozen=True)
+class Refund:
+    """Money to give back from a charge, for a provider that can refund it itself."""
+
+    id: str
+    charge_id: str  # payments' id of the charge
+    charge_ref: str  # the provider's id of the charge
+    amount: Decimal
+    currency: str
+    account: str
+    network: str = ""
+    description: str = ""
+
+
+@dataclass(frozen=True)
+class Check:
+    """A payment whose answer is awaited, for a provider to look up."""
+
+    id: str
+    kind: str
+    provider_ref: str
+    method: str
+    network: str = ""
+
+
+@dataclass(frozen=True)
+class Started:
+    """What a provider answers when it takes a payment: its own id for it, and whether the money already moved
+    (``succeeded``) or the answer comes later (``sent``)."""
+
+    provider_ref: str = ""
+    status: str = SENT
+    detail: str = ""
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """What became of a payment, from a provider's answer or callback. Name the payment by payments' ``id`` when
+    the provider gives it back, else by ``provider_ref``."""
+
+    succeeded: bool
+    id: str = ""
+    provider_ref: str = ""
+    detail: str = ""
+
+
+class NotSetUp(Exception):
+    """The provider has no credentials here: try another, and do not retry."""
+
+
+class Declined(Exception):
+    """The provider refused the payment for good, such as an unknown number: ``str(exc)`` says why."""
+
+
+@contract
+class Provider(Contract):
+    """A way of moving money: a mobile money aggregator, a card processor, a bank's API. A provider package
+    implements it and registers it as a plug-in of ``payments.provider``; the payments package finds every
+    provider installed, sends each payment to the first one ready that takes its method, currency and network
+    (in the order the setting ``payments.providers`` gives, which a place may set for itself), and keeps what
+    became of it.
+
+    Read credentials with ``ctx.secret`` and ``ctx.settings``: ``ctx`` is in the place the money is for, so a
+    place may use its own account. Raise NotSetUp without credentials, Declined for a payment the service will
+    never take, and anything else for a failure the person may try again.
+
+    A provider with ``callbacks`` takes its service's answers at ``/hooks/payments.<plugin name>`` in
+    ``receive``, after checking they really come from the service; ``ctx`` there is the platform's root, so
+    read the settings that check them there. ``check`` looks a payment up when no answer came."""
+
+    name = "payments.provider"
+    mode = Mode.EACH
+
+    label: ClassVar[str] = ""
+    methods: ClassVar[tuple[str, ...]] = ()  # "mobile_money", "bank", "card"; empty: any
+    currencies: ClassVar[tuple[str, ...]] = ()  # such as ("TZS",); empty: any
+    networks: ClassVar[tuple[str, ...]] = ()  # such as ("Airtel", "Tigo"); empty: any, or not asked
+    payouts: ClassVar[bool] = False  # it can send money
+    refunds: ClassVar[bool] = False  # it can refund a charge itself; otherwise a refund is a payout
+    callbacks: ClassVar[bool] = False  # its service calls back at /hooks/payments.<plugin name>
+
+    def ready(self, ctx: Any) -> bool:
+        """Whether it has what it needs to move money here."""
+        return True
+
+    def collect(self, ctx: Any, charge: Charge) -> Started:
+        raise NotImplementedError
+
+    def pay_out(self, ctx: Any, payout: Payout) -> Started:
+        raise NotImplementedError
+
+    def refund(self, ctx: Any, refund: Refund) -> Started:
+        raise NotImplementedError
+
+    def check(self, ctx: Any, payment: Check) -> Outcome | None:
+        """What became of a payment, or None when the service cannot tell yet."""
+        return None
+
+    def receive(self, ctx: Any, incoming: Incoming) -> list[Outcome]:
+        """The answers in a callback, once checked. Raise NotSetUp when it cannot be checked."""
+        return []
+
+
+def store() -> Store:
+    return registry.one("payments.store")
+
+
+def providers() -> dict[str, Provider]:
+    """The providers installed, by plug-in name, in the order they are installed."""
+    return {p.plugin: p for p in registry.active("payments.provider")}
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+@contextmanager
+def refusals() -> Iterator[None]:
+    """Turn the domain's refusals into the kernel's errors."""
+    try:
+        yield
+    except Rejected as exc:
+        raise Invalid(fields={exc.field: exc.code}) from None

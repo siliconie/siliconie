@@ -1,0 +1,71 @@
+# siliconie-payments
+
+Payments for Siliconie: a place asks people to pay it, sends money out, and gives money back. Other packages take
+money for their own records too (an invoice, a school fee). Payments keeps each payment's record and what became
+of it; the money moves through a **provider**.
+
+Payments moves no money itself. Providers are separate packages, such as `siliconie-azampay`, or a card
+processor's or bank's own package. Payments finds every one installed and sends each payment to the first one
+ready that takes it. It also takes each provider's answers, and settles every payment once.
+
+## What it offers
+
+- **Money in, out and back.** A *charge* asks someone to pay: their provider asks them to confirm, such as by a
+  prompt on their phone. A *payout* sends money to someone. A *refund* gives back part or all of a charge that
+  succeeded, never more than is left. Money already on its way back counts as given until it fails.
+- **Refunds without a refund API.** A provider that can refund (`refunds = True`) does it itself. For one that
+  cannot, such as AzamPay, the refund is paid out to the account that paid, preferably through the same provider.
+- **Answers, checks and waiting.** Most providers answer later. A payment waits as `sent` until the provider's
+  callback, at `/hooks/payments.<provider>`, settles it. A job meanwhile asks the provider, less and less often,
+  and marks the payment `expired` once the wait is over: an hour for a charge, two days for a payout or refund. A
+  late answer still settles it. Each payment settles once, however often its provider answers.
+- **Events.** `payments.payment.succeeded` and `payments.payment.failed` carry the payment's id, kind, amount,
+  currency, and the `purpose` and `reference` a package gave it. A package listens for its own purpose; finance
+  books every payment.
+- **Routing.** A payment goes to the first ready provider that takes its method (`mobile_money`, `bank`, `card`),
+  currency and network, in the order the setting `payments.providers` gives, such as `["azampay"]`. A place may
+  set its own order, and use its own account with a provider. Empty: every provider installed. `payments.currency`
+  (`TZS` unless changed) is the currency when none is given. Changing either needs `payments.limits`.
+- **Amounts.** Decimals with at most two places, written as text in answers and events, such as `"2000.50"`.
+- **For other packages.** `siliconie.payments.interface.api` offers `collect`, `pay_out`, `refund`, `payment` and
+  `check`, for a `purpose` the package owns, such as `school.fee`. The package checks its own permissions first.
+- **Personal data.** A person's export lists the payments they made or received. A place must keep its payments as
+  records, so closing an account forgets the person and hides their number, but keeps the amounts and dates.
+
+## Writing a provider
+
+A provider is a package with a plug-in of `payments.provider`; see `siliconie.payments.interface.providers`:
+
+```python
+from siliconie.kernel import plugin
+from siliconie.payments.interface.providers import Declined, NotSetUp, Outcome, Provider, Started
+
+@plugin("my_pay")
+class MyPay(Provider):
+    label = "My Pay"
+    methods = ("mobile_money",)      # empty: any
+    currencies = ("TZS",)            # empty: any
+    networks = ("Airtel", "Tigo")    # empty: any, or not asked
+    payouts = True                   # it can send money
+    refunds = False                  # it cannot refund: refunds become payouts
+    callbacks = True                 # its service calls /hooks/payments.my_pay
+
+    def ready(self, ctx): ...                 # credentials here? ctx is in the payment's place
+    def collect(self, ctx, charge): ...       # send charge.id as your reference; Started(provider_ref=…)
+    def pay_out(self, ctx, payout): ...
+    def check(self, ctx, payment): ...        # an Outcome, or None when the service cannot tell yet
+    def receive(self, ctx, incoming): ...     # check it is genuine, then [Outcome(succeeded=…, id=…)]
+```
+
+Raise `NotSetUp` without credentials, `Declined("why")` for a payment the service will never take, and anything
+else for a failure worth trying again.
+
+## Operations
+
+| Operation | Who |
+|---|---|
+| `payments.payment.list`, `.show` | everyone signed in, for the payments they made or received |
+| `payments.place.list`, `.show`, `.check` | a place's owners and managers |
+| `payments.place.collect` | owners and managers |
+| `payments.place.pay_out`, `.refund` | owners |
+| `payments.provider.list` | platform staff |

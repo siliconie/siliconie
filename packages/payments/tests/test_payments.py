@@ -1,0 +1,326 @@
+import json
+from contextlib import ExitStack
+from datetime import timedelta
+from decimal import Decimal
+from unittest import mock
+
+from siliconie.kernel import Conflict, Forbidden, Incoming, Invalid, NotFound, plugin, registry
+from siliconie.kernel.isolation import system_context
+from siliconie.kernel.models import Job
+from siliconie.kernel.testing import LayerTests
+
+from siliconie.payments.application import payments, personal, routing
+from siliconie.payments.domain import rules
+from siliconie.payments.domain.errors import Rejected
+from siliconie.payments.infrastructure.bridge import Callbacks
+from siliconie.payments.interface import api
+from siliconie.payments.interface.providers import (FAILED, SUCCEEDED, Declined, Outcome, Provider, Started)
+from siliconie.payments.models import Payment
+from support import PaymentsTestCase
+
+
+@plugin("fake_pay")
+class FakePay(Provider):
+    """Mobile money in Tanzanian shillings; its service calls back with our id and its own."""
+
+    label = "Fake Pay"
+    methods = ("mobile_money",)
+    currencies = ("TZS",)
+    networks = ("Airtel", "Tigo")
+    payouts = True
+    callbacks = True
+
+    def __init__(self):
+        self.sent, self.answer, self.is_ready, self.declines, self.status = [], "sent", True, "", None
+
+    def ready(self, ctx):
+        return self.is_ready
+
+    def _take(self, what, item):
+        if self.declines:
+            raise Declined(self.declines)
+        self.sent.append((what, item))
+        return Started(provider_ref=f"fp-{len(self.sent)}", status=self.answer)
+
+    def collect(self, ctx, charge):
+        return self._take("collect", charge)
+
+    def pay_out(self, ctx, payout):
+        return self._take("pay_out", payout)
+
+    def check(self, ctx, payment):
+        return self.status
+
+    def receive(self, ctx, incoming):
+        body = json.loads(incoming.body)
+        if body.get("secret") != "s3cret":
+            from siliconie.payments.interface.providers import NotSetUp
+
+            raise NotSetUp()
+        return [Outcome(succeeded=body["ok"], id=body.get("id", ""), provider_ref=body.get("ref", ""),
+                        detail=body.get("why", ""))]
+
+
+@plugin("card_co")
+class CardCo(FakePay):
+    """Cards in any currency, and it refunds charges itself."""
+
+    label = "Card Co"
+    methods = ("card",)
+    currencies = ()
+    networks = ()
+    refunds = True
+
+    def refund(self, ctx, refund):
+        return self._take("refund", refund)
+
+
+class Base(PaymentsTestCase):
+    def setUp(self):
+        super().setUp()
+        self.fake, self.cards = FakePay(), CardCo()
+        stack = ExitStack()
+        stack.enter_context(registry.use("payments.provider", self.fake, self.cards))
+        self.addCleanup(stack.close)
+        self.boss, self.boss_token, self.org = self.owner("Boss")
+        self.manage("container.update", {"visibility": "public"})
+
+    def manage(self, operation, data=None, token=None):
+        return self.call(operation, data or {}, token=token or self.boss_token, container=self.org["id"],
+                         audience="manage")
+
+    def collect(self, amount="15000", account="0712 345 678", **more):
+        return self.manage("payments.place.collect", {"amount": amount, "account": account, "network": "Airtel",
+                                                      **more})
+
+    def callback(self, body, name="payments.fake_pay"):
+        with self.captureOnCommitCallbacks(execute=True):
+            with system_context(self.root.id) as ctx:
+                status = Callbacks().receive(ctx, Incoming(name, json.dumps({"secret": "s3cret", **body}).encode(),
+                                                           {}, {}))
+        self.settle()
+        return status
+
+    def show(self, payment_id):
+        return self.manage("payments.place.show", {"id": payment_id})
+
+
+class Collecting(Base):
+    def test_a_charge_waits_for_the_payer_and_settles_once(self):
+        p = self.collect(description="Bread")
+        self.assertEqual((p["status"], p["kind"], p["direction"], p["amount"], p["currency"], p["account"],
+                          p["provider"]), ("sent", "charge", "in", "15000.00", "TZS", "0712345678", "fake_pay"))
+        what, charge = self.fake.sent[0]
+        self.assertEqual((what, charge.id, charge.amount, charge.network), ("collect", p["id"].replace("-", ""),
+                                                                            Decimal("15000.00"), "Airtel"))
+        self.assertTrue(Job.objects.filter(operation="payments.payment.check", status="queued").exists())
+
+        with mock.patch("siliconie.payments.application.payments.PaymentSucceeded",
+                        wraps=payments.PaymentSucceeded) as succeeded:
+            self.assertEqual(self.callback({"ok": True, "id": charge.id}), 200)
+            self.assertEqual(self.callback({"ok": False, "ref": "fp-1"}), 200)  # a second answer changes nothing
+        self.assertEqual(succeeded.call_count, 1)
+        shown = self.show(p["id"])
+        self.assertEqual((shown["status"], shown["refundable"], shown["detail"]), ("succeeded", "15000.00", ""))
+
+    def test_answers_must_be_genuine_and_for_the_provider_that_carries_the_payment(self):
+        p = self.collect()
+        with system_context(self.root.id) as ctx:
+            with self.assertRaises(Forbidden):
+                Callbacks().receive(ctx, Incoming("payments.fake_pay", b'{"ok": true}', {}, {}))
+            with self.assertRaises(NotFound):
+                Callbacks().receive(ctx, Incoming("payments.nobody", b"{}", {}, {}))
+        self.callback({"ok": True, "id": p["id"].replace("-", "")}, name="payments.card_co")  # not its payment
+        self.assertEqual(self.show(p["id"])["status"], "sent")
+
+    def test_a_provider_may_settle_at_once_or_decline(self):
+        self.fake.answer = SUCCEEDED
+        self.assertEqual(self.collect()["status"], "succeeded")
+        self.fake.answer = FAILED
+        self.assertEqual(self.collect()["status"], "failed")
+        self.fake.declines = "Unknown number"
+        p = self.collect()
+        self.assertEqual((p["status"], p["detail"]), ("failed", "Unknown number"))
+
+    def test_amounts_currencies_and_numbers_are_checked(self):
+        for amount in ("0", "-5", "1.005", "lots", "NaN"):
+            with self.assertRaises(Invalid) as caught:
+                self.collect(amount=amount)
+            self.assertEqual(caught.exception.fields, {"amount": "invalid_amount"})
+        self.assertEqual(self.collect(amount="1.50")["amount"], "1.50")
+        with self.assertRaises(Invalid) as caught:
+            self.collect(account="call me")
+        self.assertEqual(caught.exception.fields, {"account": "invalid_account"})
+        with self.assertRaises(Invalid):
+            self.collect(currency="shillings")
+        with self.assertRaises(Invalid):
+            self.collect(method="cheque")
+        self.assertEqual(Payment.objects.count(), 1)
+
+
+class Routing(Base):
+    def test_a_payment_goes_to_the_first_ready_provider_that_takes_it(self):
+        self.assertEqual(self.collect(method="card", account="4242-4242")["provider"], "card_co")
+        with self.assertRaises(Conflict) as caught:  # nobody takes Halopesa
+            self.collect(network="Halopesa")
+        self.assertEqual(caught.exception.code, "payments_not_set_up")
+        with self.assertRaises(Conflict):  # nor US dollars by mobile money
+            self.collect(currency="USD")
+        self.fake.is_ready = False
+        with self.assertRaises(Conflict):
+            self.collect()
+        self.fake.is_ready = True
+        self.as_system("kernel.settings.set", {"key": "payments.providers", "value": ["card_co"]},
+                       container=self.org["id"])
+        with self.assertRaises(Conflict):  # this place uses cards only
+            self.collect()
+
+    def test_staff_see_the_providers(self):
+        self.cards.is_ready = False
+        with system_context(self.root.id) as ctx:
+            out = routing.overview(ctx)
+        self.assertEqual([(x["name"], x["ready"], x["payouts"], x["refunds"], x["position"]) for x in out["items"]],
+                         [("fake_pay", True, True, False, 1), ("card_co", False, True, True, 2)])
+
+
+class Checking(Base):
+    def test_without_an_answer_it_checks_less_often_then_expires_and_a_late_answer_still_counts(self):
+        p = self.collect()
+        self.assertEqual(self.manage("payments.place.check", {"id": p["id"]})["status"], "sent")
+        row = Payment.objects.get(id=p["id"])
+        row.check_until = row.sent_at
+        row.save()
+        with system_context(self.org["id"]) as ctx:
+            payments.check(ctx, row.id)
+        self.assertEqual(self.show(p["id"])["status"], "expired")
+        self.fake.status = Outcome(succeeded=True)
+        self.assertEqual(self.manage("payments.place.check", {"id": p["id"]})["status"], "succeeded")
+
+    def test_the_check_job_settles_a_payment_its_provider_answers_for(self):
+        p = self.collect()
+        self.fake.status = Outcome(succeeded=False, detail="Timed out")
+        Job.objects.filter(operation="payments.payment.check").update(run_at=Payment.objects.get().created_at)
+        self.settle()
+        self.assertEqual((self.show(p["id"])["status"], self.show(p["id"])["detail"]), ("failed", "Timed out"))
+
+    def test_the_wait_grows_between_checks(self):
+        p = self.collect()
+        row = Payment.objects.get(id=p["id"])
+        row.sent_at -= timedelta(minutes=20)
+        row.save()
+        Job.objects.all().delete()
+        with system_context(self.org["id"]) as ctx:
+            payments.check(ctx, row.id)
+        job = Job.objects.get(operation="payments.payment.check")
+        self.assertGreater(job.run_at - row.sent_at, timedelta(minutes=39))
+
+
+class PayingOut(Base):
+    def test_owners_pay_out_and_managers_may_not(self):
+        p = self.manage("payments.place.pay_out", {"amount": "5000", "account": "+255754000111",
+                                                   "network": "Tigo", "name": "Juma Ali"})
+        self.assertEqual((p["kind"], p["direction"], p["status"], p["account_name"]),
+                         ("payout", "out", "sent", "Juma Ali"))
+        self.assertEqual(self.fake.sent[0][1].name, "Juma Ali")
+        helper, helper_token = self.person("Neema")
+        self.call("container.join", token=helper_token, container=self.org["id"])
+        self.grant_command(helper, "manager", self.org["id"])
+        with self.assertRaises(Forbidden):
+            self.manage("payments.place.pay_out", {"amount": "1", "account": "0712345678"}, token=helper_token)
+        self.assertEqual(self.manage("payments.place.list", {}, token=helper_token)["items"][0]["id"], p["id"])
+
+
+class Refunding(Base):
+    def paid(self, **more):
+        self.fake.answer = self.cards.answer = SUCCEEDED
+        p = self.collect(**more)
+        self.fake.answer = self.cards.answer = "sent"
+        return p
+
+    def test_a_refund_without_a_refund_api_pays_the_payer_back(self):
+        charge = self.paid()
+        r = self.manage("payments.place.refund", {"id": charge["id"], "amount": "5000"})
+        self.assertEqual((r["kind"], r["refund_of"], r["amount"], r["account"], r["network"]),
+                         ("refund", charge["id"], "5000.00", "0712345678", "Airtel"))
+        self.assertEqual(self.fake.sent[-1][0], "pay_out")
+        self.assertEqual(self.show(charge["id"])["refundable"], "10000.00")  # held while it is on its way
+        with self.assertRaises(Invalid) as caught:
+            self.manage("payments.place.refund", {"id": charge["id"], "amount": "10000.01"})
+        self.assertEqual(caught.exception.fields, {"amount": "refund_too_large"})
+        self.callback({"ok": True, "id": r["id"].replace("-", "")})
+        shown = self.show(charge["id"])
+        self.assertEqual((shown["refunded"], shown["refundable"], len(shown["refunds"])), ("5000.00", "10000.00", 1))
+        rest = self.manage("payments.place.refund", {"id": charge["id"]})  # all that is left
+        self.assertEqual(rest["amount"], "10000.00")
+        self.callback({"ok": False, "id": rest["id"].replace("-", "")})  # it failed: the money is still here
+        self.assertEqual(self.show(charge["id"])["refundable"], "10000.00")
+
+    def test_a_provider_that_refunds_does_it_itself(self):
+        charge = self.paid(method="card", account="4242-4242", network="")
+        self.manage("payments.place.refund", {"id": charge["id"]})
+        what, refund = self.cards.sent[-1]
+        self.assertEqual((what, refund.charge_ref, refund.amount), ("refund", "fp-1", Decimal("15000.00")))
+        self.assertEqual(self.fake.sent, [])
+
+    def test_only_a_charge_that_succeeded_is_given_back(self):
+        waiting = self.collect()
+        with self.assertRaises(Invalid) as caught:
+            self.manage("payments.place.refund", {"id": waiting["id"]})
+        self.assertEqual(caught.exception.fields, {"payment": "not_refundable"})
+        with self.assertRaises(NotFound):  # nor from another place
+            with system_context(self.root.id) as ctx:
+                payments.refund(ctx, waiting["id"])
+
+
+class Packages(Base):
+    def test_other_packages_take_money_for_their_records_and_hear_what_became_of_it(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            with system_context(self.org["id"]) as ctx:
+                p = api.collect(ctx, "2500", "0754000111", purpose="school.fee", reference="term-1",
+                                network="Tigo")
+                with self.assertRaises(Invalid):
+                    api.collect(ctx, "1", "0754000111", purpose="Fees!")
+        self.assertEqual((p["purpose"], p["reference"]), ("school.fee", "term-1"))
+        from siliconie.kernel.models import OutboxEvent
+
+        self.callback({"ok": True, "ref": "fp-1"})
+        event = OutboxEvent.objects.get(name="payments.payment.succeeded")
+        self.assertEqual((event.payload["purpose"], event.payload["reference"], event.payload["amount"]),
+                         ("school.fee", "term-1", "2500.00"))
+        with system_context(self.org["id"]) as ctx:
+            self.assertEqual(api.payment(ctx, p["id"])["refundable"], "2500.00")
+
+
+class People(Base):
+    def test_people_see_their_own_payments_and_closing_an_account_forgets_them(self):
+        payer, payer_token = self.person("Asha")
+        self.call("container.join", token=payer_token, container=self.org["id"])
+        with self.captureOnCommitCallbacks(execute=True):
+            with system_context(self.org["id"]) as ctx:
+                mine = api.collect(ctx, "100", "0712345678", purpose="shop.order", person=payer.id)
+        self.collect()
+        listed = self.call("payments.payment.list", {}, token=payer_token, container=self.org["id"])
+        self.assertEqual([x["id"] for x in listed["items"]], [str(mine["id"])])
+        with self.assertRaises(NotFound):
+            self.call("payments.payment.show", {"id": self.manage("payments.place.list")["items"][0]["id"]},
+                      token=payer_token, container=self.org["id"])
+        with system_context(self.root.id) as ctx:
+            self.assertEqual(len(personal.export(ctx, payer.id)["payments"]), 1)
+            personal.erase(ctx, payer.id)
+        row = Payment.objects.get(id=mine["id"])
+        self.assertEqual((row.person, row.account, str(row.amount)), (None, "•••••••678", "100.00"))
+
+
+class Rules(PaymentsTestCase):
+    def test_statuses_move_one_way(self):
+        self.assertTrue(rules.can_move("sent", "expired"))
+        self.assertTrue(rules.can_move("expired", "succeeded"))
+        self.assertFalse(rules.can_move("succeeded", "failed"))
+        self.assertFalse(rules.can_move("failed", "succeeded"))
+        with self.assertRaises(Rejected):
+            rules.check_purpose("finance")
+        self.assertTrue(rules.serves(["mobile_money"], ["TZS"], ["Airtel"], "mobile_money", "TZS", "airtel"))
+
+
+class Layers(LayerTests):
+    package = "siliconie.payments"

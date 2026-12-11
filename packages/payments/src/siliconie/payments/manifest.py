@@ -1,0 +1,61 @@
+"""Payments' manifest: money taken in, paid out and refunded, through the payment providers installed."""
+from django.utils.translation import gettext_lazy as _
+
+from siliconie.kernel import CONTAINER, Json, Manifest, PersonalData, Role, Settings, Text
+
+from . import __version__
+from .application import events, personal
+from .application.ports import Provider, Store
+from .infrastructure.bridge import Callbacks
+from .infrastructure.store import DjangoStore
+from .interface import manage, member, platform
+from .messages import FIELD_MESSAGES, MESSAGES
+
+settings = Settings("payments", [
+    Json("providers", default=[], scope=CONTAINER, permission=manage.LIMITS,
+         label='Which providers carry payments, in the order they are tried, such as ["azampay"]. '
+               "Empty: every provider installed."),
+    Text("currency", default="TZS", scope=CONTAINER, max_length=3, permission=manage.LIMITS,
+         label="The currency payments are in when none is given, such as TZS."),
+])
+
+manifest = Manifest(
+    name="payments",
+    summary="Money taken in, paid out and refunded, through whichever payment providers are installed.",
+    tier="supporting",
+    categories=["payments", "payments.mobile_money", "payments.payouts"],
+    tags=["webhooks"],
+    links={"source": "https://github.com/siliconie/siliconie",
+           "issues": "https://github.com/siliconie/siliconie/issues"},
+    version=__version__,
+    requires={"kernel": ">=0.3,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2"},
+    commands=[*member.OPERATIONS, *manage.OPERATIONS, *platform.OPERATIONS],
+    events=events.ALL,
+    listeners=personal.LISTENERS,
+    permissions=[*member.PERMISSIONS, *manage.PERMISSIONS, manage.LIMITS, *platform.PERMISSIONS,
+                 *manage.INTERNAL],
+    settings=settings,
+    contracts=[Store, Provider],
+    plugins=[DjangoStore, Callbacks],
+    personal_data=[
+        PersonalData("payments.payments", personal.export, personal.erase,
+                     "The payments a person made or received: amounts, dates and the number used. A place keeps "
+                     "its payments as records, so erasing forgets the person and their number, not the amounts."),
+    ],
+    roles=[
+        Role("everyone", "member", member.PERMISSIONS, label="Everyone signed in"),
+        Role("owner", "manage", [*manage.PERMISSIONS, manage.LIMITS], label="Owner"),
+        Role("manager", "manage", [manage.READ, manage.COLLECT], label="Manager"),
+    ],
+    messages=MESSAGES,
+    field_messages=FIELD_MESSAGES,
+    permission_labels={
+        member.OWN: _("See the payments you made or received"),
+        manage.READ: _("See every payment here"),
+        manage.COLLECT: _("Ask people to pay this place"),
+        manage.PAY_OUT: _("Send money from this place"),
+        manage.REFUND: _("Give money back from payments this place received"),
+        manage.LIMITS: _("Choose the payment providers and currency used here"),
+        platform.PROVIDERS: _("See the payment providers, and whether they are set up"),
+    },
+)

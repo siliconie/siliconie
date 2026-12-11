@@ -1,0 +1,122 @@
+"""A place's payments (the ``manage`` audience): see them, ask for money, send it, give it back; and the internal
+operation that checks with a provider."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from siliconie.kernel import Context, Page, command, page_of, query
+
+from ..application import payments
+from ..domain.entities import MOBILE_MONEY
+from . import shapes
+
+MANAGE = ["manage"]
+READ = "payments.place.read"
+COLLECT = "payments.collect"
+PAY_OUT = "payments.pay_out"
+REFUND = "payments.refund"
+PERMISSIONS = [READ, COLLECT, PAY_OUT, REFUND]
+LIMITS = "payments.limits"  # to choose the providers and currency a place uses
+INTERNAL = ["payments.payment.check"]
+
+
+@dataclass
+class Listing(Page):
+    kind: str | None = None  # charge, payout or refund
+    status: str | None = None
+    purpose: str | None = None
+    reference: str | None = None
+
+
+@query("payments.place.list", permission=READ, audiences=MANAGE)
+def listing(ctx: Context, data: Listing) -> dict[str, Any]:
+    """Every payment here, newest first."""
+    return page_of(ctx, lambda before, limit: payments.page(
+        ctx, before, limit, kind=data.kind, status=data.status, purpose=data.purpose, reference=data.reference),
+        data, shapes.payment)
+
+
+@dataclass
+class One:
+    id: UUID
+
+
+@query("payments.place.show", permission=READ, audiences=MANAGE)
+def show(ctx: Context, data: One) -> dict[str, Any]:
+    """A payment here, with how much of it may still be given back and the refunds made from it."""
+    p = payments.get(ctx, data.id)
+    from ..application.ports import store
+
+    return {**shapes.payment(p, payments.refundable(ctx, p)),
+            "refunds": [shapes.payment(r) for r in store().payments.refunds_of(p.id)]}
+
+
+@dataclass
+class Collect:
+    amount: str  # such as "2000" or "2000.50"
+    account: str  # the payer's phone number, or account number
+    method: str = MOBILE_MONEY
+    network: str = ""  # such as "Airtel"
+    currency: str = ""  # empty: this place's currency
+    description: str = ""
+    reference: str = ""
+
+
+@command("payments.place.collect", permission=COLLECT, audiences=MANAGE)
+def collect(ctx: Context, data: Collect) -> dict[str, Any]:
+    """Ask someone to pay this place: they confirm on their phone. The payment waits as ``sent`` until they do."""
+    return shapes.payment(payments.collect(ctx, data.amount, data.account, method=data.method,
+                                           currency=data.currency, network=data.network,
+                                           description=data.description, reference=data.reference))
+
+
+@dataclass
+class PayOut:
+    amount: str
+    account: str
+    name: str = ""  # the payee's name
+    method: str = MOBILE_MONEY
+    network: str = ""
+    currency: str = ""
+    description: str = ""
+    reference: str = ""
+
+
+@command("payments.place.pay_out", permission=PAY_OUT, audiences=MANAGE)
+def pay_out(ctx: Context, data: PayOut) -> dict[str, Any]:
+    """Send money from this place to someone."""
+    return shapes.payment(payments.pay_out(ctx, data.amount, data.account, method=data.method,
+                                           currency=data.currency, network=data.network, name=data.name,
+                                           description=data.description, reference=data.reference))
+
+
+@dataclass
+class GiveBack:
+    id: UUID  # the charge
+    amount: str = ""  # empty: all that is left
+    description: str = ""
+
+
+@command("payments.place.refund", permission=REFUND, audiences=MANAGE)
+def refund(ctx: Context, data: GiveBack) -> dict[str, Any]:
+    """Give back part or all of a payment this place took."""
+    return shapes.payment(payments.refund(ctx, data.id, data.amount or None, data.description))
+
+
+@command("payments.place.check", permission=READ, audiences=MANAGE)
+def check_now(ctx: Context, data: One) -> dict[str, Any]:
+    """Ask the provider now what became of a payment that is waiting or expired."""
+    payments.get(ctx, data.id)
+    return shapes.payment(payments.check(ctx, data.id, again=False))
+
+
+@command("payments.payment.check", permission="payments.payment.check", internal=True)
+def check(ctx: Context, data: One) -> dict[str, Any]:
+    """Ask the provider what became of a payment still waiting for its answer."""
+    p = payments.check(ctx, data.id)
+    return {"status": p.status if p else None}
+
+
+OPERATIONS = [listing, show, collect, pay_out, refund, check_now, check]
