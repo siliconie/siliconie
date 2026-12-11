@@ -119,6 +119,7 @@ def receive(ctx: Context, incoming: Incoming) -> int:
         with system_context(p.container_id) as there:
             if outcome.confirmed:
                 payments.settle(there, p.id, outcome)
-            else:  # only a sign that something changed: ask the provider
+            else:  # only a sign that something changed: ask the provider, by its id when it gave one
+                payments.note_ref(there, p.id, outcome.provider_ref)
                 payments.check(there, p.id, again=False)
     return 200

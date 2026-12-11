@@ -67,6 +67,11 @@ def token(account: Account, *, fresh: bool = False) -> str:
     return str(value)
 
 
+def standard(account: Account, method: str, path: str, body: Any = None) -> tuple[int, Any]:
+    """A request to the v3 API the hosted checkout lives on, with the account's secret key."""
+    return request(method, account.standard_url + path, body, {"Authorization": f"Bearer {account.secret_key}"})
+
+
 def call(account: Account, method: str, path: str, body: Any = None, idempotency: str = "") -> tuple[int, Any]:
     """An authorised request; a token Flutterwave no longer takes is fetched again once."""
     for fresh in (False, True):

@@ -7,7 +7,7 @@ from decimal import Decimal
 from unittest import mock
 from urllib.parse import urlsplit
 
-from siliconie.kernel import Forbidden, Incoming, registry
+from siliconie.kernel import Conflict, Forbidden, Incoming, registry
 from siliconie.kernel.isolation import system_context
 from siliconie.kernel.testing import LayerTests
 
@@ -28,11 +28,21 @@ class FakeFlutterwave:
 
     def __init__(self):
         self.calls, self.tokens, self.state = [], 0, "pending"
+        self.verified = {}
         self.charge_answer = None
 
     def __call__(self, method, url, body=None, headers=None, form=False):
         parts, headers = urlsplit(url), headers or {}
         self.calls.append((method, parts.path, body, dict(headers)))
+        if parts.netloc == "api.flutterwave.com":  # the hosted checkout, on the v3 API
+            if headers.get("Authorization") != "Bearer FLWSECK-test":
+                return 401, {"status": "error", "message": "Invalid authorization key"}
+            if method == "POST" and parts.path == rules.CHECKOUT_PATH:
+                return 200, {"status": "success", "message": "Hosted Link",
+                             "data": {"link": "https://checkout.flutterwave.com/v3/hosted/pay/flwlnk-1"}}
+            if method == "GET" and parts.path == "/v3/transactions/4242/verify":
+                return 200, {"status": "success", "data": {"id": 4242, **self.verified}}
+            return 404, {"status": "error"}
         if parts.netloc == "idp.flutterwave.com":
             if body["client_secret"] != "very-secret":
                 return 401, {"error": "invalid_client"}
@@ -126,6 +136,61 @@ class Charges(Base):
         checked = self.manage("payments.place.check", {"id": p["id"]})
         self.assertEqual(checked["status"], "failed")
         self.assertEqual(self.flw.calls[-1][1], "/charges/chg_1")
+
+
+class Cards(Base):
+    def card(self, **more):
+        return self.manage("payments.place.collect", {
+            "amount": "50000", "method": "card", "account": "asha@example.com",
+            "payer": {"name": "Asha Juma", "phone": "+255754000111"}, "return_url": "https://shop.example/done",
+            **more})
+
+    def checkout_webhook(self, data, hash_="hash-1"):
+        raw = json.dumps({"event": "charge.completed", "data": data}).encode()
+        with self.captureOnCommitCallbacks(execute=True):
+            with system_context(self.root.id) as ctx:
+                Callbacks().receive(ctx, Incoming("payments.flutterwave", raw, {"verif-hash": hash_}, {}))
+        self.settle()
+
+    def test_cards_go_to_the_hosted_checkout_and_settle_only_once_verified(self):
+        self.set_up()
+        with self.assertRaises(Conflict):  # cards are off
+            self.card()
+        self.set_up(**{"flutterwave.cards": True})
+        self.as_system("kernel.secrets.set", {"name": "flutterwave/secret_key", "value": "FLWSECK-test"},
+                       container=self.org["id"])
+        p = self.card()
+        ours = p["id"].replace("-", "")
+        self.assertEqual((p["status"], p["next_url"]),
+                         ("sent", "https://checkout.flutterwave.com/v3/hosted/pay/flwlnk-1"))
+        body = self.flw.calls[-1][2]
+        self.assertEqual((body["tx_ref"], body["amount"], body["currency"], body["payment_options"],
+                          body["redirect_url"], body["customer"]["email"], body["customer"]["phonenumber"]),
+                         (ours, 50000, "TZS", "card", "https://shop.example/done", "asha@example.com",
+                          "+255754000111"))
+
+        with self.assertRaises(Forbidden):
+            self.checkout_webhook({"id": 4242, "tx_ref": ours, "status": "successful"}, hash_="guess")
+        self.flw.verified = {"tx_ref": ours, "status": "successful", "amount": 40000, "currency": "TZS"}
+        self.checkout_webhook({"id": 4242, "tx_ref": ours, "status": "successful"})
+        paid = Payment.objects.get(id=p["id"])
+        self.assertEqual((paid.status, paid.provider_ref, paid.detail),
+                         ("failed", "4242", "Flutterwave's payment does not match this one."))  # less was paid
+
+        q = self.card()
+        ours = q["id"].replace("-", "")
+        self.flw.verified = {"tx_ref": ours, "status": "successful", "amount": 50000, "currency": "TZS"}
+        self.checkout_webhook({"id": 4242, "tx_ref": ours, "status": "successful"})
+        self.assertEqual(Payment.objects.get(id=q["id"]).status, "succeeded")
+
+    def test_a_card_payer_needs_an_email_and_a_payment_without_flutterwaves_id_waits(self):
+        self.set_up(**{"flutterwave.cards": True})
+        self.as_system("kernel.secrets.set", {"name": "flutterwave/secret_key", "value": "FLWSECK-test"},
+                       container=self.org["id"])
+        phone_only = self.card(account="0754000111", payer={"name": "Asha"})
+        self.assertEqual(phone_only["detail"], "Flutterwave needs the payer's email to take a card.")
+        p = self.card()
+        self.assertEqual(self.manage("payments.place.check", {"id": p["id"]})["status"], "sent")
 
 
 class Payouts(Base):

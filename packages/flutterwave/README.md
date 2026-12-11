@@ -17,7 +17,14 @@ countries Flutterwave serves. Install it beside `siliconie-payments`, which find
 - **Checks** fetch the charge or transfer by Flutterwave's id.
 - **Webhooks** come in at `/hooks/payments.flutterwave` and are believed only when the `flutterwave-signature`
   header is the HMAC-SHA256 of the raw body with the secret hash (secret `flutterwave/webhook_secret`).
-- **Cards are not taken.** Taking them directly would put card numbers through the platform (PCI DSS).
+- **Cards** go through Flutterwave's hosted checkout once `flutterwave.cards` is on, so card numbers never reach
+  the platform. Flutterwave's v4 documentation serves it from the v3 API with the account's secret key:
+  `POST /v3/payments`, cards only, under the payment's id as `tx_ref`. Its `data.link` is the page the payer pays
+  on (the payment's `next_url`); they come back to the charge's `return_url`. A card payer needs an email.
+  Flutterwave's id for the payment comes in its `charge.completed` webhook, which carries the secret hash as
+  `verif-hash`. That webhook is never believed: payments keep the id and verify the payment at
+  `/v3/transactions/{id}/verify`, and it succeeds only when its status, `tx_ref`, currency and full amount match.
+  Without the webhook a card payment cannot be checked, and expires.
 
 ## Setting it up
 
@@ -29,8 +36,12 @@ countries Flutterwave serves. Install it beside `siliconie-payments`, which find
 | `flutterwave.payouts` | send payouts through Flutterwave (off) |
 | `flutterwave.email_domain`, `.redirect_url` | the made-up payer email's domain; where a payer returns |
 | secret `flutterwave/webhook_secret` (platform) | the secret hash set in Flutterwave's dashboard |
+| `flutterwave.cards`, secret `flutterwave/secret_key` | take cards on the hosted checkout (off), with the account's secret key |
+| `flutterwave.standard_url`, `.checkout_minutes` | the v3 API (`https://api.flutterwave.com`); how long the card page stays open (60) |
 
 ## Not yet confirmed with Flutterwave
 
 - the live API address and the token address for your account;
-- the direct transfer's body for mobile money, and its webhook: payouts stay off until confirmed.
+- the direct transfer's body for mobile money, and its webhook: payouts stay off until confirmed;
+- the hosted checkout's customer phone field (both `phonenumber` and `phone_number` are sent), whether
+  `payment_options` `card` keeps the page to cards, and whether hosted checkout payments also send v4 webhooks.

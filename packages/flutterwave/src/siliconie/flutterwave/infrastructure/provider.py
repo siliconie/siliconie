@@ -1,13 +1,14 @@
-"""Flutterwave as a payment provider: mobile money charges (a customer, a payment method, then the charge), payouts
-to mobile wallets when ``flutterwave.payouts`` is on, and its webhooks at ``/hooks/payments.flutterwave``. Cards
-are not taken: that would put card numbers through the platform. Payments refund through ``pay_out``."""
+"""Flutterwave as a payment provider: mobile money charges (a customer, a payment method, then the charge), cards
+on Flutterwave's hosted checkout once ``flutterwave.cards`` is on (card numbers never reach the platform), payouts
+to mobile wallets when ``flutterwave.payouts`` is on, and its webhooks at ``/hooks/payments.flutterwave``.
+Payments refund through ``pay_out``."""
 from __future__ import annotations
 
 import logging
 from typing import Any
 
 from siliconie.kernel import Incoming, plugin
-from siliconie.payments.interface.providers import (FAILED, MOBILE_MONEY, SUCCEEDED, Charge, Check, Declined,
+from siliconie.payments.interface.providers import (CARD, FAILED, MOBILE_MONEY, SUCCEEDED, Charge, Check, Declined,
                                                     NotSetUp, Outcome, Payout, Provider, Started)
 
 from ..application import callbacks
@@ -55,7 +56,8 @@ def _started(data: dict[str, Any]) -> Started:
 @plugin("flutterwave")
 class Flutterwave(Provider):
     label = "Flutterwave"
-    methods = (MOBILE_MONEY,)
+    methods = (MOBILE_MONEY, CARD)
+    payout_methods = (MOBILE_MONEY,)
     payouts = True
     refunds = False
     callbacks = True
@@ -69,10 +71,54 @@ class Flutterwave(Provider):
     def ready(self, ctx: Any) -> bool:
         return account_for(ctx) is not None
 
+    def ready_for(self, ctx: Any, method: str) -> bool:
+        account = account_for(ctx)
+        return account is not None and (method != CARD or account.takes_cards)
+
+    def _card(self, account: Account, charge: Charge) -> Started:
+        if not account.takes_cards:
+            raise NotSetUp()
+        email = charge.account if "@" in charge.account else charge.payer.get("email", "")
+        phone = charge.payer.get("phone") or ("" if "@" in charge.account else charge.account)
+        if not email:
+            raise Declined("Flutterwave needs the payer's email to take a card.")
+        body = rules.checkout(account, charge.id, charge.amount, charge.currency, email, charge.payer.get("name", ""),
+                              phone, charge.description, charge.return_url)
+        try:
+            status, answer = client.standard(account, "POST", rules.CHECKOUT_PATH, body)
+        except OSError:
+            raise client.Failed(0, "Flutterwave gave no clear answer.") from None
+        if status >= 500:
+            raise client.Failed(status, rules.message_of(answer))
+        link = rules.checkout_link(answer) if 200 <= status < 300 else ""
+        if not link:
+            raise Declined(rules.message_of(answer) or "Flutterwave gave no page to pay the card on.")
+        return Started(next_url=link)  # Flutterwave's id for it comes with its webhook
+
+    def _verify(self, account: Account, payment: Check) -> Outcome | None:
+        theirs = rules.their_id(payment.provider_ref)
+        if not (theirs and account.secret_key):
+            return None
+        try:
+            status, answer = client.standard(account, "GET", rules.VERIFY_PATH.format(id=theirs))
+        except OSError:
+            return None
+        if status != 200:
+            return None
+        data = rules.data_of(answer)
+        found = rules.verified(data, payment.id, payment.amount, payment.currency)
+        if found is None:
+            return None
+        return Outcome(succeeded=found, id=payment.id, provider_ref=theirs,
+                       detail="" if found else rules.failure_of(data) if rules.state_of(data) is False
+                       else "Flutterwave's payment does not match this one.")
+
     def collect(self, ctx: Any, charge: Charge) -> Started:
         account = self._account(ctx)
         if charge.currency not in account.currencies:
             raise NotSetUp()
+        if charge.method == CARD:
+            return self._card(account, charge)
         country, local, network = _number(charge.account, charge.network)
         try:
             customer = _write(account, rules.CUSTOMERS, rules.customer(account, charge.id, country, local, ""),
@@ -110,6 +156,8 @@ class Flutterwave(Provider):
         if not payment.provider_ref:
             return None
         account = self._account(ctx)
+        if payment.method == CARD:
+            return self._verify(account, payment)
         path = (rules.CHARGES if payment.kind == "charge" else rules.TRANSFERS) + "/" + payment.provider_ref
         try:
             status, answer = client.call(account, "GET", path)

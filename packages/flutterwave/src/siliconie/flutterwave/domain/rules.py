@@ -6,6 +6,12 @@ customer (``/customers``), a payment method (``/payment-methods``, of type ``mob
 (``/charges``), whose ``reference`` is ours; a payout is a direct transfer (``/direct-transfers``). Each write
 carries ``X-Idempotency-Key``. A webhook is signed: base64 HMAC-SHA256 of the raw body with the secret hash, in
 the header ``flutterwave-signature``.
+
+Cards go through Flutterwave's hosted checkout, which its v4 documentation still serves from the v3 API with the
+account's secret key: ``POST /v3/payments`` under our id as ``tx_ref`` answers ``data.link``, the page where the
+payer pays. Flutterwave's own id for the payment comes in its ``charge.completed`` webhook, which carries the
+secret hash as ``verif-hash``; the payment is then verified at ``/v3/transactions/{id}/verify``: its status,
+``tx_ref``, currency and amount must all match.
 """
 from __future__ import annotations
 
@@ -20,6 +26,9 @@ from typing import Any, Mapping
 SANDBOX = "https://developersandbox-api.flutterwave.com"
 TOKEN_URL = "https://idp.flutterwave.com/realms/flutterwave/protocol/openid-connect/token"
 CUSTOMERS, METHODS, CHARGES, TRANSFERS = "/customers", "/payment-methods", "/charges", "/direct-transfers"
+STANDARD = "https://api.flutterwave.com"
+CHECKOUT_PATH, VERIFY_PATH = "/v3/payments", "/v3/transactions/{id}/verify"
+_THEIR_ID = re.compile(r"^[0-9]{1,20}$")
 
 SUCCEEDED = {"succeeded", "successful", "completed"}
 FAILED = {"failed", "declined", "cancelled", "canceled", "voided"}
@@ -53,6 +62,14 @@ class Account:
     payouts: bool = False
     email_domain: str = "example.com"
     redirect_url: str = ""
+    cards: bool = False
+    secret_key: str = ""  # the v3 secret key the hosted checkout takes; a secret: never log or show it
+    standard_url: str = STANDARD
+    checkout_minutes: int = 60
+
+    @property
+    def takes_cards(self) -> bool:
+        return bool(self.cards and self.secret_key and self.standard_url.startswith("https://"))
 
     @property
     def complete(self) -> bool:
@@ -116,6 +133,46 @@ def charge(account: Account, our: str, total: Decimal, currency: str, customer_i
     return body
 
 
+def checkout(account: Account, our: str, total: Decimal, currency: str, email: str, name: str, phone: str,
+             description: str, return_url: str) -> dict[str, Any]:
+    """The hosted checkout a card charge starts with: cards only, under our id."""
+    customer = {"email": email, "name": name or "Customer"}
+    if phone:
+        customer["phonenumber"] = customer["phone_number"] = phone  # its examples use both names
+    body: dict[str, Any] = {"tx_ref": our, "amount": amount(total), "currency": currency, "customer": customer,
+                            "payment_options": "card", "meta": {"payment": our},
+                            "customizations": {"title": (description or "Payment")[:100]},
+                            "configuration": {"session_duration": account.checkout_minutes}}
+    if return_url or account.redirect_url:
+        body["redirect_url"] = return_url or account.redirect_url
+    return body
+
+
+def checkout_link(answer: Any) -> str:
+    link = str(data_of(answer).get("link") or "").strip()
+    return link if link.startswith("https://") and len(link) <= 500 else ""
+
+
+def their_id(value: Any) -> str:
+    """Flutterwave's id for a hosted checkout payment: a number."""
+    text = str(value or "").strip()
+    return text if _THEIR_ID.match(text) else ""
+
+
+def verified(data: Mapping[str, Any], our: str, total: Decimal, currency: str) -> bool | None:
+    """What a verified hosted checkout payment says: True paid in full, False failed (or not ours to trust),
+    None not yet. A payment for less, in another currency or under another reference never counts."""
+    found = state_of(data)
+    if found is not True:
+        return found
+    try:
+        paid = Decimal(str(data.get("amount")))
+    except ArithmeticError:
+        return False
+    return (str(data.get("tx_ref") or "") == our and str(data.get("currency") or "").upper() == currency.upper()
+            and paid >= total)
+
+
 def transfer(our: str, total: Decimal, currency: str, country: str, network: str, local: str, name: str,
              description: str) -> dict[str, Any]:
     first, _, last = (name or "Recipient").partition(" ")
@@ -153,6 +210,11 @@ def failure_of(data: Mapping[str, Any]) -> str:
     if isinstance(processor, Mapping) and processor.get("message"):
         return str(processor["message"])[:200]
     return str(data.get("complete_message") or "Flutterwave says it failed.")[:200]
+
+
+def hashed(secret: str, given: str) -> bool:
+    """A hosted checkout webhook's ``verif-hash``: the secret hash itself."""
+    return bool(secret and given) and hmac.compare_digest(secret.encode(), given.encode())
 
 
 def signed(secret: str, body: bytes, signature: str) -> bool:

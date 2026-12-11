@@ -201,6 +201,15 @@ def _finish(ctx: Context, p: Payment, to: str, detail: str = "") -> None:
                                refund_of=p.refund_of))
 
 
+def note_ref(ctx: Context, payment_id: UUID, provider_ref: str) -> None:
+    """Keep the provider's id for a payment that had none, such as one a provider gives only once the payer
+    paid on its page, so that a check can ask by it."""
+    p = store().payments.locked(payment_id)
+    if p is not None and provider_ref and not p.provider_ref:
+        p.provider_ref = provider_ref[:100]
+        store().payments.save(p)
+
+
 def check(ctx: Context, payment_id: UUID, *, again: bool = True) -> Payment | None:
     """Ask a payment's provider what became of it. Without an answer, ask again later, less and less often,
     until the wait is over: then the payment expires."""
@@ -212,7 +221,8 @@ def check(ctx: Context, payment_id: UUID, *, again: bool = True) -> Payment | No
     if provider is not None:
         try:
             outcome = provider.check(ctx, Check(id=p.id.hex, kind=p.kind, provider_ref=p.provider_ref,
-                                                method=p.method, network=p.network))
+                                                method=p.method, network=p.network, amount=p.amount,
+                                                currency=p.currency))
         except Exception:
             log.warning("the payment provider %s could not check a payment", p.provider, exc_info=True)
     if outcome is not None:

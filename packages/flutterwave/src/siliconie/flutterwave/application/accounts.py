@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..domain.rules import SANDBOX, TOKEN_URL, Account
+from ..domain.rules import SANDBOX, STANDARD, TOKEN_URL, Account
 
 
 def _secret(ctx: Any, key: str) -> str:
@@ -24,7 +24,11 @@ def account_for(ctx: Any) -> Account | None:
                       token_url=_text(ctx, "flutterwave.token_url") or TOKEN_URL,
                       currencies=currencies or ("TZS",), payouts=bool(ctx.settings("flutterwave.payouts")),
                       email_domain=_text(ctx, "flutterwave.email_domain") or "example.com",
-                      redirect_url=_text(ctx, "flutterwave.redirect_url"))
+                      redirect_url=_text(ctx, "flutterwave.redirect_url"),
+                      cards=bool(ctx.settings("flutterwave.cards")),
+                      secret_key=_secret(ctx, "flutterwave.secret_key"),
+                      standard_url=(_text(ctx, "flutterwave.standard_url") or STANDARD).rstrip("/"),
+                      checkout_minutes=int(ctx.settings("flutterwave.checkout_minutes") or 60))
     return account if account.complete else None
 
 

@@ -82,6 +82,8 @@ class Check:
     provider_ref: str
     method: str
     network: str = ""
+    amount: Decimal = Decimal("0")  # what the payment is for, to compare with what the provider says moved
+    currency: str = ""
 
 
 @dataclass(frozen=True)
