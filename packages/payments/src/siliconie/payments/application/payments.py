@@ -8,6 +8,9 @@ whatever the provider sends; succeeding or failing raises ``payments.payment.suc
 
 A refund gives back part or all of a charge that succeeded, never more than is left. A provider that can refund
 does it; otherwise the money goes back as a payout to the account that paid.
+
+When the platform holds the place's money, the ledger follows each payment (see ``ledger``): a payout or refund
+is refused before it is sent when the place's balance, or the provider's float, is short.
 """
 from __future__ import annotations
 
@@ -23,7 +26,7 @@ from siliconie.kernel import Context, NotFound, jobs, new_id
 from ..domain import rules
 from ..domain.entities import (CHARGE, EXPIRED, FAILED, MOBILE_MONEY, OPEN, PAYOUT, REFUND, SENT, SUCCEEDED,
                                Payment)
-from . import routing
+from . import ledger, routing
 from .events import PaymentFailed, PaymentSucceeded
 from .ports import (Charge, Check, Declined, NotSetUp, Outcome, Payout, Refund, Started, now, providers,
                     refusals, store)
@@ -79,6 +82,7 @@ def pay_out(ctx: Context, amount: Any, account: str, *, method: str = MOBILE_MON
     p = _record(ctx, PAYOUT, amount, currency, method, account, network, name=name, purpose=purpose,
                 reference=reference, description=description, person=person)
     p.provider, provider = routing.carrier(ctx, PAYOUT, p.method, p.currency, p.network)
+    ledger.setting_aside(ctx, p)
     store().payments.add(p)
     _send(ctx, p, lambda: provider.pay_out(ctx, _payout(p)))
     return p
@@ -109,12 +113,14 @@ def refund(ctx: Context, charge_id: UUID, amount: Any = None, description: str =
     original = providers().get(charge.provider)
     if original is not None and original.refunds and routing.is_ready(ctx, original):
         p.provider = charge.provider
+        ledger.setting_aside(ctx, p)
         s.payments.add(p)
         _send(ctx, p, lambda: original.refund(ctx, Refund(
             id=p.id.hex, charge_id=charge.id.hex, charge_ref=charge.provider_ref, amount=p.amount,
             currency=p.currency, account=p.account, network=p.network, description=p.description)))
         return p
     p.provider, provider = routing.carrier(ctx, REFUND, p.method, p.currency, p.network, prefer=charge.provider)
+    ledger.setting_aside(ctx, p)
     s.payments.add(p)
     _send(ctx, p, lambda: provider.pay_out(ctx, _payout(p)))
     return p
@@ -162,6 +168,10 @@ def _finish(ctx: Context, p: Payment, to: str, detail: str = "") -> None:
     p.status, p.settled_at = to, now()
     p.detail = " ".join((detail or "").split())[:200] if to == FAILED else ""
     s.payments.save(p)
+    if to == SUCCEEDED and p.kind == CHARGE:
+        ledger.took(ctx, p)
+    elif to == FAILED and p.kind in (PAYOUT, REFUND):
+        ledger.gave_back(ctx, p)
     if p.kind == REFUND and to == SUCCEEDED and p.refund_of:
         charge = s.payments.locked(p.refund_of)
         if charge is not None:

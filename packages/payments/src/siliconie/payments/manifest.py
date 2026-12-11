@@ -8,7 +8,7 @@ from .application import events, personal
 from .application.ports import Provider, Store
 from .infrastructure.bridge import Callbacks
 from .infrastructure.store import DjangoStore
-from .interface import manage, member, platform
+from .interface import ledger, manage, member, platform
 from .messages import FIELD_MESSAGES, MESSAGES
 
 settings = Settings("payments", [
@@ -21,19 +21,19 @@ settings = Settings("payments", [
 
 manifest = Manifest(
     name="payments",
-    summary="Money taken in, paid out and refunded, through whichever payment providers are installed.",
+    summary="Money taken in, paid out and refunded through the installed providers, with a ledger of money held.",
     tier="supporting",
     categories=["payments", "payments.mobile_money", "payments.payouts"],
-    tags=["webhooks"],
+    tags=["webhooks", "ledger"],
     links={"source": "https://github.com/siliconie/siliconie",
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
     requires={"kernel": ">=0.3,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2"},
-    commands=[*member.OPERATIONS, *manage.OPERATIONS, *platform.OPERATIONS],
+    commands=[*member.OPERATIONS, *manage.OPERATIONS, *platform.OPERATIONS, *ledger.OPERATIONS],
     events=events.ALL,
     listeners=personal.LISTENERS,
     permissions=[*member.PERMISSIONS, *manage.PERMISSIONS, manage.LIMITS, *platform.PERMISSIONS,
-                 *manage.INTERNAL],
+                 *ledger.PERMISSIONS, *manage.INTERNAL],
     settings=settings,
     contracts=[Store, Provider],
     plugins=[DjangoStore, Callbacks],
@@ -45,7 +45,8 @@ manifest = Manifest(
     roles=[
         Role("everyone", "member", member.PERMISSIONS, label="Everyone signed in"),
         Role("owner", "manage", [*manage.PERMISSIONS, manage.LIMITS], label="Owner"),
-        Role("manager", "manage", [manage.READ, manage.COLLECT], label="Manager"),
+        Role("manager", "manage", [manage.READ, manage.COLLECT, manage.BALANCE], label="Manager"),
+        Role("treasurer", "platform", [*ledger.PERMISSIONS, *platform.PERMISSIONS], label="Treasurer"),
     ],
     messages=MESSAGES,
     field_messages=FIELD_MESSAGES,
@@ -56,6 +57,9 @@ manifest = Manifest(
         manage.PAY_OUT: _("Send money from this place"),
         manage.REFUND: _("Give money back from payments this place received"),
         manage.LIMITS: _("Choose the payment providers and currency used here"),
+        manage.BALANCE: _("See what the platform holds for this place"),
         platform.PROVIDERS: _("See the payment providers, and whether they are set up"),
+        ledger.READ: _("See the ledger: balances, float and postings"),
+        ledger.MANAGE: _("Hold places' money, record float, move money between balances and release suspense"),
     },
 )

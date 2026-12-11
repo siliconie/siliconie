@@ -38,3 +38,64 @@ class Payment(models.Model):
             models.Index(fields=["container_id", "purpose", "reference"], name="payments_purpose"),
             models.Index(fields=["person"], name="payments_person"),
         ]
+
+
+class Account(models.Model):
+    """A ledger account. Its balance is kept with it, and always equals the sum of its lines."""
+
+    id = models.UUIDField(primary_key=True, default=new_id, editable=False)
+    key = models.CharField(max_length=120, unique=True)
+    kind = models.CharField(max_length=12)
+    currency = models.CharField(max_length=3)
+    container_id = models.UUIDField()
+    provider = models.CharField(max_length=60, blank=True, default="")
+    balance = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    status = models.CharField(max_length=10, default="active")
+    created_at = models.DateTimeField(null=True)
+
+    class Meta:
+        db_table = "payments_account"
+        indexes = [models.Index(fields=["container_id", "kind"], name="payments_account_place")]
+
+
+class Posting(models.Model):
+    id = models.UUIDField(primary_key=True, default=new_id, editable=False)
+    key = models.CharField(max_length=160, unique=True)
+    kind = models.CharField(max_length=12)
+    currency = models.CharField(max_length=3)
+    container_id = models.UUIDField(null=True, blank=True)
+    payment_id = models.UUIDField(null=True, blank=True)
+    reverses = models.UUIDField(null=True, blank=True)
+    reversed_by = models.UUIDField(null=True, blank=True)
+    reference = models.CharField(max_length=100, blank=True, default="")
+    memo = models.CharField(max_length=200, blank=True, default="")
+    created_by = models.UUIDField(null=True, blank=True)
+    created_at = models.DateTimeField(null=True)
+
+    class Meta:
+        db_table = "payments_posting"
+        indexes = [models.Index(fields=["container_id", "-id"], name="payments_posting_place"),
+                   models.Index(fields=["payment_id"], name="payments_posting_payment")]
+
+
+class Line(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    posting = models.ForeignKey(Posting, on_delete=models.PROTECT, related_name="lines")
+    account_id = models.UUIDField()
+    amount = models.DecimalField(max_digits=18, decimal_places=2)
+    balance_after = models.DecimalField(max_digits=18, decimal_places=2)
+
+    class Meta:
+        db_table = "payments_line"
+        indexes = [models.Index(fields=["account_id", "-id"], name="payments_line_account")]
+
+
+class Custody(models.Model):
+    """A place whose money the platform holds."""
+
+    container_id = models.UUIDField(primary_key=True)
+    since = models.DateTimeField(null=True)
+    by = models.UUIDField(null=True, blank=True)
+
+    class Meta:
+        db_table = "payments_custody"

@@ -7,12 +7,15 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from django.db import IntegrityError, transaction
 from django.db.models import Q, Sum
+from django.utils import timezone
 
 from siliconie.kernel import plugin
 
 from ..application.ports import Store
 from ..domain import entities as e
+from ..domain import ledger as g
 from ..domain.rules import mask
 from . import models as m
 
@@ -79,7 +82,120 @@ class Payments:
         return changed + m.Payment.objects.filter(created_by=person_id).update(created_by=None)
 
 
+def _account(row: m.Account) -> g.Account:
+    return g.Account(**{f.name: getattr(row, f.name) for f in fields(g.Account)})
+
+
+def _posting(row: m.Posting, lines: list[m.Line] | None = None) -> g.Posting:
+    found = lines if lines is not None else list(row.lines.order_by("id"))
+    values = {f.name: getattr(row, f.name) for f in fields(g.Posting) if f.name != "lines"}
+    return g.Posting(lines=[g.Line(x.account_id, x.amount, x.balance_after) for x in found], **values)
+
+
+class Ledger:
+    def account(self, key: str) -> g.Account | None:
+        row = m.Account.objects.filter(key=key).first()
+        return None if row is None else _account(row)
+
+    def account_by_id(self, account_id: UUID) -> g.Account | None:
+        row = m.Account.objects.filter(id=account_id).first()
+        return None if row is None else _account(row)
+
+    def open(self, account: g.Account) -> g.Account:
+        values = {f.name: getattr(account, f.name) for f in fields(account) if f.name not in ("id", "key")}
+        try:
+            with transaction.atomic():
+                row, _ = m.Account.objects.get_or_create(key=account.key, defaults={"id": account.id, **values})
+        except IntegrityError:  # someone opened it at the same moment
+            row = m.Account.objects.get(key=account.key)
+        return _account(row)
+
+    def locked(self, account_ids: list[UUID]) -> dict[UUID, g.Account]:
+        rows = m.Account.objects.select_for_update().filter(id__in=set(account_ids)).order_by("id")
+        return {row.id: _account(row) for row in rows}
+
+    def set_status(self, account_id: UUID, status: str) -> None:
+        m.Account.objects.filter(id=account_id).update(status=status)
+
+    def accounts(self, *, kind: str | None = None, currency: str | None = None,
+                 container_id: UUID | None = None, provider: str | None = None) -> list[g.Account]:
+        rows = m.Account.objects.all()
+        for name, value in (("kind", kind), ("currency", currency), ("container_id", container_id),
+                            ("provider", provider)):
+            if value is not None:
+                rows = rows.filter(**{name: value})
+        return [_account(r) for r in rows.order_by("kind", "currency", "key")[:1000]]
+
+    def posting(self, key: str) -> g.Posting | None:
+        row = m.Posting.objects.filter(key=key).first()
+        return None if row is None else _posting(row)
+
+    def posting_by_id(self, posting_id: UUID) -> g.Posting | None:
+        row = m.Posting.objects.filter(id=posting_id).first()
+        return None if row is None else _posting(row)
+
+    def write(self, posting: g.Posting, balances: dict[UUID, Decimal]) -> None:
+        values = {f.name: getattr(posting, f.name) for f in fields(posting) if f.name not in ("id", "lines")}
+        row = m.Posting.objects.create(id=posting.id, **values)
+        m.Line.objects.bulk_create([m.Line(posting=row, account_id=x.account_id, amount=x.amount,
+                                           balance_after=x.balance_after) for x in posting.lines])
+        for account_id, balance in balances.items():
+            m.Account.objects.filter(id=account_id).update(balance=balance)
+
+    def mark_reversed(self, posting_id: UUID, by: UUID) -> None:
+        m.Posting.objects.filter(id=posting_id).update(reversed_by=by)
+
+    def postings(self, before: str | None, limit: int, *, account_id: UUID | None = None,
+                 container_id: UUID | None = None, payment_id: UUID | None = None) -> list[g.Posting]:
+        rows = m.Posting.objects.all()
+        if account_id is not None:
+            rows = rows.filter(lines__account_id=account_id).distinct()
+        if container_id is not None:
+            rows = rows.filter(container_id=container_id)
+        if payment_id is not None:
+            rows = rows.filter(payment_id=payment_id)
+        if before:
+            rows = rows.filter(id__lt=before)
+        return [_posting(r) for r in rows.order_by("-id").prefetch_related("lines")[:limit]]
+
+    def lines_of(self, account_id: UUID, before: int | None, limit: int) -> list[g.Entry]:
+        rows = m.Line.objects.filter(account_id=account_id).select_related("posting")
+        if before:
+            rows = rows.filter(id__lt=before)
+        return [g.Entry(x.id, _posting(x.posting, []), g.Line(x.account_id, x.amount, x.balance_after))
+                for x in rows.order_by("-id")[:limit]]
+
+    def unbalanced(self, limit: int) -> list[tuple[UUID, Decimal]]:
+        rows = (m.Line.objects.values("posting_id").annotate(total=Sum("amount")).exclude(total=0)
+                .order_by("posting_id")[:limit])
+        return [(r["posting_id"], r["total"]) for r in rows]
+
+    def drifted(self, limit: int) -> list[tuple[UUID, Decimal, Decimal]]:
+        out = []
+        sums = dict(m.Line.objects.values_list("account_id").annotate(total=Sum("amount")))
+        for row in m.Account.objects.order_by("id"):
+            total = sums.get(row.id) or Decimal("0")
+            if total != row.balance:
+                out.append((row.id, row.balance, total))
+                if len(out) >= limit:
+                    break
+        return out
+
+    def in_custody(self, container_id: UUID) -> bool:
+        return m.Custody.objects.filter(container_id=container_id).exists()
+
+    def set_custody(self, container_id: UUID, held: bool, by: UUID | None) -> None:
+        if held:
+            m.Custody.objects.get_or_create(container_id=container_id, defaults={"since": timezone.now(), "by": by})
+        else:
+            m.Custody.objects.filter(container_id=container_id).delete()
+
+    def custody(self) -> list[UUID]:
+        return list(m.Custody.objects.order_by("since").values_list("container_id", flat=True))
+
+
 @plugin("django", default=True)
 class DjangoStore(Store):
     def __init__(self) -> None:
         self.payments = Payments()
+        self.ledger = Ledger()

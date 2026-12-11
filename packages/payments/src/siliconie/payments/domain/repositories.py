@@ -6,6 +6,7 @@ from typing import Protocol
 from uuid import UUID
 
 from .entities import Payment
+from .ledger import Account, Entry, Posting
 
 
 class Payments(Protocol):
@@ -25,3 +26,33 @@ class Payments(Protocol):
     def of_person(self, person_id: UUID, limit: int = 10000) -> list[Payment]: ...
     def forget_person(self, person_id: UUID) -> int:
         """Stop saying who paid or was paid, and hide their number."""
+
+
+class Ledger(Protocol):
+    def account(self, key: str) -> Account | None: ...
+    def account_by_id(self, account_id: UUID) -> Account | None: ...
+    def open(self, account: Account) -> Account:
+        """Add the account, or answer the one already under its key (two at once still make one)."""
+    def locked(self, account_ids: list[UUID]) -> dict[UUID, Account]:
+        """The accounts, locked until the transaction ends, always in the same order so two postings cannot
+        wait on each other."""
+    def set_status(self, account_id: UUID, status: str) -> None: ...
+    def accounts(self, *, kind: str | None = None, currency: str | None = None,
+                 container_id: UUID | None = None, provider: str | None = None) -> list[Account]: ...
+    def posting(self, key: str) -> Posting | None: ...
+    def posting_by_id(self, posting_id: UUID) -> Posting | None: ...
+    def write(self, posting: Posting, balances: dict[UUID, Decimal]) -> None:
+        """Add the posting and its lines, and set the accounts' new balances, together."""
+    def mark_reversed(self, posting_id: UUID, by: UUID) -> None: ...
+    def postings(self, before: str | None, limit: int, *, account_id: UUID | None = None,
+                 container_id: UUID | None = None, payment_id: UUID | None = None) -> list[Posting]:
+        """Newest first, with an id before ``before``."""
+    def lines_of(self, account_id: UUID, before: int | None, limit: int) -> list[Entry]:
+        """An account's lines, newest first."""
+    def unbalanced(self, limit: int) -> list[tuple[UUID, Decimal]]:
+        """Postings whose lines do not add up to zero, with what they add up to."""
+    def drifted(self, limit: int) -> list[tuple[UUID, Decimal, Decimal]]:
+        """Accounts whose balance is not the sum of their lines: the balance and the sum."""
+    def in_custody(self, container_id: UUID) -> bool: ...
+    def set_custody(self, container_id: UUID, held: bool, by: UUID | None) -> None: ...
+    def custody(self) -> list[UUID]: ...

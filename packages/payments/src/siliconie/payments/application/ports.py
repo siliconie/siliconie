@@ -13,7 +13,7 @@ from siliconie.kernel import Contract, Incoming, Invalid, Mode, contract, regist
 
 from ..domain.entities import SENT
 from ..domain.errors import Rejected
-from ..domain.repositories import Payments
+from ..domain.repositories import Ledger, Payments
 
 
 @contract
@@ -24,6 +24,7 @@ class Store(Contract):
     mode = Mode.ONE
 
     payments: Payments
+    ledger: Ledger
 
 
 @dataclass(frozen=True)

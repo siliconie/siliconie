@@ -32,6 +32,22 @@ ready that takes it. It also takes each provider's answers, and settles every pa
 - **Personal data.** A person's export lists the payments they made or received. A place must keep its payments as
   records, so closing an account forgets the person and hides their number, but keeps the amounts and dates.
 
+## The ledger: holding places' money
+
+By default each place's money goes straight through its providers and the platform keeps no balance. When the
+platform collects for places with its own provider accounts, as an aggregator does, platform staff put a place
+in custody (`payments.custody.set`). From then on:
+
+- a charge that succeeds credits the place's balance, and the provider's float goes up by as much;
+- a payout or refund is taken from the balance before it is sent, and refused if the balance or the provider's
+  float is short; if it fails, the money returns to the balance;
+- a charge for a place whose balance is frozen lands in suspense, until staff release it.
+
+Every movement is a double-entry posting whose lines add up to zero, written once under its key. Staff record
+float they put in or took out at a provider, or moved between providers (one posting per reference, such as a
+deposit slip's number), move money between balances (such as a fee), and reverse what they posted.
+`payments.ledger.check` reports any posting that does not add up and any balance that differs from its lines.
+
 ## Writing a provider
 
 A provider is a package with a plug-in of `payments.provider`; see `siliconie.payments.interface.providers`:
@@ -72,3 +88,5 @@ else for a failure worth trying again.
 | `payments.place.collect` | owners and managers |
 | `payments.place.pay_out`, `.refund` | owners |
 | `payments.provider.list` | platform staff |
+| `payments.balance.show`, `.statement` | a place's owners and managers |
+| `payments.custody.*`, `payments.ledger.*`, `payments.float.*`, `payments.suspense.release` | platform staff (the treasurer role) |

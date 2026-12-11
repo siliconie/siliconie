@@ -4,6 +4,20 @@ from django.utils.translation import gettext_lazy as _
 MESSAGES = {
     "payment_not_found": _("There is no such payment."),
     "payments_not_set_up": _("No payment provider here takes this kind of payment yet."),
+    "ledger_account_not_found": _("There is no such ledger account."),
+    "posting_not_found": _("There is no such posting."),
+    "posting_key_used": _("A different posting was already recorded under this reference."),
+    "posting_not_reversible": _("This posting follows a payment, so it cannot be undone by hand."),
+    "posting_reversed": _("This posting was already undone."),
+    "place_not_found": _("There is no such place."),
+    "payment_provider_not_found": _("There is no such payment provider."),
+    "same_provider": _("Choose two different providers."),
+    "transfer_not_allowed": _("Money moves this way only between two different balances: a place's, the fees or "
+                              "suspense."),
+    "nothing_held": _("Nothing from this payment is held in suspense."),
+    "invalid_account_status": _("Choose active, frozen or closed."),
+    "account_already_closed": _("This account is closed for good."),
+    "account_not_empty": _("Only an account with nothing in it can be closed."),
 }
 
 FIELD_MESSAGES = {
@@ -16,4 +30,11 @@ FIELD_MESSAGES = {
     "too_long": _("This is too long."),
     "not_refundable": _("Only a payment that was received can be given back."),
     "refund_too_large": _("That is more than is left to give back from this payment."),
+    "currency_mismatch": _("Every account in a posting must be in its currency."),
+    "unbalanced_posting": _("A posting's amounts must add up to zero."),
+    "account_closed": _("This account is closed."),
+    "account_frozen": _("This account is frozen: nothing goes in or out."),
+    "insufficient_balance": _("There is not enough money in the balance for this."),
+    "insufficient_float": _("The provider does not hold enough of the platform's money for this. Fund it first."),
+    "invalid_ledger_reference": _("Give a reference of at most 100 characters, such as the deposit slip's number."),
 }

@@ -1,0 +1,252 @@
+"""The ledger's use cases: open accounts, post, reverse; follow a place's payments while the platform holds its
+money; record float the platform moves at providers; and check that the books add up.
+
+Custody. The platform holds a place's money once platform staff put the place in custody: from then on, a charge
+that succeeds credits the place's balance (and debits the provider's account: float went up), and a payout or a
+refund draws on the balance before it goes to the provider. A payout that fails gives the money back to the
+balance; one whose answer never came keeps it set aside until the answer comes. A charge for a place whose
+balance is frozen lands in suspense, for staff to release.
+"""
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+from siliconie.kernel import Conflict, Context, NotFound, new_id
+
+from ..domain import ledger as g
+from ..domain import rules
+from ..domain.entities import Payment
+from ..domain.errors import Rejected
+from .ports import now, providers, refusals, store
+
+PAGE_MOST = 200
+
+
+# -- accounts ------------------------------------------------------------------
+
+def _open(key: str, kind: str, currency: str, container: UUID, provider: str = "") -> g.Account:
+    found = store().ledger.account(key)
+    if found is not None:
+        return found
+    return store().ledger.open(g.Account(id=new_id(), key=key, kind=kind, currency=currency, container_id=container,
+                                         provider=provider, created_at=now()))
+
+
+def held(place: UUID, currency: str) -> g.Account:
+    return _open(g.held_key(place, currency), g.HELD, currency, place)
+
+
+def at_provider(ctx: Context, provider: str, currency: str) -> g.Account:
+    return _open(g.provider_key(provider, currency), g.PROVIDER, currency, ctx.container.root, provider)
+
+
+def platform(ctx: Context, kind: str, currency: str) -> g.Account:
+    return _open(g.platform_key(kind, currency), kind, currency, ctx.container.root)
+
+
+def account(account_id: UUID) -> g.Account:
+    found = store().ledger.account_by_id(account_id)
+    if found is None:
+        raise NotFound(code="ledger_account_not_found")
+    return found
+
+
+# -- posting -------------------------------------------------------------------
+
+def post(ctx: Context, key: str, kind: str, currency: str, lines: list[tuple[g.Account, Decimal]], *,
+         place: UUID | None = None, payment: UUID | None = None, reverses: UUID | None = None,
+         reference: str = "", memo: str = "") -> g.Posting:
+    """Write a posting once. Written again under its key, it answers the first; a different posting under a key
+    already used is refused."""
+    ledger = store().ledger
+    with refusals():
+        g.check_lines(lines, currency)
+    found = ledger.posting(key)
+    if found is not None:
+        if not g.same(found, kind, lines):
+            raise Conflict(code="posting_key_used")
+        return found
+    locked = ledger.locked([a.id for a, _ in lines])
+    balances: dict[UUID, Decimal] = {}
+    written: list[g.Line] = []
+    with refusals():
+        for a, amount in lines:
+            current = locked[a.id]
+            current.balance = balances.get(a.id, current.balance)
+            balances[a.id] = g.check_movement(current, amount)
+            written.append(g.Line(a.id, amount, balances[a.id]))
+    posting = g.Posting(id=new_id(), key=key, kind=kind, currency=currency, lines=written, container_id=place,
+                        payment_id=payment, reverses=reverses, reference=reference[:100], memo=memo[:200],
+                        created_by=ctx.actor.id if ctx.actor.kind in ("person", "service") else None,
+                        created_at=now())
+    ledger.write(posting, balances)
+    return posting
+
+
+def reverse(ctx: Context, posting_id: UUID, memo: str = "") -> g.Posting:
+    """Undo a posting staff made, by posting its opposite. Payments' own postings follow their payments."""
+    ledger = store().ledger
+    original = ledger.posting_by_id(posting_id)
+    if original is None:
+        raise NotFound(code="posting_not_found")
+    if original.kind not in g.REVERSIBLE:
+        raise Conflict(code="posting_not_reversible")
+    if original.reversed_by is not None:
+        raise Conflict(code="posting_reversed")
+    lines = [(account(a), amount) for a, amount in g.reversed_lines(original)]
+    done = post(ctx, f"reversal:{original.id}", g.REVERSAL, original.currency, lines, place=original.container_id,
+                reverses=original.id, memo=memo or f"Reverses {original.kind}")
+    ledger.mark_reversed(original.id, done.id)
+    return done
+
+
+def _amount(value: Any) -> Decimal:
+    with refusals():
+        return rules.clean_amount(value)
+
+
+def _currency(value: str) -> str:
+    with refusals():
+        return rules.clean_currency(value)
+
+
+def _reference(value: str) -> str:
+    text = " ".join((value or "").split())
+    if not text or len(text) > 100:
+        raise Rejected("reference", "invalid_ledger_reference")
+    return text
+
+
+# -- custody: a place's payments ---------------------------------------------
+
+def in_custody(place: UUID) -> bool:
+    return store().ledger.in_custody(place)
+
+
+def set_custody(ctx: Context, place: UUID, held_: bool) -> None:
+    store().ledger.set_custody(place, held_, ctx.actor.id if ctx.actor.kind == "person" else None)
+
+
+def took(ctx: Context, p: Payment) -> g.Posting | None:
+    """A charge succeeded: the provider holds more for us, and the place has more with us."""
+    if not in_custody(p.container_id):
+        return None
+    source = at_provider(ctx, p.provider, p.currency)
+    to = held(p.container_id, p.currency)
+    if not g.accepts_credit(to):
+        to = platform(ctx, g.SUSPENSE, p.currency)
+        return post(ctx, f"payment:{p.id}:in", g.HOLD, p.currency, [(source, -p.amount), (to, p.amount)],
+                    place=p.container_id, payment=p.id, memo="Held: the place's balance takes nothing in")
+    return post(ctx, f"payment:{p.id}:in", g.PAYMENT, p.currency, [(source, -p.amount), (to, p.amount)],
+                place=p.container_id, payment=p.id, memo=p.description)
+
+
+def setting_aside(ctx: Context, p: Payment) -> g.Posting | None:
+    """A payout or refund is about to go: take it from the place's balance, onto the provider's account. Refused
+    when the balance or the provider's float is short, before anything is sent."""
+    if not in_custody(p.container_id):
+        return None
+    lines = [(held(p.container_id, p.currency), -p.amount), (at_provider(ctx, p.provider, p.currency), p.amount)]
+    return post(ctx, f"payment:{p.id}:out", g.PAYOUT, p.currency, lines, place=p.container_id, payment=p.id,
+                memo=p.description)
+
+
+def gave_back(ctx: Context, p: Payment) -> g.Posting | None:
+    """A payout or refund failed: what was set aside returns to the place's balance."""
+    out = store().ledger.posting(f"payment:{p.id}:out")
+    if out is None:
+        return None
+    lines = [(account(a), amount) for a, amount in g.reversed_lines(out)]
+    return post(ctx, f"payment:{p.id}:return", g.RETURN, p.currency, lines, place=p.container_id, payment=p.id,
+                reverses=out.id, memo="The payout failed")
+
+
+# -- the platform's float, suspense and transfers ---------------------------
+
+def fund(ctx: Context, provider: str, currency: str, amount: Any, reference: str, memo: str = "") -> g.Posting:
+    """Money the platform put into its account at a provider, such as a bank deposit, so payouts can go."""
+    if provider not in providers():
+        raise NotFound(code="payment_provider_not_found")
+    with refusals():
+        currency, total, reference = _currency(currency), _amount(amount), _reference(reference)
+    return post(ctx, f"fund:{reference}", g.FUND, currency,
+                [(at_provider(ctx, provider, currency), -total), (platform(ctx, g.TREASURY, currency), total)],
+                reference=reference, memo=memo)
+
+
+def withdraw(ctx: Context, provider: str, currency: str, amount: Any, reference: str, memo: str = "") -> g.Posting:
+    """Money the platform took out of its account at a provider, such as a settlement to its bank."""
+    with refusals():
+        currency, total, reference = _currency(currency), _amount(amount), _reference(reference)
+    return post(ctx, f"withdraw:{reference}", g.WITHDRAW, currency,
+                [(at_provider(ctx, provider, currency), total), (platform(ctx, g.TREASURY, currency), -total)],
+                reference=reference, memo=memo)
+
+
+def move(ctx: Context, source: str, target: str, currency: str, amount: Any, reference: str,
+         memo: str = "") -> g.Posting:
+    """Float the platform moved from one provider to another."""
+    if source == target:
+        raise Conflict(code="same_provider")
+    with refusals():
+        currency, total, reference = _currency(currency), _amount(amount), _reference(reference)
+    return post(ctx, f"move:{reference}", g.MOVE, currency,
+                [(at_provider(ctx, source, currency), total), (at_provider(ctx, target, currency), -total)],
+                reference=reference, memo=memo)
+
+
+def transfer(ctx: Context, source: UUID, target: UUID, amount: Any, reference: str, memo: str = "") -> g.Posting:
+    """Money moved between two balances the platform keeps: a place's, the fees' or suspense. Providers' and the
+    treasury's accounts move only with float."""
+    a, b = account(source), account(target)
+    if a.id == b.id or {a.kind, b.kind} & {g.PROVIDER, g.TREASURY}:
+        raise Conflict(code="transfer_not_allowed")
+    with refusals():
+        total, reference = _amount(amount), _reference(reference)
+    place = a.container_id if a.kind == g.HELD else b.container_id if b.kind == g.HELD else None
+    return post(ctx, f"transfer:{reference}", g.TRANSFER, a.currency, [(a, -total), (b, total)], place=place,
+                reference=reference, memo=memo)
+
+
+def release(ctx: Context, payment_id: UUID, memo: str = "") -> g.Posting:
+    """Credit a charge held in suspense to its place's balance, now that it may take it."""
+    hold = store().ledger.posting(f"payment:{payment_id}:in")
+    if hold is None or hold.kind != g.HOLD or hold.container_id is None:
+        raise NotFound(code="nothing_held")
+    amount = max(line.amount for line in hold.lines)
+    lines = [(platform(ctx, g.SUSPENSE, hold.currency), -amount), (held(hold.container_id, hold.currency), amount)]
+    return post(ctx, f"release:{payment_id}", g.RELEASE, hold.currency, lines, place=hold.container_id,
+                payment=payment_id, memo=memo or "Released from suspense")
+
+
+def set_status(ctx: Context, account_id: UUID, status: str) -> g.Account:
+    if status not in g.ACCOUNT_STATUSES:
+        raise Conflict(code="invalid_account_status")
+    a = account(account_id)
+    if a.status == g.CLOSED:
+        raise Conflict(code="account_already_closed")
+    if status == g.CLOSED and a.balance != g.ZERO:
+        raise Conflict(code="account_not_empty")
+    store().ledger.set_status(a.id, status)
+    return account(a.id)
+
+
+# -- reading -------------------------------------------------------------------
+
+def balances(place: UUID) -> list[g.Account]:
+    return store().ledger.accounts(kind=g.HELD, container_id=place)
+
+
+def statement(account_id: UUID, before: str | None, limit: int):
+    return store().ledger.lines_of(account_id, int(before) if before else None, min(limit, PAGE_MOST))
+
+
+def check() -> dict[str, Any]:
+    """Whether the books add up: every posting to zero, and every balance to its lines. It only reports."""
+    ledger = store().ledger
+    unbalanced, drifted = ledger.unbalanced(50), ledger.drifted(50)
+    return {"balanced": not unbalanced and not drifted, "checked_at": now(),
+            "unbalanced_postings": [{"posting": p, "sum": str(total)} for p, total in unbalanced],
+            "drifted_accounts": [{"account": a, "balance": str(b), "lines": str(total)} for a, b, total in drifted]}

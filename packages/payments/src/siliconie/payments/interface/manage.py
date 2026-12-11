@@ -17,7 +17,8 @@ READ = "payments.place.read"
 COLLECT = "payments.collect"
 PAY_OUT = "payments.pay_out"
 REFUND = "payments.refund"
-PERMISSIONS = [READ, COLLECT, PAY_OUT, REFUND]
+BALANCE = "payments.balance.read"
+PERMISSIONS = [READ, COLLECT, PAY_OUT, REFUND, BALANCE]
 LIMITS = "payments.limits"  # to choose the providers and currency a place uses
 INTERNAL = ["payments.payment.check"]
 
@@ -119,4 +120,32 @@ def check(ctx: Context, data: One) -> dict[str, Any]:
     return {"status": p.status if p else None}
 
 
-OPERATIONS = [listing, show, collect, pay_out, refund, check_now, check]
+@query("payments.balance.show", permission=BALANCE, audiences=MANAGE)
+def balance(ctx: Context) -> dict[str, Any]:
+    """What the platform holds for this place, in each currency, and whether it holds the place's money now."""
+    from ..application import ledger
+
+    return {"held": ledger.in_custody(ctx.container.id),
+            "items": [shapes.balance(a) for a in ledger.balances(ctx.container.id)]}
+
+
+@dataclass
+class Statement(Page):
+    currency: str = ""  # empty: this place's currency
+
+
+@query("payments.balance.statement", permission=BALANCE, audiences=MANAGE)
+def statement(ctx: Context, data: Statement) -> dict[str, Any]:
+    """This place's balance, line by line, newest first."""
+    from ..application import ledger
+    from ..application.ports import store
+    from ..domain.ledger import held_key
+
+    found = store().ledger.account(held_key(ctx.container.id, payments.currency_of(ctx, data.currency.upper())))
+    if found is None:
+        return {"items": [], "next": None}
+    return page_of(ctx, lambda before, limit: ledger.statement(found.id, before, limit), data,
+                   shapes.statement_line)
+
+
+OPERATIONS = [listing, show, collect, pay_out, refund, check_now, check, balance, statement]
