@@ -1,10 +1,11 @@
 from django.core import mail
 from django.utils import timezone
 
-from siliconie.kernel import SYSTEM, Address, ConfigurationError, Context, Forbidden, Invalid, jobs, new_id, registry
+from siliconie.kernel import (SYSTEM, Address, ConfigurationError, Context, Forbidden, Invalid, NotEntitled, jobs,
+                              new_id, registry)
 from siliconie.kernel.delivery import Console, render, send
 from siliconie.kernel.models import Job
-from siliconie.kernel.testing import KernelTestCase
+from siliconie.kernel.testing import KernelTestCase, Unlicensed
 
 
 class Delivery(KernelTestCase):
@@ -62,3 +63,13 @@ class Delivery(KernelTestCase):
                       token=token, container=self.org)
         self.assertEqual(caught.exception.code, "internal_operation")
         self.assertEqual(mail.outbox, [])
+
+    def test_internal_jobs_run_whatever_the_licence(self):
+        token, actor = self.auth.issue()
+        self.grants.grant(actor, "sample.note.create", self.org)
+        send(self.ctx(), Address("email", "asha@example.com"), "sample.welcome", {"name": "Asha", "code": "x"})
+        with registry.use("kernel.entitlements", Unlicensed()):
+            with self.assertRaises(NotEntitled):
+                self.call("sample.note.create", {"title": "x"}, token=token, container=self.org)
+            jobs.run_due()
+        self.assertEqual([m.to for m in mail.outbox], [["asha@example.com"]])

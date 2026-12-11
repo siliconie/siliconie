@@ -116,7 +116,10 @@ def execute(request: Request, *, system: bool = False) -> Response:
         if op.internal and not actor.system:
             raise Forbidden(_("Only the system runs this operation."), code="internal_operation")
         decision = authorize(ctx, op.permission, resource)                              # 6
-        _entitle(ctx, op)
+        if not op.internal:
+            # A licence decides what people may use. Internal operations only finish work that something
+            # entitled started, such as removing a deleted file's bytes, so they run whatever the licence.
+            _entitle(ctx, op)
 
         with transaction.atomic():                                                      # 7
             isolate(ctx)

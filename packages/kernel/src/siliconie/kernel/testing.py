@@ -13,8 +13,8 @@ from uuid import UUID
 
 from django.test import SimpleTestCase, TestCase
 
-from .contracts import (ALLOW, Authentication, Authorizer, ContainerDirectory, Credentials, Decision, plugin,
-                        registry)
+from .contracts import (ALLOW, Authentication, Authorizer, ContainerDirectory, Credentials, Decision, Entitlements,
+                        plugin, registry)
 from .errors import Unauthenticated
 from .ids import new_id
 from .operations import operations
@@ -82,6 +82,14 @@ class GrantAuthorizer(Authorizer):
         if (None, permission, ctx.container.id) in self.grants:
             return ALLOW
         return None
+
+
+@plugin("unlicensed")
+class Unlicensed(Entitlements):
+    """Entitles nothing: every operation outside the licence."""
+
+    def entitled(self, ctx: Any, operation: str) -> bool | None:
+        return False
 
 
 @plugin("refuse")
