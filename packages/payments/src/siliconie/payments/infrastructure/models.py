@@ -21,6 +21,7 @@ class Payment(models.Model):
     description = models.CharField(max_length=200, blank=True, default="")
     refund_of = models.UUIDField(null=True, blank=True)
     refunded = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    fee = models.DecimalField(max_digits=15, decimal_places=2, default=0)
     person = models.UUIDField(null=True, blank=True)
     created_by = models.UUIDField(null=True, blank=True)
     detail = models.CharField(max_length=200, blank=True, default="")
@@ -99,3 +100,23 @@ class Custody(models.Model):
 
     class Meta:
         db_table = "payments_custody"
+
+
+class FeeRule(models.Model):
+    id = models.UUIDField(primary_key=True, default=new_id, editable=False)
+    direction = models.CharField(max_length=10)
+    provider = models.CharField(max_length=60, blank=True, default="")
+    method = models.CharField(max_length=20, blank=True, default="")
+    currency = models.CharField(max_length=3, blank=True, default="")
+    container_id = models.UUIDField(null=True, blank=True)
+    percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    flat = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    least = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    most = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    updated_by = models.UUIDField(null=True, blank=True)
+    updated_at = models.DateTimeField(null=True)
+
+    class Meta:
+        db_table = "payments_fee_rule"
+        constraints = [models.UniqueConstraint(fields=["direction", "provider", "method", "currency", "container_id"],
+                                               nulls_distinct=False, name="payments_fee_rule_one")]

@@ -15,6 +15,7 @@ from siliconie.kernel import plugin
 
 from ..application.ports import Store
 from ..domain import entities as e
+from ..domain import fees as f
 from ..domain import ledger as g
 from ..domain.rules import mask
 from . import models as m
@@ -194,8 +195,34 @@ class Ledger:
         return list(m.Custody.objects.order_by("since").values_list("container_id", flat=True))
 
 
+class Fees:
+    KEY = ("direction", "provider", "method", "currency", "container_id")
+
+    @staticmethod
+    def _rule(row: m.FeeRule) -> f.FeeRule:
+        return f.FeeRule(**{x.name: getattr(row, x.name) for x in fields(f.FeeRule)})
+
+    def all(self, direction: str | None = None) -> list[f.FeeRule]:
+        rows = m.FeeRule.objects.all() if direction is None else m.FeeRule.objects.filter(direction=direction)
+        return [self._rule(r) for r in rows.order_by("direction", "provider", "method", "currency", "id")[:1000]]
+
+    def get(self, rule_id: UUID) -> f.FeeRule | None:
+        row = m.FeeRule.objects.filter(id=rule_id).first()
+        return None if row is None else self._rule(row)
+
+    def put(self, rule: f.FeeRule) -> f.FeeRule:
+        key = {k: getattr(rule, k) for k in self.KEY}
+        values = {x.name: getattr(rule, x.name) for x in fields(rule) if x.name not in ("id", *self.KEY)}
+        row, _ = m.FeeRule.objects.update_or_create(**key, defaults=values, create_defaults={"id": rule.id, **values})
+        return self._rule(row)
+
+    def remove(self, rule_id: UUID) -> bool:
+        return m.FeeRule.objects.filter(id=rule_id).delete()[0] > 0
+
+
 @plugin("django", default=True)
 class DjangoStore(Store):
     def __init__(self) -> None:
         self.payments = Payments()
         self.ledger = Ledger()
+        self.fees = Fees()

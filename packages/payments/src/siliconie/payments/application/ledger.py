@@ -133,28 +133,32 @@ def took(ctx: Context, p: Payment) -> g.Posting | None:
     """A charge succeeded: the provider holds more for us, and the place has more with us."""
     if not in_custody(p.container_id):
         return None
-    source = at_provider(ctx, p.provider, p.currency)
-    to = held(p.container_id, p.currency)
+    to, kind, memo = held(p.container_id, p.currency), g.PAYMENT, p.description
     if not g.accepts_credit(to):
-        to = platform(ctx, g.SUSPENSE, p.currency)
-        return post(ctx, f"payment:{p.id}:in", g.HOLD, p.currency, [(source, -p.amount), (to, p.amount)],
-                    place=p.container_id, payment=p.id, memo="Held: the place's balance takes nothing in")
-    return post(ctx, f"payment:{p.id}:in", g.PAYMENT, p.currency, [(source, -p.amount), (to, p.amount)],
-                place=p.container_id, payment=p.id, memo=p.description)
+        to, kind = platform(ctx, g.SUSPENSE, p.currency), g.HOLD
+        memo = "Held: the place's balance takes nothing in"
+    lines = [(at_provider(ctx, p.provider, p.currency), -p.amount), (to, p.amount - p.fee)]
+    if p.fee:
+        lines.append((platform(ctx, g.FEES, p.currency), p.fee))
+    return post(ctx, f"payment:{p.id}:in", kind, p.currency, lines, place=p.container_id, payment=p.id, memo=memo)
 
 
 def setting_aside(ctx: Context, p: Payment) -> g.Posting | None:
-    """A payout or refund is about to go: take it from the place's balance, onto the provider's account. Refused
-    when the balance or the provider's float is short, before anything is sent."""
+    """A payout or refund is about to go: take it and its fee from the place's balance, onto the provider's account
+    and the fees. Refused when the balance or the provider's float is short, before anything is sent. If it fails,
+    ``gave_back`` returns both."""
     if not in_custody(p.container_id):
         return None
-    lines = [(held(p.container_id, p.currency), -p.amount), (at_provider(ctx, p.provider, p.currency), p.amount)]
+    lines = [(held(p.container_id, p.currency), -(p.amount + p.fee)),
+             (at_provider(ctx, p.provider, p.currency), p.amount)]
+    if p.fee:
+        lines.append((platform(ctx, g.FEES, p.currency), p.fee))
     return post(ctx, f"payment:{p.id}:out", g.PAYOUT, p.currency, lines, place=p.container_id, payment=p.id,
                 memo=p.description)
 
 
 def gave_back(ctx: Context, p: Payment) -> g.Posting | None:
-    """A payout or refund failed: what was set aside returns to the place's balance."""
+    """A payout or refund failed: what was set aside, its fee too, returns to the place's balance."""
     out = store().ledger.posting(f"payment:{p.id}:out")
     if out is None:
         return None
@@ -215,8 +219,9 @@ def release(ctx: Context, payment_id: UUID, memo: str = "") -> g.Posting:
     hold = store().ledger.posting(f"payment:{payment_id}:in")
     if hold is None or hold.kind != g.HOLD or hold.container_id is None:
         raise NotFound(code="nothing_held")
-    amount = max(line.amount for line in hold.lines)
-    lines = [(platform(ctx, g.SUSPENSE, hold.currency), -amount), (held(hold.container_id, hold.currency), amount)]
+    suspense = platform(ctx, g.SUSPENSE, hold.currency)
+    amount = sum((x.amount for x in hold.lines if x.account_id == suspense.id), g.ZERO)
+    lines = [(suspense, -amount), (held(hold.container_id, hold.currency), amount)]
     return post(ctx, f"release:{payment_id}", g.RELEASE, hold.currency, lines, place=hold.container_id,
                 payment=payment_id, memo=memo or "Released from suspense")
 

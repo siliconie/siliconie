@@ -60,6 +60,7 @@ manifest = Manifest(
         manage.BALANCE: _("See what the platform holds for this place"),
         platform.PROVIDERS: _("See the payment providers, and whether they are set up"),
         ledger.READ: _("See the ledger: balances, float and postings"),
-        ledger.MANAGE: _("Hold places' money, record float, move money between balances and release suspense"),
+        ledger.MANAGE: _("Hold places' money, set fees, record float, move money between balances and release "
+                         "suspense"),
     },
 )

@@ -13,7 +13,7 @@ from siliconie.kernel import Contract, Incoming, Invalid, Mode, contract, regist
 
 from ..domain.entities import SENT
 from ..domain.errors import Rejected
-from ..domain.repositories import Ledger, Payments
+from ..domain.repositories import Fees, Ledger, Payments
 
 
 @contract
@@ -25,6 +25,7 @@ class Store(Contract):
 
     payments: Payments
     ledger: Ledger
+    fees: Fees
 
 
 @dataclass(frozen=True)

@@ -44,6 +44,7 @@ class Payment:
     description: str = ""
     refund_of: UUID | None = None
     refunded: Decimal = field(default_factory=lambda: Decimal("0"))  # given back so far, for a charge
+    fee: Decimal = field(default_factory=lambda: Decimal("0"))  # the platform's: out of a charge, or on top of a payout
     person: UUID | None = None  # who pays or is paid, when they are a person here
     created_by: UUID | None = None
     detail: str = ""  # why it failed, in the provider's words

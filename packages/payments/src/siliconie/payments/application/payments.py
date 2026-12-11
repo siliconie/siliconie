@@ -10,7 +10,9 @@ A refund gives back part or all of a charge that succeeded, never more than is l
 does it; otherwise the money goes back as a payout to the account that paid.
 
 When the platform holds the place's money, the ledger follows each payment (see ``ledger``): a payout or refund
-is refused before it is sent when the place's balance, or the provider's float, is short.
+is refused before it is sent when the place's balance, or the provider's float, is short. Then fees apply too
+(see ``fees``): a charge's comes out of what the place is credited, and a payout's out of what the place asked to
+send, so ``amount`` is what is sent and ``fee`` what the platform kept.
 """
 from __future__ import annotations
 
@@ -21,12 +23,12 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, NotFound, jobs, new_id
+from siliconie.kernel import Context, Invalid, NotFound, jobs, new_id
 
 from ..domain import rules
 from ..domain.entities import (CHARGE, EXPIRED, FAILED, MOBILE_MONEY, OPEN, PAYOUT, REFUND, SENT, SUCCEEDED,
                                Payment)
-from . import ledger, routing
+from . import fees, ledger, routing
 from .events import PaymentFailed, PaymentSucceeded
 from .ports import (Charge, Check, Declined, NotSetUp, Outcome, Payout, Refund, Started, now, providers,
                     refusals, store)
@@ -68,6 +70,7 @@ def collect(ctx: Context, amount: Any, account: str, *, method: str = MOBILE_MON
     p = _record(ctx, CHARGE, amount, currency, method, account, network, purpose=purpose, reference=reference,
                 description=description, person=person)
     p.provider, provider = routing.carrier(ctx, CHARGE, p.method, p.currency, p.network)
+    p.fee = fees.owed(fees.COLLECT, p.provider, p.method, p.currency, p.container_id, p.amount)
     store().payments.add(p)
     _send(ctx, p, lambda: provider.collect(ctx, Charge(
         id=p.id.hex, amount=p.amount, currency=p.currency, method=p.method, account=p.account, network=p.network,
@@ -82,6 +85,11 @@ def pay_out(ctx: Context, amount: Any, account: str, *, method: str = MOBILE_MON
     p = _record(ctx, PAYOUT, amount, currency, method, account, network, name=name, purpose=purpose,
                 reference=reference, description=description, person=person)
     p.provider, provider = routing.carrier(ctx, PAYOUT, p.method, p.currency, p.network)
+    p.fee = fees.owed(fees.PAYOUT_FEE, p.provider, p.method, p.currency, p.container_id, p.amount)
+    if p.fee:
+        if p.fee >= p.amount:
+            raise Invalid(fields={"amount": "fee_exceeds_amount"})
+        p.amount -= p.fee
     ledger.setting_aside(ctx, p)
     store().payments.add(p)
     _send(ctx, p, lambda: provider.pay_out(ctx, _payout(p)))

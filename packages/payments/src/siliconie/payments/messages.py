@@ -18,6 +18,7 @@ MESSAGES = {
     "invalid_account_status": _("Choose active, frozen or closed."),
     "account_already_closed": _("This account is closed for good."),
     "account_not_empty": _("Only an account with nothing in it can be closed."),
+    "fee_rule_not_found": _("There is no such fee rule."),
 }
 
 FIELD_MESSAGES = {
@@ -36,5 +37,9 @@ FIELD_MESSAGES = {
     "account_frozen": _("This account is frozen: nothing goes in or out."),
     "insufficient_balance": _("There is not enough money in the balance for this."),
     "insufficient_float": _("The provider does not hold enough of the platform's money for this. Fund it first."),
+    "invalid_fee": _("Give an amount of zero or more, with at most two decimals; a percentage is at most 100."),
+    "fee_range_reversed": _("The most a fee may be cannot be less than the least."),
+    "fee_exceeds_amount": _("The fee would leave nothing to send. Send a larger amount."),
+    "invalid_direction": _("Choose collect or payout."),
     "invalid_ledger_reference": _("Give a reference of at most 100 characters, such as the deposit slip's number."),
 }

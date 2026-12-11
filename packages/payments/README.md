@@ -48,6 +48,19 @@ float they put in or took out at a provider, or moved between providers (one pos
 deposit slip's number), move money between balances (such as a fee), and reverse what they posted.
 `payments.ledger.check` reports any posting that does not add up and any balance that differs from its lines.
 
+### Fees
+
+While the platform holds a place's money it can take a fee for moving it. A fee rule (`payments.fee.set`) is
+for collections or payouts, and may narrow itself to a provider (such as `azampay`), a method, a currency and a
+place (a negotiated rate). It costs a percentage plus a flat amount, kept between an optional least and most.
+The most specific rule that matches wins: a place's own first, then a provider's, a method's, a currency's.
+With no rule, moving money is free.
+
+- A collection's fee comes out of what the place is credited.
+- A payout's fee comes out of what the place asked to send: the payment's `amount` is what is sent and `fee`
+  what the platform kept. If the payout fails, the fee goes back to the place with the rest.
+- `payments.fee.quote` tells a place what an amount would cost before it moves it.
+
 ## Writing a provider
 
 A provider is a package with a plug-in of `payments.provider`; see `siliconie.payments.interface.providers`:
@@ -88,5 +101,5 @@ else for a failure worth trying again.
 | `payments.place.collect` | owners and managers |
 | `payments.place.pay_out`, `.refund` | owners |
 | `payments.provider.list` | platform staff |
-| `payments.balance.show`, `.statement` | a place's owners and managers |
-| `payments.custody.*`, `payments.ledger.*`, `payments.float.*`, `payments.suspense.release` | platform staff (the treasurer role) |
+| `payments.balance.show`, `.statement`, `payments.fee.quote` | a place's owners and managers |
+| `payments.custody.*`, `payments.ledger.*`, `payments.float.*`, `payments.fee.*`, `payments.suspense.release` | platform staff (the treasurer role) |

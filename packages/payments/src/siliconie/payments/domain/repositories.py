@@ -6,6 +6,7 @@ from typing import Protocol
 from uuid import UUID
 
 from .entities import Payment
+from .fees import FeeRule
 from .ledger import Account, Entry, Posting
 
 
@@ -56,3 +57,11 @@ class Ledger(Protocol):
     def in_custody(self, container_id: UUID) -> bool: ...
     def set_custody(self, container_id: UUID, held: bool, by: UUID | None) -> None: ...
     def custody(self) -> list[UUID]: ...
+
+
+class Fees(Protocol):
+    def all(self, direction: str | None = None) -> list[FeeRule]: ...
+    def get(self, rule_id: UUID) -> FeeRule | None: ...
+    def put(self, rule: FeeRule) -> FeeRule:
+        """Add the rule, or replace the one for the same direction, provider, method, currency and place."""
+    def remove(self, rule_id: UUID) -> bool: ...

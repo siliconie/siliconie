@@ -148,4 +148,23 @@ def statement(ctx: Context, data: Statement) -> dict[str, Any]:
                    shapes.statement_line)
 
 
-OPERATIONS = [listing, show, collect, pay_out, refund, check_now, check, balance, statement]
+@dataclass
+class Quote:
+    amount: str
+    direction: str = "payout"  # collect or payout
+    method: str = MOBILE_MONEY
+    network: str = ""
+    currency: str = ""  # empty: this place's currency
+
+
+@query("payments.fee.quote", permission=BALANCE, audiences=MANAGE)
+def quote(ctx: Context, data: Quote) -> dict[str, Any]:
+    """What moving an amount would cost now: the fee, and what is left (what arrives, for a payout; what this place
+    is credited, for a collection)."""
+    from ..application import fees
+
+    return fees.quote(ctx, data.direction, data.amount, method=data.method,
+                      currency=payments.currency_of(ctx, data.currency), network=data.network)
+
+
+OPERATIONS = [listing, show, collect, pay_out, refund, check_now, check, balance, statement, quote]

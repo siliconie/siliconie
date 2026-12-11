@@ -8,7 +8,7 @@ from uuid import UUID
 
 from siliconie.kernel import Context, Invalid, NotFound, Page, command, page_of, query, registry
 
-from ..application import ledger
+from ..application import fees, ledger
 from . import shapes
 
 PLATFORM = ["platform"]
@@ -188,5 +188,57 @@ def check(ctx: Context) -> dict[str, Any]:
     return ledger.check()
 
 
-OPERATIONS = [custody_set, custody_list, accounts, postings, statement, float_fund, float_withdraw, float_move,
-              transfer, reverse, suspense_release, account_status, check]
+@dataclass
+class Fees:
+    direction: str | None = None  # collect or payout
+    place: UUID | None = None  # only this place's own rules
+
+
+@query("payments.fee.list", permission=READ, audiences=PLATFORM)
+def fee_list(ctx: Context, data: Fees) -> dict[str, Any]:
+    """The fee rules. The most specific rule that matches a movement sets its fee: a place's own rule first, then a
+    provider's, a method's, a currency's. With no rule, moving money is free."""
+    from ..application.ports import store
+
+    found = store().fees.all(data.direction)
+    if data.place is not None:
+        found = [r for r in found if r.container_id == data.place]
+    return {"items": [shapes.fee_rule(r) for r in found]}
+
+
+@dataclass
+class FeeRule:
+    direction: str  # collect or payout
+    provider: str = ""  # such as "azampay"; empty: any
+    method: str = ""  # mobile_money, bank or card; empty: any
+    currency: str = ""  # empty: any
+    place: UUID | None = None  # a place's own rate; empty: everyone
+    percent: str = "0"  # "1.5" is 1.5%
+    flat: str = "0"  # added to the percentage, such as "500"
+    least: str = ""  # the fee is never below this; empty: no floor
+    most: str = ""  # nor above this; empty: no cap
+
+
+@command("payments.fee.set", permission=MANAGE, audiences=PLATFORM)
+def fee_set(ctx: Context, data: FeeRule) -> dict[str, Any]:
+    """Set what moving money costs. Setting it again for the same direction, provider, method, currency and place
+    replaces that rule. Fees apply only to places whose money the platform holds."""
+    return shapes.fee_rule(fees.put(ctx, data.direction, provider=data.provider, method=data.method,
+                                    currency=data.currency, place=data.place, percent=data.percent,
+                                    flat=data.flat, least=data.least, most=data.most))
+
+
+@dataclass
+class OneRule:
+    id: UUID
+
+
+@command("payments.fee.remove", permission=MANAGE, audiences=PLATFORM)
+def fee_remove(ctx: Context, data: OneRule) -> dict[str, Any]:
+    """Remove a fee rule: a broader rule, or none, applies instead."""
+    fees.remove(ctx, data.id)
+    return {"removed": data.id}
+
+
+OPERATIONS = [fee_list, fee_set, fee_remove, custody_set, custody_list, accounts, postings, statement, float_fund,
+              float_withdraw, float_move, transfer, reverse, suspense_release, account_status, check]

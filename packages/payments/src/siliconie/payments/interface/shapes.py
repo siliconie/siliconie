@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import Any
 
 from ..domain.entities import Payment
+from ..domain.fees import FeeRule
 from ..domain.ledger import PROVIDER, TREASURY, Account, Entry, Posting
 
 
@@ -12,12 +13,19 @@ def payment(p: Payment, refundable: Decimal | None = None) -> dict[str, Any]:
     out = {"id": p.id, "kind": p.kind, "direction": p.direction, "amount": str(p.amount), "currency": p.currency,
            "method": p.method, "network": p.network, "account": p.account, "account_name": p.account_name,
            "status": p.status, "detail": p.detail, "purpose": p.purpose, "reference": p.reference,
-           "description": p.description, "refund_of": p.refund_of, "refunded": str(p.refunded),
+           "description": p.description, "refund_of": p.refund_of, "refunded": str(p.refunded), "fee": str(p.fee),
            "provider": p.provider, "person": p.person, "created_by": p.created_by, "created_at": p.created_at,
            "sent_at": p.sent_at, "settled_at": p.settled_at}
     if refundable is not None:
         out["refundable"] = str(refundable)
     return out
+
+
+def fee_rule(r: FeeRule) -> dict[str, Any]:
+    return {"id": r.id, "direction": r.direction, "provider": r.provider, "method": r.method,
+            "currency": r.currency, "place": r.container_id, "percent": str(r.percent), "flat": str(r.flat),
+            "least": None if r.least is None else str(r.least), "most": None if r.most is None else str(r.most),
+            "updated_by": r.updated_by, "updated_at": r.updated_at}
 
 
 def account(a: Account) -> dict[str, Any]:
