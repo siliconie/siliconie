@@ -24,6 +24,7 @@ PACKAGES = {  # package -> its test settings
     "s3_store": "testproject.s3_store_settings",
     "payments": "testproject.payments_settings",
     "azampay": "testproject.azampay_settings",
+    "finance": "testproject.finance_settings",
     "http": "testproject.http_settings",
 }
 
