@@ -8,7 +8,10 @@ from urllib.parse import parse_qs, urlsplit
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-from siliconie.kernel import Forbidden, Incoming, registry
+from hashlib import sha512
+from uuid import UUID
+
+from siliconie.kernel import Conflict, Forbidden, Incoming, Limited, registry
 from siliconie.kernel.isolation import system_context
 from siliconie.kernel.testing import LayerTests
 
@@ -56,6 +59,12 @@ class FakeAzamPay:
                          "statusCode": 200}
         if parts.path == rules.STATUS_PATH:
             return 200, self.status
+        if parts.path == rules.BANKS_PATH:
+            return 200, {"data": [{"bankName": "CRDB", "displayName": "CRDB Bank"}, {"bankName": "NMB"}]}
+        if parts.path == rules.LOOKUP_PATH:
+            return 200, {"name": "JUMA  ALI", "message": "Success", "status": True}
+        if parts.path.startswith(rules.BALANCE_PATH):
+            return 200, {"data": {"balance": 250000.5}, "success": True}
         return 404, {}
 
 
@@ -69,6 +78,7 @@ class Base(PaymentsTestCase):
         stack.enter_context(mock.patch.object(client, "request", self.azam))
         self.addCleanup(stack.close)
         self.boss, self.boss_token, self.org = self.owner("Boss")
+        self.manage("container.update", {"visibility": "public"})
 
     def set_up(self, **more):
         """The bakery's own AzamPay app; what checks callbacks is the platform's."""
@@ -192,6 +202,97 @@ class Payouts(Base):
         self.callback({"pgReferenceId": "pg-7", "status": "failure"})
         self.assertEqual(Payment.objects.get(id=refund["id"]).status, "succeeded")
         self.assertEqual(Payment.objects.get(id=charge["id"]).refunded, Decimal("5000.00"))
+
+
+class BankPayouts(Base):
+    SOURCE = {"azampay.payout_account": "1234567", "azampay.payout_name": "Bakery Ltd"}
+
+    def bank_payout(self, **more):
+        return self.manage("payments.place.pay_out", {"amount": "70000", "account": "0150 1234 5678",
+                                                      "method": "bank", "network": "CRDB", "name": "Juma Ali",
+                                                      **more})
+
+    def test_a_bank_payout_needs_its_transfer_type_and_goes_to_the_bank_named(self):
+        self.set_up(**self.SOURCE)
+        self.assertEqual(self.bank_payout()["detail"], "not_set_up")
+        self.set_up(**self.SOURCE, **{"azampay.bank_transfer_type": "bank"})
+        p = self.bank_payout()
+        sent = self.azam.calls[-1][2]
+        self.assertEqual(sent["destination"], {"countryCode": "TZ", "fullName": "Juma Ali", "bankName": "CRDB",
+                                               "accountNumber": "015012345678", "currency": "TZS"})
+        self.assertEqual((sent["transferDetails"]["type"], sent["transferDetails"]["amount"], p["status"]),
+                         ("bank", 70000, "sent"))
+        self.assertNotIn("checksum", sent)
+        unnamed = self.bank_payout(name="")
+        self.assertEqual((unnamed["status"], unnamed["detail"]),
+                         ("failed", "Say which bank, the account number and the name on the account."))
+        mobile = self.manage("payments.place.pay_out", {"amount": "100", "account": "0754000111"})
+        self.assertEqual(self.azam.calls[-1][2]["transferDetails"]["type"], "internal")
+        self.assertEqual(mobile["status"], "sent")
+
+        # the payout's state is asked of the bank it went to
+        with system_context(self.org["id"]) as ctx:
+            from siliconie.payments.application import payments
+
+            payments.check(ctx, UUID(p["id"]))
+        self.assertIn({"pgReferenceId": ["pg-7"], "bankName": ["CRDB"]}, [c[4] for c in self.azam.calls])
+
+    def test_only_payouts_go_to_banks(self):
+        self.set_up(**self.SOURCE, **{"azampay.bank_transfer_type": "bank"})
+        with self.assertRaises(Conflict):
+            self.manage("payments.place.collect", {"amount": "100", "account": "015012345678", "method": "bank",
+                                                   "network": "CRDB"})
+
+    def test_a_payout_carries_the_checksum_agreed_with_azampay(self):
+        fields = "source.accountNumber,destination.accountNumber,transferDetails.amount,externalReferenceId"
+        body_only = "".join(line for line in PEM.splitlines() if "-----" not in line)
+        for key in (PEM, body_only):
+            self.set_up(**self.SOURCE, **{"azampay.bank_transfer_type": "bank", "azampay.checksum_key": key,
+                                          "azampay.checksum_fields": fields, "azampay.checksum_separator": "|"})
+            p = self.bank_payout()
+            sent = self.azam.calls[-1][2]
+            digest = KEY.decrypt(base64.b64decode(sent["checksum"]), padding.PKCS1v15())
+            ours = p["id"].replace("-", "")
+            self.assertEqual(digest, sha512(f"1234567|015012345678|70000|{ours}".encode()).digest())
+        self.set_up(**{"azampay.checksum_fields": "destination.nowhere"})
+        self.assertEqual(self.bank_payout()["detail"], "not_set_up")
+
+
+class Tools(Base):
+    def test_a_place_sees_the_banks_looks_up_names_and_sees_its_balance(self):
+        with self.assertRaises(Conflict):
+            self.manage("azampay.bank.list", {})
+        self.set_up()
+        banks = self.manage("azampay.bank.list", {})["items"]
+        self.assertEqual(banks, [{"code": "CRDB", "name": "CRDB Bank"}, {"code": "NMB", "name": "NMB"}])
+        self.manage("azampay.bank.list", {})
+        self.assertEqual(sum(1 for c in self.azam.calls if c[1].endswith(rules.BANKS_PATH)), 1)  # kept
+
+        self.assertEqual(self.manage("azampay.account.lookup", {"bank": "CRDB", "account": "0150 1234"})["name"],
+                         "JUMA ALI")
+        self.assertEqual(self.azam.calls[-1][2], {"bankName": "CRDB", "accountNumber": "01501234"})
+        self.manage("azampay.account.lookup", {"bank": "Vodacom", "account": "0754 000 111"})
+        self.assertEqual(self.azam.calls[-1][2], {"bankName": "mpesa", "accountNumber": "255754000111"})
+        with self.assertRaises(Conflict):
+            self.manage("azampay.account.lookup", {"bank": "", "account": "1"})
+
+        self.assertEqual(self.manage("azampay.balance.show", {}), {"bank": "azampesa", "balance": "250000.5"})
+        self.assertTrue(self.azam.calls[-1][1].endswith(rules.BALANCE_PATH + "azampesa"))
+        with self.assertRaises(Conflict):
+            self.manage("azampay.balance.show", {"bank": "../x"})
+
+    def test_managers_see_banks_but_not_the_balance_and_lookups_are_limited(self):
+        self.set_up()
+        helper, token = self.person("Neema")
+        self.call("container.join", token=token, container=self.org["id"])
+        self.grant_command(helper, "manager", self.org["id"])
+        ask = lambda op, data: self.call(op, data, token=token, container=self.org["id"], audience="manage")
+        self.assertEqual(len(ask("azampay.bank.list", {})["items"]), 2)
+        with self.assertRaises(Forbidden):
+            ask("azampay.balance.show", {})
+        with self.assertRaises(Limited):
+            for _ in range(31):
+                ask("azampay.account.lookup", {"bank": "NMB", "account": "123456"})
 
 
 class Rules(PaymentsTestCase):

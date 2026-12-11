@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..domain.rules import Account
+from ..domain.rules import Account, checksum_fields
 
 
 def _secret(ctx: Any, key: str) -> str:
@@ -26,7 +26,10 @@ def account_for(ctx: Any) -> Account | None:
         disbursement_url=_text(ctx, "azampay.disbursement_url").rstrip("/"),
         number_format=_text(ctx, "azampay.number_format"), payout_account=_text(ctx, "azampay.payout_account"),
         payout_name=_text(ctx, "azampay.payout_name"), payout_bank=_text(ctx, "azampay.payout_bank") or "azampesa",
-        transfer_type=_text(ctx, "azampay.transfer_type") or "internal")
+        transfer_type=_text(ctx, "azampay.transfer_type") or "internal",
+        bank_transfer_type=_text(ctx, "azampay.bank_transfer_type"), checksum_key=_text(ctx, "azampay.checksum_key"),
+        checksum_fields=checksum_fields(_text(ctx, "azampay.checksum_fields")),
+        checksum_separator=str(ctx.settings("azampay.checksum_separator") or ""))
     return account if account.complete else None
 
 

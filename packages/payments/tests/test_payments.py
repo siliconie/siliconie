@@ -191,6 +191,23 @@ class Routing(Base):
                          [("fake_pay", True, True, False, 1), ("card_co", False, True, True, 2)])
 
 
+class PayoutMethods(Base):
+    def test_a_provider_may_send_by_methods_it_does_not_take_and_name_its_banks(self):
+        self.fake.__class__ = type("BankPay", (FakePay,), {"payout_methods": ("mobile_money", "bank"),
+                                                          "banks": ("CRDB", "NMB")})
+        with system_context(self.org["id"]) as ctx:
+            self.assertTrue(routing.takes(self.fake, "payout", "bank", "TZS", "crdb"))
+            self.assertFalse(routing.takes(self.fake, "payout", "bank", "TZS", "Exim"))
+            self.assertFalse(routing.takes(self.fake, "charge", "bank", "TZS", "CRDB"))
+            self.assertTrue(routing.takes(self.fake, "refund", "mobile_money", "TZS", "Airtel"))
+            self.assertEqual(routing.carrier(ctx, "payout", "bank", "TZS", "NMB")[0], "fake_pay")
+        p = self.manage("payments.place.pay_out", {"amount": "100", "account": "0150 1234 5678", "method": "bank",
+                                                   "network": "CRDB", "name": "Juma"})
+        self.assertEqual((p["account"], p["status"]), ("015012345678", "sent"))
+        overview = self.manage("payments.place.list", {})  # still listed with the rest
+        self.assertEqual(overview["items"][0]["method"], "bank")
+
+
 class Checking(Base):
     def test_without_an_answer_it_checks_less_often_then_expires_and_a_late_answer_still_counts(self):
         p = self.collect()

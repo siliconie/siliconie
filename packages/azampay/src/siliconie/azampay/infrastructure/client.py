@@ -9,8 +9,9 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from siliconie.kernel import registry
+from siliconie.kernel import plugin, registry
 
+from ..application.ports import Api, Unreachable
 from ..domain import rules
 from ..domain.rules import Account
 
@@ -134,3 +135,56 @@ def verify(pem: str, signature: str, texts: list[bytes]) -> bool:
         except InvalidSignature:
             continue
     return False
+
+
+def _checksum_key(text: str):
+    """AzamPay's public key for the checksum: a PEM, or only its base64 body, as it is often emailed (in either
+    the SubjectPublicKeyInfo or the older PKCS#1 form)."""
+    from cryptography.hazmat.primitives import serialization
+
+    text = text.replace("\\n", "\n").strip()
+    if "BEGIN" in text:
+        return serialization.load_pem_public_key(text.encode())
+    der = base64.b64decode("".join(text.split()))
+    try:
+        return serialization.load_der_public_key(der)
+    except ValueError:
+        return serialization.load_der_public_key(_spki(der))
+
+
+def _spki(pkcs1: bytes) -> bytes:
+    """A PKCS#1 RSA public key wrapped as SubjectPublicKeyInfo."""
+    def length(n: int) -> bytes:
+        if n < 0x80:
+            return bytes([n])
+        raw = n.to_bytes((n.bit_length() + 7) // 8, "big")
+        return bytes([0x80 | len(raw)]) + raw
+
+    bits = b"\x03" + length(len(pkcs1) + 1) + b"\x00" + pkcs1
+    inner = bytes.fromhex("300d06092a864886f70d0101010500") + bits
+    return b"\x30" + length(len(inner)) + inner
+
+
+def checksum(account: Account, body: dict[str, Any]) -> str:
+    """The payout's checksum: Base64(RSA-PKCS#1 v1.5(SHA-512(the agreed fields joined))). Raises
+    rules.BadChecksum when the key or the fields do not fit."""
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+    text = rules.signing_string(body, account.checksum_fields, account.checksum_separator)
+    try:
+        key = _checksum_key(account.checksum_key)
+    except (ValueError, TypeError):
+        raise rules.BadChecksum("key") from None
+    if not isinstance(key, rsa.RSAPublicKey):
+        raise rules.BadChecksum("key")
+    digest = hashlib.sha512(text.encode()).digest()
+    return base64.b64encode(key.encrypt(digest, padding.PKCS1v15())).decode("ascii")
+
+
+@plugin("http", default=True)
+class HttpApi(Api):
+    def call(self, account: Account, method: str, url: str, body: Any = None) -> tuple[int, Any]:
+        try:
+            return call(account, method, url, body)
+        except (Failed, OSError, ValueError):
+            raise Unreachable() from None

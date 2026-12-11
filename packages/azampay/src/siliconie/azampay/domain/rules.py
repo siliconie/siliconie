@@ -7,6 +7,13 @@ ours; a payout at ``/api/v1/azampay/disburse``, whose ``externalReferenceId`` is
 ``/api/v1/azampay/transactionstatus``. A charge's callback carries ``utilityref`` (our id), a
 ``transactionstatus`` of ``success`` or ``failure``, and an RSA ``signature``; a payout's callback carries no
 signature.
+
+Payouts go to mobile wallets or bank accounts. A bank payout names the bank as AzamPay does (its bank list, at
+``/api/v1/azampay/BankNames``, gives the names), with its own transfer type. AzamPay may require a payout to carry
+a ``checksum``: Base64(RSA-PKCS#1 v1.5 encryption, with AzamPay's public key, of the SHA-512 of some of the
+request's fields joined). Which fields, in which order, AzamPay agrees with each merchant at onboarding, so they
+are settings. ``/api/v1/azampay/namelookup`` gives the name on an account before money goes to it, and
+``/api/v1/azampay/checkbalance/<bank>`` the balance payouts draw on.
 """
 from __future__ import annotations
 
@@ -25,6 +32,9 @@ CHECKOUT_PATH = "/azampay/mno/checkout"
 PUBLIC_KEY_PATH = "/azampay/v1/public-key"
 DISBURSE_PATH = "/api/v1/azampay/disburse"
 STATUS_PATH = "/api/v1/azampay/transactionstatus"
+BANKS_PATH = "/api/v1/azampay/BankNames"
+LOOKUP_PATH = "/api/v1/azampay/namelookup"
+BALANCE_PATH = "/api/v1/azampay/checkbalance/"
 
 # The networks AzamPay's checkout takes, and the names people also call them.
 NETWORKS = ("Airtel", "Tigo", "Halopesa", "Azampesa", "Mpesa")
@@ -63,6 +73,10 @@ class Account:
     payout_name: str = ""
     payout_bank: str = "azampesa"
     transfer_type: str = "internal"
+    bank_transfer_type: str = ""  # the transfer type for a payout to a bank; empty: no bank payouts
+    checksum_key: str = ""  # AzamPay's public key for the checksum: a PEM, or its base64 body
+    checksum_fields: tuple[str, ...] = ()  # the request's fields the checksum is over, in order; empty: none
+    checksum_separator: str = ""
 
     @property
     def complete(self) -> bool:
@@ -72,6 +86,22 @@ class Account:
     @property
     def pays_out(self) -> bool:
         return self.complete and bool(self.payout_account and self.disbursement_url.startswith("https://"))
+
+    @property
+    def pays_banks(self) -> bool:
+        return self.pays_out and bool(self.bank_transfer_type)
+
+    @property
+    def signs(self) -> bool:
+        return bool(self.checksum_fields)
+
+
+class BadBank(ValueError):
+    """A bank payout without a bank, an account number or the payee's name."""
+
+
+class BadChecksum(ValueError):
+    """The checksum's settings do not fit the request."""
 
 
 def national(number: str) -> str:
@@ -115,19 +145,99 @@ def checkout(external_id: str, value: Decimal, currency: str, number: str, netwo
             "externalId": external_id, "provider": network_of(network, number)}
 
 
+def bank_destination(bank: str, number: str, name: str, currency: str) -> dict[str, Any]:
+    bank, number, name = (bank or "").strip(), re.sub(r"\s", "", number or ""), " ".join((name or "").split())
+    if not bank or not number or not name:
+        raise BadBank(bank)
+    return {"countryCode": "TZ", "fullName": name[:100], "bankName": bank, "accountNumber": number,
+            "currency": currency}
+
+
 def disbursement(account: Account, external_id: str, value: Decimal, currency: str, number: str, network: str,
-                 name: str, remarks: str, at: float | None = None) -> dict[str, Any]:
+                 name: str, remarks: str, at: float | None = None, *, to_bank: bool = False) -> dict[str, Any]:
+    if to_bank:
+        destination, kind = bank_destination(network, number, name, currency), account.bank_transfer_type
+    else:
+        destination = {"countryCode": "TZ", "fullName": name or phone(number, account.number_format),
+                       "bankName": network_of(network, number).lower(),
+                       "accountNumber": phone(number, account.number_format), "currency": currency}
+        kind = account.transfer_type
     return {
         "source": {"countryCode": "TZ", "fullName": account.payout_name or account.app_name,
                    "bankName": account.payout_bank, "accountNumber": account.payout_account, "currency": currency},
-        "destination": {"countryCode": "TZ", "fullName": name or phone(number, account.number_format),
-                        "bankName": network_of(network, number).lower(),
-                        "accountNumber": phone(number, account.number_format), "currency": currency},
-        "transferDetails": {"type": account.transfer_type, "amount": amount(value),
+        "destination": destination,
+        "transferDetails": {"type": kind, "amount": amount(value),
                             "dateInEpoch": int(at if at is not None else time.time())},
         "externalReferenceId": external_id,
         "remarks": remarks[:100],
     }
+
+
+def checksum_fields(text: str) -> tuple[str, ...]:
+    """The checksum's fields from a setting such as ``source.accountNumber,transferDetails.amount``."""
+    return tuple(f.strip() for f in (text or "").split(",") if f.strip())
+
+
+def signing_string(body: Mapping[str, Any], fields: tuple[str, ...], separator: str = "") -> str:
+    """What the checksum is over: the fields' values, in order, as they are sent."""
+    values = []
+    for path in fields:
+        node: Any = body
+        for part in path.split("."):
+            if not isinstance(node, Mapping) or part not in node:
+                raise BadChecksum(path)
+            node = node[part]
+        if isinstance(node, float) and node.is_integer():
+            node = int(node)
+        values.append("" if node is None else str(node))
+    return separator.join(values)
+
+
+def _items(answer: Any) -> list[Any]:
+    data = answer.get("data", answer.get("banks", answer)) if isinstance(answer, Mapping) else answer
+    return data if isinstance(data, list) else []
+
+
+def banks_of(answer: Any) -> list[dict[str, str]]:
+    """The banks in AzamPay's bank list: what to send as ``bankName``, and a name to show."""
+    found = []
+    for item in _items(answer):
+        if isinstance(item, Mapping):
+            code = next((str(item[k]) for k in ("bankName", "bankCode", "code", "name") if item.get(k)), "")
+            label = next((str(item[k]) for k in ("displayName", "bankFullName", "fullName", "name", "bankName")
+                          if item.get(k)), code)
+        else:
+            code = label = str(item or "")
+        if code:
+            found.append({"code": code[:60], "name": label[:100]})
+    return found
+
+
+def looked_up(answer: Any) -> str:
+    """The name on an account, from a name lookup's answer; empty when AzamPay found none."""
+    if not isinstance(answer, Mapping):
+        return ""
+    data = answer.get("data")
+    for source in (data if isinstance(data, Mapping) else {}, answer):
+        for key in ("name", "accountName", "fullName"):
+            if isinstance(source.get(key), str) and source[key].strip():
+                return " ".join(source[key].split())[:100]
+    return ""
+
+
+def balance_of(answer: Any) -> Decimal | None:
+    """The balance in a balance answer, when it gives one."""
+    if not isinstance(answer, Mapping):
+        return None
+    data = answer.get("data")
+    for source in (data if isinstance(data, Mapping) else {}, answer):
+        for key in ("balance", "availableBalance", "amount"):
+            if source.get(key) not in (None, ""):
+                try:
+                    return Decimal(str(source[key]))
+                except ArithmeticError:
+                    return None
+    return None
 
 
 def token_of(answer: Mapping[str, Any]) -> tuple[str, int]:

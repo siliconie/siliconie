@@ -16,7 +16,7 @@ from siliconie.kernel import Conflict, Context, Forbidden, Incoming, NotFound
 from siliconie.kernel.isolation import system_context
 
 from ..domain import rules
-from ..domain.entities import CHARGE
+from ..domain.entities import BANK, CHARGE
 from .ports import NotSetUp, Outcome, Provider, providers, store
 
 log = logging.getLogger("siliconie.payments")
@@ -51,7 +51,9 @@ def is_ready(ctx: Context, provider: Provider) -> bool:
 def takes(provider: Provider, kind: str, method: str, currency: str, network: str) -> bool:
     if kind != CHARGE and not provider.payouts:
         return False
-    return rules.serves(provider.methods, provider.currencies, provider.networks, method, currency, network)
+    methods = provider.methods if kind == CHARGE or provider.payout_methods is None else provider.payout_methods
+    networks = provider.banks if method == BANK else provider.networks
+    return rules.serves(methods, provider.currencies, networks, method, currency, network)
 
 
 def carrier(ctx: Context, kind: str, method: str, currency: str, network: str,
@@ -71,6 +73,8 @@ def overview(ctx: Context) -> dict[str, Any]:
     order = route(ctx)
     items = [{"name": name, "package": package_of(p), "label": str(p.label or name), "methods": list(p.methods),
               "currencies": list(p.currencies), "networks": list(p.networks), "payouts": p.payouts,
+              "payout_methods": list(p.methods if p.payout_methods is None else p.payout_methods),
+              "banks": list(p.banks),
               "refunds": p.refunds, "callbacks": p.callbacks, "ready": is_ready(ctx, p),
               "position": order.index(name) + 1 if name in order else None}
              for name, p in providers().items()]

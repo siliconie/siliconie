@@ -54,8 +54,9 @@ def clean_method(value: str) -> str:
 
 
 def clean_account(method: str, value: str) -> str:
-    """A phone number for mobile money (digits, with or without a leading +), otherwise an account number."""
-    text = re.sub(r"[\s().\-]", "", value or "") if method == MOBILE_MONEY else (value or "").strip()
+    """A phone number for mobile money (digits, with or without a leading +), otherwise an account number; the
+    spaces people write them with are dropped."""
+    text = re.sub(r"[\s().\-]", "", value or "") if method == MOBILE_MONEY else re.sub(r"\s", "", value or "")
     if not (_PHONE if method == MOBILE_MONEY else _ACCOUNT).match(text):
         raise Rejected("account", "invalid_account")
     return text

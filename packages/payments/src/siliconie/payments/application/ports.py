@@ -134,6 +134,8 @@ class Provider(Contract):
     methods: ClassVar[tuple[str, ...]] = ()  # "mobile_money", "bank", "card"; empty: any
     currencies: ClassVar[tuple[str, ...]] = ()  # such as ("TZS",); empty: any
     networks: ClassVar[tuple[str, ...]] = ()  # such as ("Airtel", "Tigo"); empty: any, or not asked
+    payout_methods: ClassVar[tuple[str, ...] | None] = None  # what it sends money by; None: its ``methods``
+    banks: ClassVar[tuple[str, ...]] = ()  # for the bank method, the banks it takes, such as ("CRDB",); empty: any
     payouts: ClassVar[bool] = False  # it can send money
     refunds: ClassVar[bool] = False  # it can refund a charge itself; otherwise a refund is a payout
     callbacks: ClassVar[bool] = False  # its service calls back at /hooks/payments.<plugin name>
