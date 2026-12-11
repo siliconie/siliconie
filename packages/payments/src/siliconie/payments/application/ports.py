@@ -91,12 +91,14 @@ class Started:
 @dataclass(frozen=True)
 class Outcome:
     """What became of a payment, from a provider's answer or callback. Name the payment by payments' ``id`` when
-    the provider gives it back, else by ``provider_ref``."""
+    the provider gives it back, else by ``provider_ref``. A callback the provider cannot check as genuine only
+    says something changed: answer it with ``confirmed=False``, and payments ask ``check`` instead."""
 
     succeeded: bool
     id: str = ""
     provider_ref: str = ""
     detail: str = ""
+    confirmed: bool = True
 
 
 class NotSetUp(Exception):

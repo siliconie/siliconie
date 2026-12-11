@@ -112,5 +112,8 @@ def receive(ctx: Context, incoming: Incoming) -> int:
             log.warning("the payment provider %s answered for a payment it does not carry", name)
             continue
         with system_context(p.container_id) as there:
-            payments.settle(there, p.id, outcome)
+            if outcome.confirmed:
+                payments.settle(there, p.id, outcome)
+            else:  # only a sign that something changed: ask the provider
+                payments.check(there, p.id, again=False)
     return 200

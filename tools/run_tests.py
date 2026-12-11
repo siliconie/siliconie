@@ -23,6 +23,7 @@ PACKAGES = {  # package -> its test settings
     "local_disk": "testproject.local_disk_settings",
     "s3_store": "testproject.s3_store_settings",
     "payments": "testproject.payments_settings",
+    "azampay": "testproject.azampay_settings",
     "http": "testproject.http_settings",
 }
 

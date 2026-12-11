@@ -57,6 +57,9 @@ class MyPay(Provider):
     def receive(self, ctx, incoming): ...     # check it is genuine, then [Outcome(succeeded=…, id=…)]
 ```
 
+A callback the provider cannot check as genuine (it carries no signature) is answered with
+`Outcome(…, confirmed=False)`: payments then ask the provider's `check` rather than believe it.
+
 Raise `NotSetUp` without credentials, `Declined("why")` for a payment the service will never take, and anything
 else for a failure worth trying again.
 

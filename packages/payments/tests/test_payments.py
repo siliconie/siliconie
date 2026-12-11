@@ -58,7 +58,7 @@ class FakePay(Provider):
 
             raise NotSetUp()
         return [Outcome(succeeded=body["ok"], id=body.get("id", ""), provider_ref=body.get("ref", ""),
-                        detail=body.get("why", ""))]
+                        detail=body.get("why", ""), confirmed=body.get("confirmed", True))]
 
 
 @plugin("card_co")
@@ -132,6 +132,14 @@ class Collecting(Base):
                 Callbacks().receive(ctx, Incoming("payments.nobody", b"{}", {}, {}))
         self.callback({"ok": True, "id": p["id"].replace("-", "")}, name="payments.card_co")  # not its payment
         self.assertEqual(self.show(p["id"])["status"], "sent")
+
+    def test_an_unchecked_callback_only_makes_payments_ask_the_provider(self):
+        p = self.collect()
+        self.callback({"ok": True, "ref": "fp-1", "confirmed": False})
+        self.assertEqual(self.show(p["id"])["status"], "sent")  # the provider cannot tell yet
+        self.fake.status = Outcome(succeeded=True)
+        self.callback({"ok": False, "ref": "fp-1", "confirmed": False})
+        self.assertEqual(self.show(p["id"])["status"], "succeeded")  # what the provider said, not the callback
 
     def test_a_provider_may_settle_at_once_or_decline(self):
         self.fake.answer = SUCCEEDED
