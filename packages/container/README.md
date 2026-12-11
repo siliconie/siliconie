@@ -25,6 +25,11 @@ Status: alpha (0.1.0). Built on `siliconie-kernel` and `siliconie-identity`.
 - **Templates.** Blueprints of container trees that compose, with settings and entitlements for each container,
   approval when needed, and requirements that other packages check through the `container.template_requirement`
   contract. A requirement nobody checks refuses the build.
+- **Reviewing builds.** A build that needs approval keeps what its requirements found (such as which answer to an
+  application form, from `siliconie-form`) and the applicant's note. Staff approve, reject, or send it back, each
+  with a note the applicant sees; a build sent back is changed and resubmitted, or withdrawn. Every step is kept as
+  the build's history and announced as `container.build.reviewed`. `template.show` says what each requirement asks
+  of the builder, such as which form to answer.
 - **Roles are not here.** `container.member.joined` names the roles a member should get; the authority package
   grants them.
 
@@ -32,9 +37,9 @@ Status: alpha (0.1.0). Built on `siliconie-kernel` and `siliconie-identity`.
 
 | Audience | Operations |
 | --- | --- |
-| member | `container.workspace.create`, `mine`, `show`, `by_address`, `search`, `children`, `ancestors`, `descendants`, `kind.list`, `join`, `leave`, `join_request.*`, `invitation.show/accept/decline`, `template.list/show/build` |
+| member | `container.workspace.create`, `mine`, `show`, `by_address`, `search`, `children`, `ancestors`, `descendants`, `kind.list`, `join`, `leave`, `join_request.*`, `invitation.show/accept/decline`, `template.list/show/build`, `build.mine/show_mine/resubmit/withdraw` |
 | manage | `container.update`, `child.create/list/suspend/archive/restore/move`, `member.list/add/suspend/restore/remove`, `invitation.create/list/cancel`, `join_request.list/approve/reject`, `template.build_here` |
-| platform | `container.kind.*`, `find`, `tree`, `inspect`, `create_root`, `suspend`, `archive`, `restore`, `move`, `template.define/update/add_child/remove_child/all`, `build.list/approve/reject` |
+| platform | `container.kind.*`, `find`, `tree`, `inspect`, `create_root`, `suspend`, `archive`, `restore`, `move`, `template.define/update/add_child/remove_child/all`, `build.list/show/approve/reject/return` |
 
 Work on a suspended or archived container runs in its parent (or, for staff, in the root), because the kernel
 refuses every request inside an inactive container.

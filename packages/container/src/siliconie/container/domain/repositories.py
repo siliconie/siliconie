@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any, Protocol
 from uuid import UUID
 
-from .entities import Build, Container, Invitation, JoinRequest, Kind, Membership, Template, TemplateChild
+from .entities import Build, BuildNote, Container, Invitation, JoinRequest, Kind, Membership, Template, TemplateChild
 
 
 class Kinds(Protocol):
@@ -93,6 +93,11 @@ class Builds(Protocol):
     def get(self, build_id: UUID) -> Build | None: ...
     def add(self, build: Build) -> None: ...
     def save(self, build: Build) -> None: ...
+    def page(self, after: str | None, limit: int, *, status: str = "", person: UUID | None = None
+             ) -> list[Build]: ...
+    def notes(self, build_id: UUID) -> list[BuildNote]:
+        """A build's history, oldest first."""
+    def add_note(self, note: BuildNote) -> None: ...
     def page(self, after: str | None, limit: int, *, status: str = "") -> list[Build]: ...
 
 

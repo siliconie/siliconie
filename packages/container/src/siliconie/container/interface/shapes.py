@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..application.invitations import status_of
-from ..domain.entities import Build, Container, Invitation, JoinRequest, Kind, Membership
+from ..domain.entities import Build, BuildNote, Container, Invitation, JoinRequest, Kind, Membership
 
 
 def container(c: Container) -> dict[str, Any]:
@@ -42,6 +42,21 @@ def join_request(r: JoinRequest) -> dict[str, Any]:
             "decided_at": r.decided_at}
 
 
-def build(b: Build) -> dict[str, Any]:
-    return {"id": b.id, "template": b.template_id, "person": b.person_id, "name": b.name, "parent": b.parent_id,
-            "status": b.status, "container": b.container_id, "created_at": b.created_at}
+def build(b: Build, template: Any = None) -> dict[str, Any]:
+    out = {"id": b.id, "template": b.template_id, "person": b.person_id, "name": b.name, "parent": b.parent_id,
+           "status": b.status, "container": b.container_id, "note": b.note, "created_at": b.created_at,
+           "decided_at": b.decided_at}
+    if template is not None:
+        out["template_code"], out["template_name"] = template.code, template.name
+    return out
+
+
+def build_note(n: BuildNote) -> dict[str, Any]:
+    return {"action": n.action, "person": n.person_id, "note": n.note, "at": n.created_at}
+
+
+def build_detail(b: Build, template: Any, notes: list[BuildNote], evidence: list[dict[str, Any]]
+                 ) -> dict[str, Any]:
+    """A build with its review history and what met the template's requirements, such as an application form's
+    answers."""
+    return {**build(b, template), "history": [build_note(n) for n in notes], "evidence": evidence}

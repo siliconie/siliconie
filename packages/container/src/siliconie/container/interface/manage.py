@@ -262,12 +262,13 @@ class BuildHere:
     code: str
     name: str = ""
     slug: str = ""
+    note: str = ""  # for platform staff, when the template needs their approval
 
 
 @command("container.template.build_here", permission=CHILDREN, audiences=MANAGE)
 def build_here(ctx: Context, data: BuildHere) -> dict[str, Any]:
     """Build a template's tree inside this container."""
-    return templates.build(ctx, data.code, name=data.name, slug=data.slug, parent=_here(ctx))
+    return templates.build(ctx, data.code, name=data.name, slug=data.slug, parent=_here(ctx), note=data.note)
 
 
 OPERATIONS = [update, create_child, list_children, suspend_child, archive_child, restore_child, move_child,

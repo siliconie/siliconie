@@ -289,9 +289,23 @@ class Builds(_Repository):
     def get(self, build_id: UUID) -> e.Build | None:
         return self._one(m.Build.objects.filter(id=build_id))
 
-    def page(self, after: str | None, limit: int, *, status: str = "") -> list[e.Build]:
+    def page(self, after: str | None, limit: int, *, status: str = "", person: UUID | None = None
+             ) -> list[e.Build]:
         rows = m.Build.objects.all()
-        return self._page(rows.filter(status=status) if status else rows, after, limit)
+        if status:
+            rows = rows.filter(status=status)
+        if person is not None:
+            rows = rows.filter(person_id=person)
+        return self._page(rows, after, limit)
+
+    def notes(self, build_id: UUID) -> list[e.BuildNote]:
+        return [e.BuildNote(id=n.id, build_id=n.build_id, action=n.action, person_id=n.person_id, note=n.note,
+                            created_at=n.created_at)
+                for n in m.BuildNote.objects.filter(build_id=build_id).order_by("created_at", "id")]
+
+    def add_note(self, note: e.BuildNote) -> None:
+        m.BuildNote.objects.create(id=note.id, build_id=note.build_id, action=note.action, person_id=note.person_id,
+                                   note=note.note, created_at=note.created_at)
 
 
 class ContainerSettings:

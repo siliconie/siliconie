@@ -45,6 +45,9 @@ class _Repository:
 class Forms(_Repository):
     model, entity = m.Form, e.Form
 
+    def home(self, form_id: UUID) -> UUID | None:
+        return m.Form.across.filter(id=form_id).values_list("container_id", flat=True).first()
+
     def get(self, form_id: UUID, *, lock: bool = False) -> e.Form | None:
         rows = m.Form.objects.filter(id=form_id)
         return self._one(rows.select_for_update() if lock else rows)
@@ -88,6 +91,9 @@ class Responses(_Repository):
 
     def by(self, form_id: UUID, respondent: UUID) -> e.Response | None:
         return self._one(m.Response.objects.filter(form_id=form_id, respondent_id=respondent).order_by("id"))
+
+    def latest(self, form_id: UUID, respondent: UUID) -> e.Response | None:
+        return self._one(m.Response.objects.filter(form_id=form_id, respondent_id=respondent).order_by("-id"))
 
     def delete(self, form_id: UUID, response_id: UUID) -> bool:
         gone, _ = m.Response.objects.filter(form_id=form_id, id=response_id).delete()

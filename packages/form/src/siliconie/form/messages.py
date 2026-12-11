@@ -3,6 +3,8 @@ from django.utils.translation import gettext_lazy as _
 
 MESSAGES = {
     "form_not_found": _("There is no such form."),
+    "application_form_missing": _("This template's application form is missing."),
+    "application_unanswered": _("Answer the application form first."),
     "version_not_found": _("This form has no such version."),
     "response_not_found": _("There is no such answer."),
     "form_not_published": _("This form has not been published yet."),

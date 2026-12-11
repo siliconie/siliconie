@@ -343,6 +343,22 @@ def _cell(q: Question, value: Any, labels: Mapping[str, str]) -> Any:
     return _safe(value)
 
 
+def readable(q: Question, value: Any) -> str:
+    """An answer as people read it: choices by their labels, yes or no, files by how many."""
+    if value is None:
+        return ""
+    if q.type == "file":
+        return str(len(value)) if isinstance(value, list) else "1"
+    if q.type == "yes_no":
+        return "yes" if value is True else "no"
+    if q.type in CHOICE_TYPES:
+        labels = {o["id"]: o["label"] for o in choice_options(q)}
+        return "; ".join(str(labels.get(c, c)) for c in _selected(value))
+    if isinstance(value, list):
+        return "; ".join(str(v) for v in value)
+    return str(value)
+
+
 def export_table(questions: Sequence[Question], responses: Iterable[Response], *,
                  tz_offset_minutes: int = 0) -> tuple[list[str], Iterator[list[Any]]]:
     """(header, rows): a row per answer, a column per question, choices by their labels. A label used twice gets

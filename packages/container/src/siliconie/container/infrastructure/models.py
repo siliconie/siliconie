@@ -155,6 +155,21 @@ class Build(models.Model):
     created_at = models.DateTimeField(null=True)
     decided_at = models.DateTimeField(null=True, blank=True)
     decided_by = models.UUIDField(null=True, blank=True)
+    evidence = models.JSONField(default=dict, blank=True)
+    note = models.TextField(blank=True, default="")
 
     class Meta:
         db_table = "container_template_build"
+
+
+class BuildNote(models.Model):
+    id = models.UUIDField(primary_key=True, default=new_id, editable=False)
+    build = models.ForeignKey(Build, on_delete=models.CASCADE, related_name="notes")
+    action = models.CharField(max_length=20)
+    person_id = models.UUIDField(null=True, blank=True)
+    note = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(null=True)
+
+    class Meta:
+        db_table = "container_template_build_note"
+        indexes = [models.Index(fields=["build", "created_at"])]

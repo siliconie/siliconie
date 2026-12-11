@@ -32,8 +32,11 @@ PENDING, ACCEPTED, DECLINED, CANCELLED, EXPIRED = "pending", "accepted", "declin
 # Join requests (PENDING as above)
 APPROVED, REJECTED, WITHDRAWN = "approved", "rejected", "withdrawn"
 
-# Template builds (PENDING, APPROVED and REJECTED as above)
-BUILT = "built"
+# Template builds (PENDING, REJECTED and WITHDRAWN as above). A build sent back waits for its applicant.
+BUILT, RETURNED = "built", "returned"
+# What happened to a build, in its history
+SUBMITTED, RESUBMITTED, APPROVE, REJECT, RETURN, WITHDRAW = (
+    "submitted", "resubmitted", "approved", "rejected", "returned", "withdrawn")
 
 
 @dataclass
@@ -188,3 +191,19 @@ class Build:
     created_at: datetime | None = None
     decided_at: datetime | None = None
     decided_by: UUID | None = None
+    # requirement key -> what its plug-in kept, such as which answer to an application form
+    evidence: dict[str, Any] = field(default_factory=dict)
+    note: str = ""  # the latest note from staff, shown to the applicant
+
+
+@dataclass
+class BuildNote:
+    """One step in a build's review: submitted, sent back, resubmitted, approved, rejected or withdrawn, with what
+    the person who took it wrote."""
+
+    id: UUID
+    build_id: UUID
+    action: str
+    person_id: UUID | None = None
+    note: str = ""
+    created_at: datetime | None = None

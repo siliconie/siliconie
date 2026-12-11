@@ -47,6 +47,20 @@ class TemplateRequirement(Contract):
         """Return to allow; raise a kernel error (such as ``Forbidden``) to refuse."""
         raise NotImplementedError
 
+    def evidence(self, ctx: Any, template: str, options: Any, person: UUID) -> dict[str, Any] | None:
+        """What to keep with a build that waits for approval, so staff can see what met the condition, such as
+        which answer to a form. Only ids and codes: ``show`` reads the rest when staff look."""
+        return None
+
+    def show(self, ctx: Any, evidence: dict[str, Any]) -> list[dict[str, Any]]:
+        """What staff see of kept evidence, as ``{"label": …, "value": …}`` lines."""
+        return []
+
+    def asks(self, ctx: Any, options: Any) -> dict[str, Any] | None:
+        """What a person must do to meet the condition, for the app that builds the template: which form to fill,
+        say. Nothing secret: anyone who may build the template sees it."""
+        return None
+
 
 @contract
 class MemberGuard(Contract):

@@ -6,6 +6,7 @@ from siliconie.kernel import Manifest, PersonalData, Relation, Role
 from . import __version__
 from .application import events, personal
 from .application.ports import Store
+from .infrastructure.requirement import ApplicationForm
 from .infrastructure.store import DjangoStore
 from .interface import member, public
 from .interface.member import ANSWERS_MANAGE, ANSWERS_READ, CREATE, LIST, MANAGE, READ, RESOURCE
@@ -21,13 +22,13 @@ manifest = Manifest(
     tags=["surveys", "questionnaires", "insights", "csv"],
     links=LINKS,
     version=__version__,
-    requires={"kernel": ">=0.3,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2",
+    requires={"kernel": ">=0.3,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.4,<0.2",
               "authority": ">=0.1,<0.2", "storage": ">=0.1,<0.2"},
     commands=[*member.OPERATIONS, *public.OPERATIONS],
     events=events.ALL,
     permissions=[*member.PERMISSIONS, *public.PERMISSIONS],
     contracts=[Store],
-    plugins=[DjangoStore],
+    plugins=[DjangoStore, ApplicationForm],
     relations=[
         Relation(RESOURCE, "owner", [READ, MANAGE, ANSWERS_READ, ANSWERS_MANAGE]),
         Relation(RESOURCE, "collaborator", [READ, MANAGE, ANSWERS_READ]),

@@ -24,6 +24,10 @@ business (domain-tier) package: it shows how a package uses the kernel, containe
 - **Ownership**: whoever makes a form owns it, through `siliconie-authority`. Members see and change their own
   forms; managers read every form and its answers; owners do everything.
 - **Personal data**: a person's answers are exported and erased with the kernel's personal-data operations.
+- **Application forms**: a container template that needs approval can require `form.application` with options
+  `{"form": "<form id>"}`. Whoever builds it answers that form first; staff reviewing the build see the answers,
+  and an applicant whose build was sent back changes their answer before resubmitting. Use a signed-in form with
+  one answer each that may be changed.
 
 ## Operations
 

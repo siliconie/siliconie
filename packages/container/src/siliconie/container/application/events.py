@@ -106,5 +106,18 @@ class TemplateBuilt:
     creator: UUID
 
 
+@event("container.build.reviewed")
+class BuildReviewed:
+    """A build that waits for approval was submitted, sent back, resubmitted, approved, rejected or withdrawn."""
+
+    build: UUID
+    template: str
+    person: UUID
+    action: str
+    status: str
+    container: UUID | None = None
+
+
 ALL = [Created, Updated, Moved, StatusChanged, MemberJoined, MemberLeft, MemberSuspended, MemberRestored,
-       MemberRemoved, InvitationCreated, InvitationAccepted, JoinRequestMade, JoinRequestDecided, TemplateBuilt]
+       MemberRemoved, InvitationCreated, InvitationAccepted, JoinRequestMade, JoinRequestDecided, TemplateBuilt,
+       BuildReviewed]

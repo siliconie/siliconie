@@ -7,10 +7,11 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, Page, command, page_of, query
+from siliconie.kernel import Context, NotFound, Page, command, page_of, query
 
 from ..application import containers, kinds, templates
 from ..application.ports import store
+from ..domain.entities import APPROVE, REJECT, RETURN
 from . import shapes
 
 PLATFORM = ["platform"]
@@ -249,16 +250,16 @@ def all_templates(ctx: Context) -> list[dict[str, Any]]:
 
 @dataclass
 class Builds(Page):
-    status: str = "pending"
+    status: str = "pending"  # pending, returned, built, rejected or withdrawn; empty: all
 
 
 @query("container.build.list", permission=BUILDS, audiences=PLATFORM)
 def list_builds(ctx: Context, data: Builds) -> dict[str, Any]:
-    """Template builds waiting for approval (or decided ones, by ``status``)."""
+    """Template builds waiting for approval (or others, by ``status``)."""
     def fetch(after, limit):
         return store().builds.page(after, limit, status=data.status)
 
-    return page_of(ctx, fetch, data, shapes.build)
+    return page_of(ctx, fetch, data, lambda b: shapes.build(b, templates.template_of(b)))
 
 
 @dataclass
@@ -266,18 +267,44 @@ class BuildId:
     id: UUID
 
 
+@query("container.build.show", permission=BUILDS, audiences=PLATFORM)
+def show_build(ctx: Context, data: BuildId) -> dict[str, Any]:
+    """A build with its review history and what met its template's requirements, such as the applicant's answers
+    to an application form."""
+    b = store().builds.get(data.id)
+    if b is None:
+        raise NotFound(code="build_not_found")
+    return shapes.build_detail(b, templates.template_of(b), store().builds.notes(b.id),
+                               templates.evidence_shown(ctx, b))
+
+
+@dataclass
+class Decision:
+    id: UUID
+    note: str = ""  # shown to the applicant
+
+
 @command("container.build.approve", permission=BUILDS, audiences=PLATFORM)
-def approve_build(ctx: Context, data: BuildId) -> dict[str, Any]:
+def approve_build(ctx: Context, data: Decision) -> dict[str, Any]:
     """Approve a build: the tree is made at once, for the person who asked."""
-    return shapes.build(templates.decide(ctx, data.id, True))
+    return shapes.build(templates.decide(ctx, data.id, APPROVE, data.note))
 
 
 @command("container.build.reject", permission=BUILDS, audiences=PLATFORM)
-def reject_build(ctx: Context, data: BuildId) -> dict[str, Any]:
-    return shapes.build(templates.decide(ctx, data.id, False))
+def reject_build(ctx: Context, data: Decision) -> dict[str, Any]:
+    """Turn a build down. Say why in ``note``: the applicant sees it."""
+    return shapes.build(templates.decide(ctx, data.id, REJECT, data.note))
+
+
+@command("container.build.return", permission=BUILDS, audiences=PLATFORM)
+def return_build(ctx: Context, data: Decision) -> dict[str, Any]:
+    """Send a build back to its applicant to change something, such as an answer, and send it again. Say what in
+    ``note``."""
+    return shapes.build(templates.decide(ctx, data.id, RETURN, data.note))
 
 
 OPERATIONS = [create_kind, update_kind, archive_kind, restore_kind, kind_tree, find, tree, inspect, build_for,
               suspend, archive, restore, move, define_template, update_template, add_template_child,
-              remove_template_child, all_templates, list_builds, approve_build, reject_build]
+              remove_template_child, all_templates, list_builds, show_build, approve_build, reject_build,
+              return_build]
 

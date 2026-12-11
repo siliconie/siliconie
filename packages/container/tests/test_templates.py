@@ -16,6 +16,22 @@ class PaidPlan(TemplateRequirement):
             raise Forbidden("Subscribe first.", code="subscription_required")
 
 
+class Application(TemplateRequirement):
+    """Stands for an application form: it keeps which answer met the condition, and shows it to staff."""
+
+    key = "form.application"
+    answer = "first"
+
+    def check(self, ctx, template, options, parent):
+        pass
+
+    def evidence(self, ctx, template, options, person):
+        return {"answer": self.answer}
+
+    def show(self, ctx, evidence):
+        return [{"label": "Answer", "value": evidence["answer"]}]
+
+
 class Templates(ContainerTestCase):
     def setUp(self):
         super().setUp()
@@ -161,6 +177,56 @@ class Templates(ContainerTestCase):
         self.assertEqual((top.name, top.created_by), ("Pending", self.p.id))
         with self.assertRaises(Conflict):
             self.staff_call("container.build.reject", {"id": out["build"]})
+
+    def test_staff_send_a_build_back_with_a_note_and_the_applicant_sends_it_again(self):
+        self.staff_call("container.template.update", {"code": "school", "needs_approval": True,
+                                                      "requirements": {"form.application": {}}})
+        with registry.use("container.template_requirement", Application()):
+            out = self.call("container.template.build", {"code": "school", "name": "Shule", "note": "Please"},
+                            token=self.token)
+            shown = self.staff_call("container.build.show", {"id": out["build"]})
+            self.assertEqual(shown["evidence"], [{"requirement": "form.application",
+                                                  "lines": [{"label": "Answer", "value": "first"}]}])
+            self.assertEqual([(h["action"], h["note"]) for h in shown["history"]], [("submitted", "Please")])
+            back = self.staff_call("container.build.return", {"id": out["build"], "note": "Add your licence."})
+            self.assertEqual((back["status"], back["note"]), ("returned", "Add your licence."))
+            with self.assertRaises(Conflict) as caught:
+                self.staff_call("container.build.approve", {"id": out["build"]})
+            self.assertEqual(caught.exception.code, "build_returned")
+            mine = self.call("container.build.mine", token=self.token)
+            self.assertEqual([(b["status"], b["note"], b["template_code"]) for b in mine["items"]],
+                             [("returned", "Add your licence.", "school")])
+            Application.answer = "second"
+            try:
+                again = self.call("container.build.resubmit", {"id": out["build"], "note": "Added."},
+                                  token=self.token)
+            finally:
+                Application.answer = "first"
+            self.assertEqual(again["status"], "pending")
+            done = self.staff_call("container.build.approve", {"id": out["build"], "note": "Welcome."})
+            self.assertEqual(done["status"], "built")
+            seen = self.call("container.build.show_mine", {"id": out["build"]}, token=self.token)
+        self.assertEqual([h["action"] for h in seen["history"]],
+                         ["submitted", "returned", "resubmitted", "approved"])
+        self.assertEqual(seen["evidence"][0]["lines"][0]["value"], "second")
+        self.assertEqual(seen["note"], "Welcome.")
+        reviewed = OutboxEvent.objects.filter(name="container.build.reviewed").order_by("id")
+        self.assertEqual(len(reviewed), 4)
+
+    def test_a_rejection_explains_itself_and_a_waiting_build_can_be_withdrawn(self):
+        self.staff_call("container.template.update", {"code": "school", "needs_approval": True})
+        first = self.call("container.template.build", {"code": "school"}, token=self.token)
+        refused = self.staff_call("container.build.reject", {"id": first["build"], "note": "Not a school."})
+        self.assertEqual((refused["status"], refused["note"]), ("rejected", "Not a school."))
+        with self.assertRaises(Conflict) as caught:
+            self.call("container.build.resubmit", {"id": first["build"]}, token=self.token)
+        self.assertEqual(caught.exception.code, "build_rejected")
+        second = self.call("container.template.build", {"code": "school"}, token=self.token)
+        self.assertEqual(self.call("container.build.withdraw", {"id": second["build"]}, token=self.token)
+                         ["status"], "withdrawn")
+        with self.assertRaises(Invalid) as caught:
+            self.staff_call("container.build.reject", {"id": second["build"], "note": "x" * 2001})
+        self.assertEqual(caught.exception.fields, {"note": "too_long"})
 
     def test_building_inside_a_container(self):
         self.kind("faculty", "Faculty", can_be_root=True, isolates=True)

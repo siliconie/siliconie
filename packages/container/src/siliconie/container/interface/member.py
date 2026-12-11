@@ -268,7 +268,8 @@ def template_show(ctx: Context, data: TemplateCode) -> dict[str, Any]:
     if t.status != ACTIVE:
         raise NotFound(code="template_not_found")
     problems = templates.problems(ctx, t, _here(ctx) if data.inside else None)
-    return {**templates.describe(t), "problems": problems, "reasons": templates.reasons(problems, ctx.locale)}
+    return {**templates.describe(t), "problems": problems, "reasons": templates.reasons(problems, ctx.locale),
+            "asks": templates.asked(ctx, t)}
 
 
 @dataclass
@@ -276,19 +277,66 @@ class BuildWorkspace:
     code: str
     name: str = ""
     slug: str = ""
+    note: str = ""  # for platform staff, when the template needs their approval
 
 
 @command("container.template.build", permission=TEMPLATE, audiences=MEMBER)
 def build(ctx: Context, data: BuildWorkspace) -> dict[str, Any]:
-    """Build a template as a workspace of your own."""
+    """Build a template as a workspace of your own. A template that needs approval waits for platform staff: fill
+    its application form first, when it has one (``template.show`` names what it requires)."""
     _workspaces_open(ctx)
     with refusals():
         if data.slug:
             rules.check_slug(data.slug)
-    return templates.build(ctx, data.code, name=data.name, slug=data.slug)
+    return templates.build(ctx, data.code, name=data.name, slug=data.slug, note=data.note)
+
+
+@dataclass
+class MyBuilds(Page):
+    status: str = ""
+
+
+@query("container.build.mine", permission=TEMPLATE, audiences=MEMBER)
+def my_builds(ctx: Context, data: MyBuilds) -> dict[str, Any]:
+    """The places you asked to build from templates that need approval, and where each stands."""
+    return page_of(ctx, lambda after, limit: store().builds.page(after, limit, status=data.status,
+                                                                 person=ctx.actor.id), data,
+                   lambda b: shapes.build(b, templates.template_of(b)))
+
+
+@dataclass
+class BuildRef:
+    id: UUID
+
+
+@query("container.build.show_mine", permission=TEMPLATE, audiences=MEMBER)
+def my_build(ctx: Context, data: BuildRef) -> dict[str, Any]:
+    """One of your builds, with staff's notes: what to change, when it was sent back."""
+    b = templates.own(ctx, data.id)
+    return shapes.build_detail(b, templates.template_of(b), store().builds.notes(b.id),
+                               templates.evidence_shown(ctx, b))
+
+
+@dataclass
+class Resubmit:
+    id: UUID
+    note: str = ""  # what you changed
+
+
+@command("container.build.resubmit", permission=TEMPLATE, audiences=MEMBER)
+def resubmit_build(ctx: Context, data: Resubmit) -> dict[str, Any]:
+    """Send a build that staff sent back for review again, once you changed what they asked."""
+    return shapes.build(templates.resubmit(ctx, data.id, data.note))
+
+
+@command("container.build.withdraw", permission=TEMPLATE, audiences=MEMBER)
+def withdraw_build(ctx: Context, data: BuildRef) -> dict[str, Any]:
+    """Call off a build that waits for staff or was sent back."""
+    return shapes.build(templates.withdraw(ctx, data.id))
 
 
 OPERATIONS = [create_workspace, mine, show, by_address, search, children, ancestors, descendants, kind_list, join,
               leave, make_request, my_request, withdraw_request, show_invitation, find_invitation, accept_invitation,
-              decline_invitation, my_invitations, respond_invitation, template_list, template_show, build]
+              decline_invitation, my_invitations, respond_invitation, template_list, template_show, build,
+              my_builds, my_build, resubmit_build, withdraw_build]
 
