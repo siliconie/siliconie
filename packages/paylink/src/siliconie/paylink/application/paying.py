@@ -1,0 +1,105 @@
+"""Paying through a link, from its public page.
+
+The payer is not signed in. The link is found by its slug, and the payment is made in the link's place, as the
+system: the payments package asks the payer to confirm on their phone, with the purpose ``paylink.payment`` and
+the link payment's id as its reference. When the payment succeeds or fails, the link payment follows, and a
+success adds a use and its amount to the link.
+"""
+from __future__ import annotations
+
+from typing import Any
+from uuid import UUID
+
+from siliconie.kernel import Conflict, Context, NotFound, new_id, on, registry
+from siliconie.kernel.isolation import system_context
+from siliconie.payments.interface import api as payments
+
+from ..domain import rules
+from ..domain.entities import FAILED, SUCCEEDED, Link, LinkPayment
+from .ports import now, refusals, store
+
+PURPOSE = "paylink.payment"
+PAY = "paylink.public.pay"
+
+
+def _entitled(there: Context) -> bool:
+    """Whether the link's place may still use PayLink, as its licence says."""
+    return all(judge.entitled(there, PAY) is not False for judge in registry.active("kernel.entitlements"))
+
+
+def find(slug: str) -> Link:
+    """A link anyone may see: it exists and its place may use PayLink."""
+    link = store().links.by_slug((slug or "").strip().lower())
+    if link is None:
+        raise NotFound(code="payment_link_not_found")
+    with system_context(link.container_id) as there:
+        if not _entitled(there):
+            raise NotFound(code="payment_link_not_found")
+    return link
+
+
+def pay(slug: str, phone: str, *, amount: Any = None, network: str = "", name: str = "") -> LinkPayment:
+    link = find(slug)
+    why = rules.payable(link, now())
+    if why:
+        raise Conflict(code=f"link_{why}")
+    with refusals():
+        total = rules.to_pay(link, amount)
+    lp = LinkPayment(id=new_id(), container_id=link.container_id, link_id=link.id, amount=total,
+                     currency=link.currency, payer_name=" ".join((name or "").split())[:100], created_at=now())
+    store().payments.add(lp)
+    with system_context(link.container_id) as there:
+        p = payments.collect(there, total, phone, purpose=PURPOSE, reference=str(lp.id), network=network,
+                             currency=link.currency, description=link.title[:100])
+    lp.payment_id = UUID(str(p["id"]))
+    _follow(lp, p["status"], p.get("detail") or "")
+    return lp
+
+
+def status(slug: str, payment_id: UUID) -> LinkPayment:
+    """A payment made through the link: anyone holding both may see how it went, nothing more."""
+    link = find(slug)
+    lp = store().payments.get(payment_id)
+    if lp is None or lp.link_id != link.id:
+        raise NotFound(code="link_payment_not_found")
+    return lp
+
+
+def _follow(lp: LinkPayment, status_: str, detail: str) -> None:
+    if lp.status in (SUCCEEDED, FAILED):
+        store().payments.save(lp)
+        return
+    lp.status = status_ if status_ in (SUCCEEDED, FAILED) else "sent"
+    lp.detail = detail[:200] if lp.status == FAILED else ""
+    if lp.status in (SUCCEEDED, FAILED):
+        lp.settled_at = now()
+    store().payments.save(lp)
+    if lp.status == SUCCEEDED:
+        store().links.counted(lp.link_id, str(lp.amount))
+
+
+def _of(event: Any) -> LinkPayment | None:
+    if event.purpose != PURPOSE or event.kind != "charge":
+        return None
+    try:
+        return store().payments.get(UUID(event.reference))
+    except ValueError:
+        return None
+
+
+@on("payments.payment.succeeded")
+def payment_succeeded(ctx: Context, event: Any) -> None:
+    lp = _of(event)
+    if lp is not None:
+        _follow(lp, SUCCEEDED, "")
+
+
+@on("payments.payment.failed")
+def payment_failed(ctx: Context, event: Any) -> None:
+    lp = _of(event)
+    if lp is not None:
+        p = payments.payment(ctx, event.payment) if ctx.container.id == lp.container_id else None
+        _follow(lp, FAILED, (p or {}).get("detail") or "")
+
+
+LISTENERS = [payment_succeeded, payment_failed]

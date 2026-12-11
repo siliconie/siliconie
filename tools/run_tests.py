@@ -26,6 +26,10 @@ PACKAGES = {  # package -> its test settings
     "azampay": "testproject.azampay_settings",
     "finance": "testproject.finance_settings",
     "gateway": "testproject.gateway_settings",
+    "selcom": "testproject.selcom_settings",
+    "vodacom": "testproject.vodacom_settings",
+    "flutterwave": "testproject.flutterwave_settings",
+    "paylink": "testproject.paylink_settings",
     "http": "testproject.http_settings",
 }
 

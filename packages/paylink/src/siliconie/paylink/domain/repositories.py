@@ -1,0 +1,26 @@
+"""What PayLink needs from the database. The infrastructure layer implements it."""
+from __future__ import annotations
+
+from typing import Protocol
+from uuid import UUID
+
+from .entities import Link, LinkPayment
+
+
+class Links(Protocol):
+    def add(self, link: Link) -> None: ...
+    def get(self, link_id: UUID) -> Link | None: ...
+    def by_slug(self, slug: str) -> Link | None: ...
+    def save(self, link: Link) -> None: ...
+    def counted(self, link_id: UUID, amount: str) -> None:
+        """Add one use and ``amount`` to the total, in one statement, so two payments at once both count."""
+    def page(self, container_id: UUID, before: str | None, limit: int) -> list[Link]:
+        """Newest first, with an id before ``before``."""
+
+
+class Payments(Protocol):
+    def add(self, p: LinkPayment) -> None: ...
+    def get(self, payment_id: UUID) -> LinkPayment | None: ...
+    def save(self, p: LinkPayment) -> None: ...
+    def page(self, container_id: UUID, before: str | None, limit: int, *,
+             link_id: UUID | None = None) -> list[LinkPayment]: ...
