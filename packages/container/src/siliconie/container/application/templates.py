@@ -126,9 +126,12 @@ def listed(include_archived: bool = False) -> list[Template]:
     return sorted((t for t in found.values() if include_archived or t.status == ACTIVE), key=lambda t: t.code)
 
 
-def describe(t: Template) -> dict[str, Any]:
+def describe(t: Template, *, options: bool = False) -> dict[str, Any]:
+    """A template as people see it. With ``options``, for staff, each requirement's options too, such as which
+    application form it asks for."""
     found, children = store().templates.all()
-    return {"code": t.code, "name": t.name, "kind": t.kind, "description": t.description,
+    extra = {"requirement_options": dict(t.requirements)} if options else {}
+    return {**extra, "code": t.code, "name": t.name, "kind": t.kind, "description": t.description,
             "visibility": t.visibility, "settings": t.settings, "entitlements": t.entitlements,
             "needs_approval": t.needs_approval, "requirements": sorted(t.requirements), "standalone": t.standalone,
             "inside": t.inside, "parents": t.parents, "status": t.status,

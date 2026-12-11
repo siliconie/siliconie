@@ -179,8 +179,11 @@ class Templates(ContainerTestCase):
             self.staff_call("container.build.reject", {"id": out["build"]})
 
     def test_staff_send_a_build_back_with_a_note_and_the_applicant_sends_it_again(self):
-        self.staff_call("container.template.update", {"code": "school", "needs_approval": True,
-                                                      "requirements": {"form.application": {}}})
+        saved = self.staff_call("container.template.update", {"code": "school", "needs_approval": True,
+                                                              "requirements": {"form.application": {"form": "f"}}})
+        self.assertEqual(saved["requirement_options"], {"form.application": {"form": "f"}})
+        self.assertNotIn("requirement_options", self.call("container.template.show", {"code": "school"},
+                                                          token=self.token))
         with registry.use("container.template_requirement", Application()):
             out = self.call("container.template.build", {"code": "school", "name": "Shule", "note": "Please"},
                             token=self.token)

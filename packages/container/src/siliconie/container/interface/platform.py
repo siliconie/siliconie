@@ -189,7 +189,7 @@ class NewTemplate:
 @command("container.template.define", permission=TEMPLATES, audiences=PLATFORM)
 def define_template(ctx: Context, data: NewTemplate) -> dict[str, Any]:
     """A new blueprint: the kind, settings and entitlements of its top container. Add children after."""
-    return templates.describe(templates.define(ctx, **dataclasses.asdict(data)))
+    return templates.describe(templates.define(ctx, **dataclasses.asdict(data)), options=True)
 
 
 @dataclass
@@ -212,7 +212,7 @@ class TemplateChange:
 @command("container.template.update", permission=TEMPLATES, audiences=PLATFORM)
 def update_template(ctx: Context, data: TemplateChange) -> dict[str, Any]:
     """Change a template, or archive it (``status``)."""
-    return templates.describe(templates.update(ctx, data.code, _set(data, ("code",))))
+    return templates.describe(templates.update(ctx, data.code, _set(data, ("code",))), options=True)
 
 
 @dataclass
@@ -227,7 +227,7 @@ class TemplateChild:
 def add_template_child(ctx: Context, data: TemplateChild) -> dict[str, Any]:
     """Another template, built inside this one. Refused when it would make a loop."""
     templates.add_child(ctx, data.code, data.child, order=data.order, name=data.name)
-    return templates.describe(templates.get(data.code))
+    return templates.describe(templates.get(data.code), options=True)
 
 
 @dataclass
@@ -239,13 +239,13 @@ class RemoveChild:
 @command("container.template.remove_child", permission=TEMPLATES, audiences=PLATFORM)
 def remove_template_child(ctx: Context, data: RemoveChild) -> dict[str, Any]:
     templates.remove_child(ctx, data.code, data.id)
-    return templates.describe(templates.get(data.code))
+    return templates.describe(templates.get(data.code), options=True)
 
 
 @query("container.template.all", permission=TEMPLATES, audiences=PLATFORM)
 def all_templates(ctx: Context) -> list[dict[str, Any]]:
     """Every template, archived ones included."""
-    return [templates.describe(t) for t in templates.listed(include_archived=True)]
+    return [templates.describe(t, options=True) for t in templates.listed(include_archived=True)]
 
 
 @dataclass
