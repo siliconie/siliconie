@@ -18,11 +18,11 @@ from typing import Any, Callable
 
 from django.conf import settings
 from django.core.exceptions import RequestDataTooBig
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import FileResponse, HttpRequest, HttpResponse, JsonResponse
 from django.utils.module_loading import import_string
 from django.views.decorators.csrf import csrf_exempt
 
-from ..application import hooks
+from ..application import files as transfers, hooks
 from ..application.transport import Config, handle
 from ..domain.protocol import Answer, Call
 
@@ -79,6 +79,35 @@ def hook(request: HttpRequest, name: str) -> HttpResponse:
         return HttpResponse(status=413)
     status = hooks.receive(name, request.method or "", body, {k.lower(): v for k, v in request.headers.items()},
                            request.GET.dict(), config().default_container)
+    response = HttpResponse(status=status)
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@csrf_exempt  # the link's signed token is the permission; there is no session to forge
+def files(request: HttpRequest, name: str, token: str) -> HttpResponse:
+    method = request.method or ""
+    if method in ("GET", "HEAD"):
+        found = transfers.send(name, token)
+        if isinstance(found, int):
+            return _bare(found)
+        response = FileResponse(found.stream, as_attachment=not found.inline, filename=found.filename or "file",
+                                content_type=found.content_type or "application/octet-stream")
+        if found.size is not None:
+            response["Content-Length"] = str(found.size)
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+        response["Cross-Origin-Resource-Policy"] = "same-site"
+        return response
+    try:
+        length = int(request.META.get("CONTENT_LENGTH") or "")
+    except ValueError:
+        length = None
+    return _bare(transfers.receive(name, token, method, request, length, request.content_type or ""))
+
+
+def _bare(status: int) -> HttpResponse:
     response = HttpResponse(status=status)
     response["Cache-Control"] = "no-store"
     return response

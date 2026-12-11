@@ -19,6 +19,9 @@ PACKAGES = {  # package -> its test settings
     "notifications": "testproject.notifications_settings",
     "firebase_push": "testproject.firebase_push_settings",
     "smtp_mail": "testproject.smtp_mail_settings",
+    "storage": "testproject.storage_settings",
+    "local_disk": "testproject.local_disk_settings",
+    "s3_store": "testproject.s3_store_settings",
     "http": "testproject.http_settings",
 }
 

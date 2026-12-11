@@ -215,3 +215,54 @@ def receiver_for(hook: str) -> Inbound | None:
         if impl.prefix and impl.takes(hook):
             return impl
     return None
+
+
+@dataclass(frozen=True)
+class Upload:
+    """File bytes a client sends to ``/files/<name>/<token>``. ``stream`` is read once; ``length`` is the size
+    the client declared, when it did."""
+
+    name: str
+    token: str
+    stream: Any  # a binary file-like object
+    length: int | None
+    content_type: str
+
+
+@dataclass(frozen=True)
+class Download:
+    """File bytes to send back from ``/files/<name>/<token>``."""
+
+    stream: Any  # a binary file-like object, closed once sent
+    content_type: str
+    size: int | None
+    filename: str
+    inline: bool = False  # shown in the browser rather than saved; only for types that cannot run script
+
+
+@contract
+class Transfer(Contract):
+    """Moves file bytes in and out at ``/files/<prefix>/<token>``, for a package that keeps files. The token is
+    the package's own: it hands out links with a signed, short-lived token and checks it here, so the transport
+    needs no session. Each transfer names the links it takes by ``prefix``."""
+
+    name = "kernel.transfer"
+    mode = Mode.EACH
+    prefix: str = ""
+
+    def receive(self, upload: Upload) -> int:
+        """Store the bytes of an upload. Answer an HTTP status."""
+        raise NotImplementedError
+
+    def send(self, name: str, token: str) -> Download | None:
+        """The bytes a download link points at, or None when the link is not valid (or no longer)."""
+        raise NotImplementedError
+
+
+def transfer_for(name: str) -> Transfer | None:
+    from .registry import registry
+
+    for impl in registry.active("kernel.transfer"):
+        if impl.prefix and impl.prefix == name:
+            return impl
+    return None

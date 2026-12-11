@@ -1,0 +1,6 @@
+"""Settings for the storage package's tests: storage on the core packages."""
+from .settings import *  # noqa: F401,F403
+
+INSTALLED_APPS = ["siliconie.kernel", "siliconie.identity", "siliconie.container", "siliconie.authority",
+                  "siliconie.storage"]
+PASSWORD_HASHERS = ["django.contrib.auth.hashers.PBKDF2PasswordHasher"]

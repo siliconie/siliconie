@@ -206,3 +206,45 @@ class Hooks(HttpTestCase):
             self.assertEqual(self.client.post("/api/v1/hooks/other").status_code, 404)  # nobody takes it
             self.assertEqual(self.client.post("/api/v1/hooks/Bad..Name").status_code, 404)
             self.assertEqual(self.client.get("/api/v1/hooks/sample").status_code, 405)
+
+
+class Files(HttpTestCase):
+    """File bytes at /files/<name>/<token> go to and come from the package that hands out the token."""
+
+    def test_bytes_go_up_and_come_down(self):
+        import io
+
+        from siliconie.kernel import Download, Transfer
+
+        kept = {}
+
+        class Keeper(Transfer):
+            prefix = "sample"
+            plugin = "sample"
+
+            def receive(self, upload):
+                if upload.token != "t" * 20:
+                    return 403
+                kept["bytes"] = upload.stream.read()
+                kept["meta"] = (upload.length, upload.content_type)
+                return 204
+
+            def send(self, name, token):
+                if token != "t" * 20:
+                    return None
+                return Download(io.BytesIO(kept["bytes"]), "text/html", len(kept["bytes"]), "note.html")
+
+        url = "/api/v1/files/sample/" + "t" * 20
+        with registry.use("kernel.transfer", Keeper()):
+            self.assertEqual(self.client.put(url, data=b"<b>hi</b>", content_type="text/html").status_code, 204)
+            self.assertEqual(kept["meta"], (9, "text/html"))
+            answer = self.client.get(url)
+            self.assertEqual((answer.status_code, b"".join(answer.streaming_content)), (200, b"<b>hi</b>"))
+            self.assertIn("attachment", answer["Content-Disposition"])  # not inline: it could run script
+            self.assertIn("sandbox", answer["Content-Security-Policy"])
+            self.assertEqual(answer["X-Content-Type-Options"], "nosniff")
+            self.assertEqual(self.client.get("/api/v1/files/sample/" + "x" * 20).status_code, 404)
+            self.assertEqual(self.client.put("/api/v1/files/sample/" + "x" * 20, data=b"").status_code, 403)
+            self.assertEqual(self.client.get("/api/v1/files/other/" + "t" * 20).status_code, 404)
+            self.assertEqual(self.client.get("/api/v1/files/sample/short").status_code, 404)
+            self.assertEqual(self.client.delete(url).status_code, 405)
