@@ -25,6 +25,7 @@ PACKAGES = {  # package -> its test settings
     "payments": "testproject.payments_settings",
     "azampay": "testproject.azampay_settings",
     "finance": "testproject.finance_settings",
+    "gateway": "testproject.gateway_settings",
     "http": "testproject.http_settings",
 }
 

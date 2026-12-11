@@ -33,7 +33,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install -e packages/kernel -e packages/identity -e packages/container -e packages/authority -e packages/form -e packages/notifications -e packages/firebase_push -e packages/smtp_mail -e packages/storage -e packages/local_disk -e packages/s3_store -e packages/payments -e packages/azampay -e packages/finance -e packages/http
+      - run: pip install -e packages/kernel -e packages/identity -e packages/container -e packages/authority -e packages/form -e packages/notifications -e packages/firebase_push -e packages/smtp_mail -e packages/storage -e packages/local_disk -e packages/s3_store -e packages/payments -e packages/azampay -e packages/finance -e packages/gateway -e packages/http
       - run: python tools/compile_messages.py --check
       - run: python tools/check_metadata.py
       - run: python tools/run_tests.py
