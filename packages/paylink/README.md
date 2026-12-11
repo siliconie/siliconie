@@ -26,6 +26,10 @@ payer sees only what the link asks for and how their own payment went.
 
 A link whose place is no longer licensed for PayLink is not found.
 
+A payer may pay by card where a provider takes cards here: `paylink.public.pay` with `method` `card`, their email
+as `phone`, and the `payer` details the provider asks for. The answer's `next_url` is the provider's page to pay
+on; it sends them back to `return_url`.
+
 ## Pay For Me
 
 A person signed in asks others to pay a payment link for them (`paylink.pfm.start`) and shares the request's

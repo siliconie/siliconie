@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, ClassVar
@@ -36,9 +36,13 @@ class Charge:
     amount: Decimal
     currency: str
     method: str
-    account: str  # the payer's phone number or account number
+    account: str  # the payer's phone number or account number; for a card, their email or phone number
     network: str = ""  # such as "Airtel"; empty when the provider can tell from the number
     description: str = ""
+    # What the payer told about themselves, for a provider whose page needs it (a card's billing address):
+    # name, email, phone, address, city, region, postcode, country. Passed on, never kept.
+    payer: dict[str, str] = field(default_factory=dict)
+    return_url: str = ""  # where the provider's page sends the payer back to, when it has one
 
 
 @dataclass(frozen=True)
@@ -88,6 +92,7 @@ class Started:
     provider_ref: str = ""
     status: str = SENT
     detail: str = ""
+    next_url: str = ""  # the provider's page the payer goes to, to pay there (such as a card checkout)
 
 
 @dataclass(frozen=True)
@@ -120,8 +125,10 @@ class Provider(Contract):
     became of it.
 
     Read credentials with ``ctx.secret`` and ``ctx.settings``: ``ctx`` is in the place the money is for, so a
-    place may use its own account. Raise NotSetUp without credentials, Declined for a payment the service will
-    never take, and anything else for a failure the person may try again.
+    place may use its own account. A provider whose service has a page of its own where the payer pays (such as
+    a card checkout) answers ``Started.next_url`` and sends the payer back to ``Charge.return_url``. Raise
+    NotSetUp without credentials, Declined for a payment the service will never take, and anything else for a
+    failure the person may try again.
 
     A provider with ``callbacks`` takes its service's answers at ``/hooks/payments.<plugin name>`` in
     ``receive``, after checking they really come from the service; ``ctx`` there is the platform's root, so
@@ -143,6 +150,10 @@ class Provider(Contract):
     def ready(self, ctx: Any) -> bool:
         """Whether it has what it needs to move money here."""
         return True
+
+    def ready_for(self, ctx: Any, method: str) -> bool:
+        """Whether it moves money by this method here, such as cards only once a place has them turned on."""
+        return self.ready(ctx)
 
     def collect(self, ctx: Any, charge: Charge) -> Started:
         raise NotImplementedError

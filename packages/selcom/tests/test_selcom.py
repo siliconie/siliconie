@@ -7,7 +7,7 @@ from decimal import Decimal
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-from siliconie.kernel import Forbidden, Incoming, registry
+from siliconie.kernel import Conflict, Forbidden, Incoming, registry
 from siliconie.kernel.isolation import system_context
 from siliconie.kernel.testing import LayerTests
 
@@ -112,6 +112,48 @@ class Charges(Base):
         self.assertEqual((refused["status"], refused["detail"]), ("failed", "Duplicate order"))
         with self.assertRaises(Forbidden):
             self.callback({"order_id": "mc" + refused["id"].replace("-", "")}, {"token": "guess"})
+
+
+class Cards(Base):
+    PAYER = {"name": "Asha Juma", "phone": "0754000111", "address": "Plot 12, Samora Ave", "city": "Dar es Salaam"}
+
+    def card(self, **more):
+        return self.manage("payments.place.collect", {"amount": "50000", "method": "card",
+                                                      "account": "asha@example.com", "payer": self.PAYER,
+                                                      "return_url": "https://shop.example/done", **more})
+
+    def test_cards_wait_for_the_setting_and_send_the_payer_to_selcoms_page(self):
+        self.set_up()
+        with self.assertRaises(Conflict):  # no provider takes cards here yet
+            self.card()
+        self.set_up(**{"selcom.cards": True})
+        page = "https://checkout.selcom.example/pay/abc"
+        self.selcom.order = {"resultcode": "000", "data": [{"payment_gateway_url": base64.b64encode(
+            page.encode()).decode(), "payment_token": "80000001"}]}
+        p = self.card()
+        self.assertEqual((p["status"], p["provider"], p["next_url"]), ("sent", "selcom", page))
+        (order,) = [c for c in self.selcom.calls if c[1] == rules.ORDER_PATH]
+        body = order[2]
+        self.assertEqual((body["payment_methods"], body["buyer_email"], body["buyer_phone"], body["amount"]),
+                         ("CARD", "asha@example.com", "255754000111", 50000))
+        self.assertEqual(body["billing"], {"firstname": "Asha", "lastname": "Juma", "address_1": "Plot 12, Samora Ave",
+                                           "city": "Dar es Salaam", "state_or_region": "Dar es Salaam",
+                                           "postcode_or_pobox": "00000", "country": "TZ",
+                                           "phone": "255754000111"})
+        self.assertEqual(base64.b64decode(body["redirect_url"]).decode(), "https://shop.example/done")
+        self.assertFalse(any(c[1] == rules.PUSH_PATH for c in self.selcom.calls))  # no push to a phone
+
+        self.selcom.state = "COMPLETED"
+        self.callback({"order_id": "mc" + p["id"].replace("-", ""), "payment_status": "COMPLETED"})
+        self.assertEqual(Payment.objects.get(id=p["id"]).status, "succeeded")
+
+    def test_a_card_without_billing_details_or_a_page_is_declined(self):
+        self.set_up(**{"selcom.cards": True})
+        missing = self.card(payer={"name": "Asha"})
+        self.assertEqual((missing["status"], missing["detail"]),
+                         ("failed", "Selcom needs the payer's phone, address, city to take a card."))
+        self.selcom.order = {"resultcode": "000", "data": [{"payment_gateway_url": "not a page"}]}
+        self.assertEqual(self.card()["detail"], "Selcom gave no page to pay the card on.")
 
 
 class Payouts(Base):

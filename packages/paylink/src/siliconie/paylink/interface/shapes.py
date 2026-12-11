@@ -43,8 +43,9 @@ def payment(p: LinkPayment) -> dict[str, Any]:
             "settled_at": p.settled_at}
 
 
-def for_payer(p: LinkPayment) -> dict[str, Any]:
-    return {"id": p.id, "amount": str(p.amount), "currency": p.currency, "status": p.status, "detail": p.detail}
+def for_payer(p: LinkPayment, next_url: str = "") -> dict[str, Any]:
+    return {"id": p.id, "amount": str(p.amount), "currency": p.currency, "status": p.status, "detail": p.detail,
+            "next_url": next_url}
 
 
 # -- Pay For Me -----------------------------------------------------------------
@@ -92,6 +93,6 @@ def public_request(r: Request, reserved: Decimal, contributions: list[Contributi
             "parent": parent_slug or None, "contributions": shown}
 
 
-def for_contributor(c: Contribution) -> dict[str, Any]:
+def for_contributor(c: Contribution, next_url: str = "") -> dict[str, Any]:
     return {"id": c.id, "amount": str(c.amount), "currency": c.currency, "status": c.status,
-            "detail": c.detail if c.status == pfm.FAILED else ""}
+            "detail": c.detail if c.status == pfm.FAILED else "", "next_url": next_url}

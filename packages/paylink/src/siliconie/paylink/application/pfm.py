@@ -17,6 +17,7 @@ from uuid import UUID
 from siliconie.kernel import Conflict, Context, Invalid, NotFound, jobs, new_id, on
 from siliconie.kernel.isolation import system_context
 from siliconie.payments.interface import api as payments
+from siliconie.payments.interface.providers import MOBILE_MONEY
 
 from ..domain import pfm as f
 from ..domain import rules
@@ -141,8 +142,10 @@ def by_slug(slug: str) -> f.Request:
 
 
 def contribute(slug: str, phone: str, amount: Any, *, network: str = "", name: str = "", message: str = "",
-               anonymous: bool = False, person: UUID | None = None) -> f.Contribution:
-    """Pay towards a request: the payer confirms on their phone. ``person`` is who pays, when signed in."""
+               anonymous: bool = False, person: UUID | None = None, method: str = "",
+               payer: dict[str, str] | None = None, return_url: str = "") -> tuple[f.Contribution, str]:
+    """Pay towards a request: the payer confirms on their phone, or pays a card on the provider's page, whose
+    address comes back with the contribution. ``person`` is who pays, when signed in."""
     found, at = by_slug(slug), now()
     with system_context(found.container_id) as there:
         req = store().requests.locked(found.id)
@@ -158,12 +161,13 @@ def contribute(slug: str, phone: str, amount: Any, *, network: str = "", name: s
                                reserved_until=at + timedelta(minutes=pol.hold_minutes), created_at=at)
         store().contributions.add(c)
         p = payments.collect(there, total, phone, purpose=PURPOSE, reference=str(c.id), network=network,
-                             currency=req.currency, description=req.title[:100], person=person)
+                             currency=req.currency, description=req.title[:100], person=person,
+                             method=method or MOBILE_MONEY, payer=payer, return_url=return_url)
         c.payment_id = UUID(str(p["id"]))
         if p["status"] == "failed":
             c.status, c.detail, c.settled_at = f.FAILED, (p.get("detail") or "")[:200], now()
         store().contributions.save(c)
-    return c
+    return c, str(p.get("next_url") or "")
 
 
 def contribution(slug: str, contribution_id: UUID) -> f.Contribution:

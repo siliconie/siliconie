@@ -84,11 +84,19 @@ class MyPay(Provider):
     callbacks = True                 # its service calls /hooks/payments.my_pay
 
     def ready(self, ctx): ...                 # credentials here? ctx is in the payment's place
+    def ready_for(self, ctx, method): ...     # optional: such as cards only once a place turned them on
     def collect(self, ctx, charge): ...       # send charge.id as your reference; Started(provider_ref=…)
     def pay_out(self, ctx, payout): ...
     def check(self, ctx, payment): ...        # an Outcome, or None when the service cannot tell yet
     def receive(self, ctx, incoming): ...     # check it is genuine, then [Outcome(succeeded=…, id=…)]
 ```
+
+A service whose payer pays on a page of its own, such as a card checkout, answers
+`Started(provider_ref=…, next_url="https://…")`: payments give the payment's `next_url` to whoever asked for it,
+to send the payer there, and the charge's `return_url` is where the page sends them back. The charge's `payer`
+holds what the payer told about themselves for such a page (name, email, phone, address, city, region, postcode,
+country); it is passed on, never kept. A card payment's `account` is the payer's email or phone: card numbers
+never reach the platform.
 
 A callback the provider cannot check as genuine (it carries no signature) is answered with
 `Outcome(…, confirmed=False)`: payments then ask the provider's `check` rather than believe it.

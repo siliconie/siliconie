@@ -1,5 +1,6 @@
-"""Selcom's manifest: one payment provider, for mobile money in Tanzania, with the account a place may choose."""
-from siliconie.kernel import CONTAINER, PLATFORM, Bool, Manifest, SecretRef, Settings, Text
+"""Selcom's manifest: one payment provider, for mobile money and cards in Tanzania, with the account a place may
+choose."""
+from siliconie.kernel import CONTAINER, PLATFORM, Bool, Manifest, Number, SecretRef, Settings, Text
 
 from . import __version__
 from .domain import rules
@@ -15,6 +16,10 @@ settings = Settings("selcom", [
          label="Selcom's API gateway: the live one, or the test address Selcom gives"),
     Bool("payouts", default=False, scope=CONTAINER,
          label="Send payouts through Selcom's wallet cash-in. Off until it is confirmed with Selcom"),
+    Bool("cards", default=False, scope=CONTAINER,
+         label="Take cards on Selcom's checkout page. Ask Selcom to turn cards on for the vendor first"),
+    Number("checkout_minutes", default=60, minimum=5, maximum=1440, scope=CONTAINER,
+           label="How long Selcom's card page stays open for a payment"),
     Text("email_domain", default="example.com", scope=CONTAINER, max_length=100,
          label="The domain of the email made up for a payer, since Selcom keeps one customer per email"),
     Text("webhook_url", default="", scope=PLATFORM, max_length=500,
@@ -25,15 +30,15 @@ settings = Settings("selcom", [
 
 manifest = Manifest(
     name="selcom",
-    summary="Takes and pays out mobile money in Tanzania through Selcom: M-Pesa, Airtel, Tigo, Halopesa.",
+    summary="Takes mobile money and cards, and pays out mobile money, in Tanzania through Selcom.",
     tier="integration",
-    categories=["payments.mobile_money", "payments.payouts"],
+    categories=["payments.mobile_money", "payments.cards", "payments.payouts"],
     tags=["tz", "webhooks", "rest"],
     links={"source": "https://github.com/siliconie/siliconie",
            "issues": "https://github.com/siliconie/siliconie/issues",
            "docs": "https://developers.selcommobile.com"},
     version=__version__,
-    requires={"kernel": ">=0.3,<0.4", "payments": ">=0.1,<0.2"},
+    requires={"kernel": ">=0.3,<0.4", "payments": ">=0.1.5,<0.2"},
     settings=settings,
     plugins=[Selcom],
 )

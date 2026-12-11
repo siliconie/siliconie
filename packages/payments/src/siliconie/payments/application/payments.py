@@ -65,8 +65,12 @@ def _record(ctx: Context, kind: str, amount: Any, currency: str, method: str, ac
 
 def collect(ctx: Context, amount: Any, account: str, *, method: str = MOBILE_MONEY, currency: str = "",
             network: str = "", purpose: str = "", reference: str = "", description: str = "",
-            person: UUID | None = None) -> Payment:
-    """Ask someone to pay: their provider asks them to confirm, such as by a prompt on their phone."""
+            person: UUID | None = None, payer: dict[str, str] | None = None, return_url: str = "") -> Payment:
+    """Ask someone to pay: their provider asks them to confirm, such as by a prompt on their phone, or answers a
+    page of its own to send them to (``next_url``), such as a card checkout. ``payer`` is what they told about
+    themselves for such a page; it is passed on, never kept."""
+    with refusals():
+        payer, return_url = rules.clean_payer(payer), rules.clean_return_url(return_url)
     p = _record(ctx, CHARGE, amount, currency, method, account, network, purpose=purpose, reference=reference,
                 description=description, person=person)
     p.provider, provider = routing.carrier(ctx, CHARGE, p.method, p.currency, p.network)
@@ -74,7 +78,7 @@ def collect(ctx: Context, amount: Any, account: str, *, method: str = MOBILE_MON
     store().payments.add(p)
     _send(ctx, p, lambda: provider.collect(ctx, Charge(
         id=p.id.hex, amount=p.amount, currency=p.currency, method=p.method, account=p.account, network=p.network,
-        description=p.description)))
+        description=p.description, payer=payer, return_url=return_url)))
     return p
 
 
@@ -146,6 +150,8 @@ def _send(ctx: Context, p: Payment, call: Callable[[], Started]) -> None:
         log.warning("the payment provider %s failed to take a payment", p.provider, exc_info=True)
         return _finish(ctx, p, FAILED, "provider_error")
     p.provider_ref, p.sent_at = (started.provider_ref or "")[:100], now()
+    if started.next_url.startswith("https://") and len(started.next_url) <= 500:
+        p.next_url = started.next_url
     if started.status in (SUCCEEDED, FAILED):
         return _finish(ctx, p, started.status, started.detail)
     p.status, p.check_until = SENT, p.sent_at + WAIT[p.kind]

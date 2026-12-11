@@ -1,13 +1,14 @@
-"""Selcom as a payment provider: mobile money charges in Tanzania (an order, then a push to the payer's phone),
-payouts to mobile wallets when ``selcom.payouts`` is on, and its callbacks at ``/hooks/payments.selcom``. Selcom
-has no refund API: payments refund through ``pay_out``."""
+"""Selcom as a payment provider: mobile money charges in Tanzania (an order, then a push to the payer's
+phone), cards on Selcom's own checkout page once ``selcom.cards`` is on, payouts to mobile wallets when
+``selcom.payouts`` is on, and its callbacks at ``/hooks/payments.selcom``. Selcom has no refund API: payments
+refund through ``pay_out``."""
 from __future__ import annotations
 
 import logging
 from typing import Any
 
 from siliconie.kernel import Incoming, plugin
-from siliconie.payments.interface.providers import (MOBILE_MONEY, SUCCEEDED, Charge, Check, Declined, NotSetUp,
+from siliconie.payments.interface.providers import (CARD, MOBILE_MONEY, SUCCEEDED, Charge, Check, Declined, NotSetUp,
                                                     Outcome, Payout, Provider, Started)
 
 from ..application import callbacks
@@ -38,7 +39,8 @@ def _taken(status: int, answer: Any, what: str) -> None:
 @plugin("selcom")
 class Selcom(Provider):
     label = "Selcom"
-    methods = (MOBILE_MONEY,)
+    methods = (MOBILE_MONEY, CARD)
+    payout_methods = (MOBILE_MONEY,)
     currencies = ("TZS",)
     payouts = True
     refunds = False
@@ -53,8 +55,32 @@ class Selcom(Provider):
     def ready(self, ctx: Any) -> bool:
         return account_for(ctx) is not None
 
+    def ready_for(self, ctx: Any, method: str) -> bool:
+        account = account_for(ctx)
+        return account is not None and (method != CARD or account.cards)
+
+    def _card(self, account: Account, charge: Charge) -> Started:
+        if not account.cards:
+            raise NotSetUp()
+        try:
+            body = rules.card_order(account, charge.id, charge.amount, charge.currency, charge.payer,
+                                    charge.account if "@" in charge.account else "", charge.description,
+                                    charge.return_url)
+        except rules.MissingBilling as exc:
+            raise Declined(f"Selcom needs the payer's {', '.join(exc.fields)} to take a card.") from None
+        except rules.BadNumber:
+            raise Declined("The payer's phone is not a Tanzanian mobile number.") from None
+        status, answer = client.post(account, rules.ORDER_PATH, body, rules.ORDER_FIELDS)
+        _taken(status, answer, "order")
+        page = rules.gateway_url(answer)
+        if not page:
+            raise Declined("Selcom gave no page to pay the card on.")
+        return Started(provider_ref=rules.order_id(charge.id), next_url=page)
+
     def collect(self, ctx: Any, charge: Charge) -> Started:
         account = self._account(ctx)
+        if charge.method == CARD:
+            return self._card(account, charge)
         number = _number(charge.account)
         status, answer = client.post(account, rules.ORDER_PATH,
                                      rules.order(account, charge.id, charge.amount, charge.currency, number, "",

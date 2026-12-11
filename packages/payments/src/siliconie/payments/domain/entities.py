@@ -52,6 +52,7 @@ class Payment:
     sent_at: datetime | None = None
     settled_at: datetime | None = None
     check_until: datetime | None = None  # when to stop waiting for the provider's answer
+    next_url: str = ""  # the provider's page where the payer pays, for a charge paid there
 
     @property
     def direction(self) -> str:

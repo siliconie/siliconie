@@ -13,6 +13,7 @@ from uuid import UUID
 from siliconie.kernel import Conflict, Context, NotFound, new_id, on, registry
 from siliconie.kernel.isolation import system_context
 from siliconie.payments.interface import api as payments
+from siliconie.payments.interface.providers import MOBILE_MONEY
 
 from ..domain import rules
 from ..domain.entities import FAILED, SUCCEEDED, Link, LinkPayment
@@ -38,7 +39,10 @@ def find(slug: str) -> Link:
     return link
 
 
-def pay(slug: str, phone: str, *, amount: Any = None, network: str = "", name: str = "") -> LinkPayment:
+def pay(slug: str, phone: str, *, amount: Any = None, network: str = "", name: str = "", method: str = "",
+        payer: dict[str, str] | None = None, return_url: str = "") -> tuple[LinkPayment, str]:
+    """Pay through a link. Answers the payment and, for a card, the provider's page the payer pays on.
+    ``phone`` is the number that pays mobile money, or for a card the payer's email or phone."""
     link = find(slug)
     why = rules.payable(link, now())
     if why:
@@ -50,10 +54,11 @@ def pay(slug: str, phone: str, *, amount: Any = None, network: str = "", name: s
     store().payments.add(lp)
     with system_context(link.container_id) as there:
         p = payments.collect(there, total, phone, purpose=PURPOSE, reference=str(lp.id), network=network,
-                             currency=link.currency, description=link.title[:100])
+                             currency=link.currency, description=link.title[:100],
+                             method=method or MOBILE_MONEY, payer=payer, return_url=return_url)
     lp.payment_id = UUID(str(p["id"]))
     _follow(lp, p["status"], p.get("detail") or "")
-    return lp
+    return lp, str(p.get("next_url") or "")
 
 
 def status(slug: str, payment_id: UUID) -> LinkPayment:

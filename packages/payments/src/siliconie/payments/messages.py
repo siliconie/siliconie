@@ -41,5 +41,8 @@ FIELD_MESSAGES = {
     "fee_range_reversed": _("The most a fee may be cannot be less than the least."),
     "fee_exceeds_amount": _("The fee would leave nothing to send. Send a larger amount."),
     "invalid_direction": _("Choose collect or payout."),
+    "invalid_payer": _("The payer's details are not right: a name, email, phone, address, city, region, postcode "
+                       "and a two-letter country, each short."),
+    "invalid_return_url": _("Give an https address to come back to."),
     "invalid_ledger_reference": _("Give a reference of at most 100 characters, such as the deposit slip's number."),
 }

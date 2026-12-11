@@ -74,6 +74,12 @@ class CardCo(FakePay):
     def refund(self, ctx, refund):
         return self._take("refund", refund)
 
+    def collect(self, ctx, charge):
+        self.last = charge
+        started = super().collect(ctx, charge)
+        return Started(provider_ref=started.provider_ref, status=started.status,
+                       next_url=f"https://cards.example/pay/{charge.id}")
+
 
 class Base(PaymentsTestCase):
     def setUp(self):
@@ -168,7 +174,7 @@ class Collecting(Base):
 
 class Routing(Base):
     def test_a_payment_goes_to_the_first_ready_provider_that_takes_it(self):
-        self.assertEqual(self.collect(method="card", account="4242-4242")["provider"], "card_co")
+        self.assertEqual(self.collect(method="card", account="payer@example.com")["provider"], "card_co")
         with self.assertRaises(Conflict) as caught:  # nobody takes Halopesa
             self.collect(network="Halopesa")
         self.assertEqual(caught.exception.code, "payments_not_set_up")
@@ -189,6 +195,21 @@ class Routing(Base):
             out = routing.overview(ctx)
         self.assertEqual([(x["name"], x["ready"], x["payouts"], x["refunds"], x["position"]) for x in out["items"]],
                          [("fake_pay", True, True, False, 1), ("card_co", False, True, True, 2)])
+
+
+class Checkout(Base):
+    def test_a_card_payer_pays_on_the_providers_page_with_the_details_it_needs(self):
+        payer = {"name": "Asha  Juma", "email": "asha@example.com", "city": "Dar es Salaam", "country": "tz"}
+        p = self.collect(method="card", account="Asha@Example.com", payer=payer,
+                         return_url="https://shop.example/done")
+        self.assertEqual((p["account"], p["next_url"]), ("asha@example.com", f"https://cards.example/pay/"
+                                                                              f"{p['id'].replace('-', '')}"))
+        self.assertEqual((self.cards.last.payer["name"], self.cards.last.payer["country"],
+                          self.cards.last.return_url), ("Asha Juma", "TZ", "https://shop.example/done"))
+        for bad in ({"payer": {"card_number": "4242"}}, {"payer": {"email": "nope"}},
+                    {"return_url": "http://shop.example"}, {"account": "4242-4242"}):
+            with self.assertRaises(Invalid):
+                self.collect(**{"method": "card", "account": "asha@example.com", **bad})
 
 
 class PayoutMethods(Base):
@@ -281,7 +302,7 @@ class Refunding(Base):
         self.assertEqual(self.show(charge["id"])["refundable"], "10000.00")
 
     def test_a_provider_that_refunds_does_it_itself(self):
-        charge = self.paid(method="card", account="4242-4242", network="")
+        charge = self.paid(method="card", account="payer@example.com", network="")
         self.manage("payments.place.refund", {"id": charge["id"]})
         what, refund = self.cards.sent[-1]
         self.assertEqual((what, refund.charge_ref, refund.amount), ("refund", "fp-1", Decimal("15000.00")))

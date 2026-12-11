@@ -116,14 +116,18 @@ class Contribute:
     name: str = ""
     message: str = ""
     anonymous: bool = False  # hide your name on the public page
+    method: str = ""  # "card" to pay by card on the provider's page (``phone`` is then an email or phone)
+    payer: dict = field(default_factory=dict)  # for a card: name, email, phone, address, city, region, country
+    return_url: str = ""  # where the card page sends the payer back to
 
 
 @command("paylink.pfm.contribute", permission=ASK, audiences=MEMBER, limits=PAY_LIMIT)
 def contribute(ctx: Context, data: Contribute) -> dict[str, Any]:
     """Pay towards a request as yourself, also where guests may not."""
-    return shapes.for_contributor(pfm.contribute(
+    return shapes.for_contributor(*pfm.contribute(
         data.slug, data.phone, data.amount, network=data.network, name=data.name, message=data.message,
-        anonymous=data.anonymous, person=ctx.actor.id if ctx.actor.kind == "person" else None))
+        anonymous=data.anonymous, person=ctx.actor.id if ctx.actor.kind == "person" else None,
+        method=data.method, payer=data.payer, return_url=data.return_url))
 
 
 # -- anyone with the address ---------------------------------------------------
@@ -139,8 +143,10 @@ def public_show(ctx: Context, data: One) -> dict[str, Any]:
 @command("paylink.pfm.public.contribute", permission=PAY, anonymous=True, limits=PAY_LIMIT)
 def public_contribute(ctx: Context, data: Contribute) -> dict[str, Any]:
     """Pay towards a request without signing in, where the place allows guests. Keep the answer's id."""
-    return shapes.for_contributor(pfm.contribute(data.slug, data.phone, data.amount, network=data.network,
-                                                 name=data.name, message=data.message, anonymous=data.anonymous))
+    return shapes.for_contributor(*pfm.contribute(data.slug, data.phone, data.amount, network=data.network,
+                                                  name=data.name, message=data.message, anonymous=data.anonymous,
+                                                  method=data.method, payer=data.payer,
+                                                  return_url=data.return_url))
 
 
 @dataclass

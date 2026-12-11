@@ -7,13 +7,16 @@ from collections.abc import Iterable
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from .entities import CHARGE, EXPIRED, FAILED, METHODS, MOBILE_MONEY, PENDING, SENT, SUCCEEDED, Payment
+from .entities import CARD, CHARGE, EXPIRED, FAILED, METHODS, MOBILE_MONEY, PENDING, SENT, SUCCEEDED, Payment
 from .errors import Rejected
 
 MAX_AMOUNT = Decimal("9999999999999.99")
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
 _PHONE = re.compile(r"^\+?[0-9]{9,15}$")
 _ACCOUNT = re.compile(r"^[A-Za-z0-9\-]{4,40}$")
+_EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
+PAYER_FIELDS = {"name": 100, "email": 100, "phone": 20, "address": 200, "city": 60, "region": 60, "postcode": 20,
+                "country": 2}
 _NETWORK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _\-]{0,29}$")
 _PURPOSE = re.compile(r"^[a-z][a-z0-9_]{0,39}(\.[a-z][a-z0-9_]{0,39}){1,3}$")
 
@@ -56,9 +59,46 @@ def clean_method(value: str) -> str:
 def clean_account(method: str, value: str) -> str:
     """A phone number for mobile money (digits, with or without a leading +), otherwise an account number; the
     spaces people write them with are dropped."""
+    if method == CARD:  # who pays by card: their email, or phone number
+        text = (value or "").strip()
+        if _EMAIL.match(text) and len(text) <= 100:
+            return text.lower()
+        text = re.sub(r"[\s().\-]", "", text)
+        if not _PHONE.match(text):
+            raise Rejected("account", "invalid_account")
+        return text
     text = re.sub(r"[\s().\-]", "", value or "") if method == MOBILE_MONEY else re.sub(r"\s", "", value or "")
     if not (_PHONE if method == MOBILE_MONEY else _ACCOUNT).match(text):
         raise Rejected("account", "invalid_account")
+    return text
+
+
+def clean_payer(values: Any) -> dict[str, str]:
+    """What a payer told about themselves for a provider's page: known fields only, each short, as text."""
+    if values in (None, ""):
+        return {}
+    if not isinstance(values, dict):
+        raise Rejected("payer", "invalid_payer")
+    out = {}
+    for key, value in values.items():
+        most = PAYER_FIELDS.get(key)
+        if most is None or not isinstance(value, str):
+            raise Rejected("payer", "invalid_payer")
+        text = " ".join(value.split())
+        if len(text) > most:
+            raise Rejected("payer", "invalid_payer")
+        if text:
+            out[key] = text.upper() if key == "country" else text
+    if "email" in out and not _EMAIL.match(out["email"]):
+        raise Rejected("payer", "invalid_payer")
+    return out
+
+
+def clean_return_url(value: str) -> str:
+    """Where a provider's page sends the payer back to: an https address."""
+    text = (value or "").strip()
+    if text and (not text.startswith("https://") or len(text) > 500 or any(c.isspace() for c in text)):
+        raise Rejected("return_url", "invalid_return_url")
     return text
 
 

@@ -40,9 +40,9 @@ def route(ctx: Context) -> list[str]:
     return rules.route(list(providers()), chosen(ctx))
 
 
-def is_ready(ctx: Context, provider: Provider) -> bool:
+def is_ready(ctx: Context, provider: Provider, method: str = "") -> bool:
     try:
-        return bool(provider.ready(ctx))
+        return bool(provider.ready_for(ctx, method) if method else provider.ready(ctx))
     except Exception:  # a provider that cannot even tell is not ready
         log.warning("the payment provider %s could not tell whether it is ready", provider.plugin, exc_info=True)
         return False
@@ -63,7 +63,7 @@ def carrier(ctx: Context, kind: str, method: str, currency: str, network: str,
     if prefer in order:
         order = [prefer, *(n for n in order if n != prefer)]
     for name in order:
-        if takes(found[name], kind, method, currency, network) and is_ready(ctx, found[name]):
+        if takes(found[name], kind, method, currency, network) and is_ready(ctx, found[name], method):
             return name, found[name]
     raise Conflict(code="payments_not_set_up")
 
@@ -76,6 +76,7 @@ def overview(ctx: Context) -> dict[str, Any]:
               "payout_methods": list(p.methods if p.payout_methods is None else p.payout_methods),
               "banks": list(p.banks),
               "refunds": p.refunds, "callbacks": p.callbacks, "ready": is_ready(ctx, p),
+              "ready_methods": [m for m in p.methods if is_ready(ctx, p, m)],
               "position": order.index(name) + 1 if name in order else None}
              for name, p in providers().items()]
     return {"items": items, "chosen": chosen(ctx), "route": order}

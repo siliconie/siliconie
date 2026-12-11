@@ -6,6 +6,10 @@ then a push to the payer's wallet (``/v1/checkout/wallet-payment``), and its sta
 ``/v1/checkout/order-status``. A payout is a wallet cash-in (``/v1/walletcashin/process``). Every request is
 signed: HMAC-SHA256, with the API secret, of ``timestamp=…`` and each signed field as ``&field=value``.
 ``resultcode`` ``000`` means done, ``111`` in progress.
+
+A card charge is an order for cards only, with the payer's billing address, as Selcom refuses cards without one:
+its answer's ``payment_gateway_url`` (base64, like every address in Selcom's API) is the page where the payer
+pays, and they come back to the order's ``redirect_url``. The order's state tells how it went, as for mobile money.
 """
 from __future__ import annotations
 
@@ -39,6 +43,14 @@ class BadNumber(ValueError):
     """Not a Tanzanian mobile number."""
 
 
+class MissingBilling(ValueError):
+    """A card order without the billing details Selcom needs."""
+
+    def __init__(self, fields: list[str]):
+        super().__init__(", ".join(fields))
+        self.fields = fields
+
+
 @dataclass(frozen=True)
 class Account:
     """What a place uses Selcom with. ``api_key`` and ``api_secret`` are secrets: never log or show them."""
@@ -50,6 +62,8 @@ class Account:
     payouts: bool = False
     email_domain: str = "example.com"
     webhook_url: str = ""
+    cards: bool = False  # Selcom turned cards on for the vendor
+    checkout_minutes: int = 60  # how long the card page stays open
 
     @property
     def complete(self) -> bool:
@@ -106,6 +120,47 @@ def order(account: Account, our: str, total: Decimal, currency: str, number: str
             "payment_methods": "MOBILEMONEYPULL", "webhook": _b64(account.webhook_url),
             "buyer_remarks": description or "Payment", "merchant_remarks": description or "Payment",
             "no_of_items": 1}
+
+
+BILLING_NEEDED = ("name", "phone", "address", "city")
+
+
+def card_order(account: Account, our: str, total: Decimal, currency: str, payer: Mapping[str, str], email: str,
+               description: str, return_url: str) -> dict[str, Any]:
+    """The order a card charge starts with: cards only, on Selcom's page, with the payer's billing address. The
+    region is the city and the postcode 00000 unless the payer said; the country is Tanzania unless they said."""
+    missing = [f for f in BILLING_NEEDED if not payer.get(f)]
+    if missing:
+        raise MissingBilling(missing)
+    number = phone(payer["phone"])
+    first, _, last = payer["name"].partition(" ")
+    billing = {"firstname": first, "lastname": last or first, "address_1": payer["address"],
+               "city": payer["city"], "state_or_region": payer.get("region") or payer["city"],
+               "postcode_or_pobox": payer.get("postcode") or "00000", "country": payer.get("country") or "TZ",
+               "phone": number}
+    body = {"vendor": account.vendor, "order_id": order_id(our),
+            "buyer_email": email or payer.get("email") or f"{number}@{account.email_domain}",
+            "buyer_name": payer["name"], "buyer_phone": number, "amount": amount(total), "currency": currency,
+            "payment_methods": "CARD", "billing": billing, "buyer_remarks": description or "Payment",
+            "merchant_remarks": description or "Payment", "no_of_items": 1, "expiry": account.checkout_minutes}
+    if account.webhook_url:
+        body["webhook"] = _b64(account.webhook_url)
+    if return_url:
+        body["redirect_url"] = body["cancel_url"] = _b64(return_url)
+    return body
+
+
+def gateway_url(answer: Any) -> str:
+    """The page where the payer pays an order: Selcom sends it base64, though its examples also show it plain."""
+    data = answer.get("data") if isinstance(answer, Mapping) else None
+    first = data[0] if isinstance(data, list) and data else data if isinstance(data, Mapping) else {}
+    value = str((first or {}).get("payment_gateway_url") or "").strip()
+    if value and not value.startswith("https://"):
+        try:
+            value = base64.b64decode(value + "=" * (-len(value) % 4), validate=True).decode().strip()
+        except ValueError:
+            return ""
+    return value if value.startswith("https://") and len(value) <= 500 else ""
 
 
 def push(our: str, number: str) -> dict[str, Any]:

@@ -21,7 +21,8 @@ def account_for(ctx: Any) -> Account | None:
                       vendor=_text(ctx, "selcom.vendor"), base_url=(_text(ctx, "selcom.base_url") or LIVE).rstrip("/"),
                       payouts=bool(ctx.settings("selcom.payouts")),
                       email_domain=_text(ctx, "selcom.email_domain") or "example.com",
-                      webhook_url=_text(ctx, "selcom.webhook_url"))
+                      webhook_url=_text(ctx, "selcom.webhook_url"), cards=bool(ctx.settings("selcom.cards")),
+                      checkout_minutes=int(ctx.settings("selcom.checkout_minutes") or 60))
     return account if account.complete else None
 
 

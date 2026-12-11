@@ -2,7 +2,7 @@
 operation that checks with a provider."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
@@ -57,20 +57,24 @@ def show(ctx: Context, data: One) -> dict[str, Any]:
 @dataclass
 class Collect:
     amount: str  # such as "2000" or "2000.50"
-    account: str  # the payer's phone number, or account number
+    account: str  # the payer's phone number, or account number; for a card, their email
     method: str = MOBILE_MONEY
     network: str = ""  # such as "Airtel"
     currency: str = ""  # empty: this place's currency
     description: str = ""
     reference: str = ""
+    payer: dict = field(default_factory=dict)  # for a card: name, email, phone, address, city, region, postcode
+    return_url: str = ""  # where a card checkout sends the payer back to
 
 
 @command("payments.place.collect", permission=COLLECT, audiences=MANAGE)
 def collect(ctx: Context, data: Collect) -> dict[str, Any]:
-    """Ask someone to pay this place: they confirm on their phone. The payment waits as ``sent`` until they do."""
+    """Ask someone to pay this place: they confirm on their phone, or, for a card, pay on the provider's page at
+    the answer's ``next_url``. The payment waits as ``sent`` until they do."""
     return shapes.payment(payments.collect(ctx, data.amount, data.account, method=data.method,
                                            currency=data.currency, network=data.network,
-                                           description=data.description, reference=data.reference))
+                                           description=data.description, reference=data.reference,
+                                           payer=data.payer, return_url=data.return_url))
 
 
 @dataclass

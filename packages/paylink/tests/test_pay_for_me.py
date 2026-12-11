@@ -24,14 +24,17 @@ class Till(Provider):
     """Takes and sends mobile money; its payer confirms at once, or later."""
 
     label = "Till"
-    methods = ("mobile_money",)
+    methods = ("mobile_money", "card")
     payouts = True
+    payout_methods = ("mobile_money",)
 
     def __init__(self):
         self.answer, self.charges, self.payouts_sent = "succeeded", [], []
 
     def collect(self, ctx, charge):
         self.charges.append(charge)
+        if charge.method == "card":
+            return Started(provider_ref=f"t-{charge.id[:8]}", next_url=f"https://cards.example/{charge.id}")
         return Started(provider_ref=f"t-{charge.id[:8]}", status=self.answer)
 
     def pay_out(self, ctx, payout):
@@ -195,6 +198,19 @@ class Requests(Base):
             with system_context(UUID(self.org["id"])) as ctx:
                 payments.settle(ctx, payment_id, Outcome(succeeded=True))
         self.settle()
+
+    def test_a_contribution_and_a_link_payment_may_be_made_by_card_on_the_providers_page(self):
+        req = self.start()
+        card = {"method": "card", "phone": "asha@example.com", "payer": {"name": "Asha", "city": "Arusha"},
+                "return_url": "https://pay.example/back"}
+        given = self.anyone("paylink.pfm.public.contribute", {"slug": req["slug"], "amount": "5000", **card})
+        self.assertEqual((given["status"], given["next_url"]),
+                         ("pending", f"https://cards.example/{self.till.charges[-1].id}"))
+        self.assertEqual((self.till.charges[-1].payer["city"], self.till.charges[-1].return_url),
+                         ("Arusha", "https://pay.example/back"))
+        paid = self.anyone("paylink.public.pay", {"slug": self.link["slug"], **card})
+        self.assertTrue(paid["next_url"].startswith("https://cards.example/"))
+        self.assertEqual(self.till.charges[-1].method, "card")
 
     def test_people_see_their_requests_and_the_place_sees_all(self):
         req = self.start()

@@ -15,7 +15,7 @@ def payment(p: Payment, refundable: Decimal | None = None) -> dict[str, Any]:
            "status": p.status, "detail": p.detail, "purpose": p.purpose, "reference": p.reference,
            "description": p.description, "refund_of": p.refund_of, "refunded": str(p.refunded), "fee": str(p.fee),
            "provider": p.provider, "person": p.person, "created_by": p.created_by, "created_at": p.created_at,
-           "sent_at": p.sent_at, "settled_at": p.settled_at}
+           "sent_at": p.sent_at, "settled_at": p.settled_at, "next_url": p.next_url if p.open else ""}
     if refundable is not None:
         out["refundable"] = str(refundable)
     return out

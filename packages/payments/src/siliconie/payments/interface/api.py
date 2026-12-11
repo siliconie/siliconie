@@ -27,11 +27,14 @@ from . import shapes
 
 def collect(ctx: Context, amount: Any, account: str, *, purpose: str, reference: str = "", network: str = "",
             method: str = MOBILE_MONEY, currency: str = "", description: str = "",
-            person: UUID | None = None) -> dict[str, Any]:
-    """Ask someone to pay. Answers the payment, usually ``sent``: it settles when they confirm."""
+            person: UUID | None = None, payer: dict[str, str] | None = None,
+            return_url: str = "") -> dict[str, Any]:
+    """Ask someone to pay. Answers the payment, usually ``sent``: it settles when they confirm. When it has a
+    ``next_url``, send the payer there to pay, such as to a card checkout; ``payer`` (name, email, phone, address,
+    city, region, postcode, country) is what such a page may need, and ``return_url`` where it sends them back."""
     return shapes.payment(payments.collect(ctx, amount, account, method=method, currency=currency, network=network,
                                            purpose=purpose, reference=reference, description=description,
-                                           person=person))
+                                           person=person, payer=payer, return_url=return_url))
 
 
 def pay_out(ctx: Context, amount: Any, account: str, *, purpose: str, reference: str = "", network: str = "",

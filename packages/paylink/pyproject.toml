@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-paylink"
-version = "0.1.1"
+version = "0.1.2"
 description = "Payment links anyone can pay from a public page, and Pay For Me requests that people pay together."
 readme = "README.md"
 license = "Apache-2.0"
@@ -13,7 +13,7 @@ requires-python = ">=3.12"
 keywords = ["siliconie", "supporting", "payments", "payments.mobile_money", "commerce.billing", "public", "links", "tz"]
 dependencies = [
     "siliconie-kernel>=0.3,<0.4",
-    "siliconie-payments>=0.1.4,<0.2",
+    "siliconie-payments>=0.1.5,<0.2",
 ]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",

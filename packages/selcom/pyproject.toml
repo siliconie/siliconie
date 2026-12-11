@@ -4,16 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-selcom"
-version = "0.1.0"
-description = "Takes and pays out mobile money in Tanzania through Selcom: M-Pesa, Airtel, Tigo, Halopesa."
+version = "0.1.1"
+description = "Takes mobile money and cards, and pays out mobile money, in Tanzania through Selcom."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
-keywords = ["siliconie", "integration", "payments.mobile_money", "payments.payouts", "tz", "webhooks", "rest"]
+keywords = ["siliconie", "integration", "payments.mobile_money", "payments.cards", "payments.payouts", "tz", "webhooks", "rest"]
 dependencies = [
     "siliconie-kernel>=0.3,<0.4",
-    "siliconie-payments>=0.1,<0.2",
+    "siliconie-payments>=0.1.5,<0.2",
 ]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",

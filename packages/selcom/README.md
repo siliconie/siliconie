@@ -9,6 +9,12 @@ Selcom for Siliconie payments: mobile money in Tanzania (M-Pesa, Airtel, Tigo/Mi
   `MOBILEMONEYPULL`) under the payment's id, then a push to the payer's wallet (`/v1/checkout/wallet-payment`):
   the payer confirms on their phone. When the push gets no clear answer the payment stays `sent`, because the
   prompt may have gone out; the check settles it.
+- **Cards**, once `selcom.cards` is on: a card charge is an order for cards only (payment method `CARD`), with
+  the payer's billing details, since Selcom refuses cards without them. The payer pays on Selcom's own page, the
+  order's `payment_gateway_url`, which payments answer as the payment's `next_url`; Selcom sends them back to the
+  charge's `return_url`. No card number ever reaches the platform. The order's state settles it, as for mobile
+  money. The payer's `name`, `phone`, `address` and `city` are needed; the region is the city and the postcode
+  `00000` unless they say, and the country Tanzania.
 - **Signing.** Every request is signed as Selcom's API asks: HMAC-SHA256 with the API secret over the timestamp
   and the signed fields, in the `Digest` header.
 - **Checks.** A charge's state is asked at `/v1/checkout/order-status`.
@@ -26,10 +32,14 @@ Selcom for Siliconie payments: mobile money in Tanzania (M-Pesa, Airtel, Tigo/Mi
 | secrets `selcom/api_key`, `selcom/api_secret` | the API key and secret (`kernel.secrets.set`) |
 | `selcom.base_url` | Selcom's gateway; the live one by default |
 | `selcom.payouts` | send payouts through Selcom (off) |
+| `selcom.cards` | take cards on Selcom's checkout page (off): ask Selcom to turn cards on for the vendor first |
+| `selcom.checkout_minutes` | how long the card page stays open (60) |
 | `selcom.email_domain` | the domain of the email made up for each payer (Selcom keeps one customer per email) |
 | `selcom.webhook_url` (platform) | `https://<your API>/hooks/payments.selcom?token=…`, sent with every order |
 
 ## Not yet confirmed with Selcom
 
 - the wallet cash-in request's fields, and how a payout's state can be asked: payouts stay off until confirmed;
-- the test gateway's address, which Selcom gives at onboarding.
+- the test gateway's address, which Selcom gives at onboarding;
+- whether `payment_gateway_url` comes base64 or plain (both are read), and which billing fields cards need
+  beyond those sent.
