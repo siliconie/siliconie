@@ -10,7 +10,7 @@ from uuid import UUID
 
 from siliconie.kernel import Context, Page, command, page_of, query
 
-from ..application import inbox
+from ..application import inbox, routing
 from . import shapes
 
 MEMBER = ["member"]
@@ -73,7 +73,8 @@ def read_all(ctx: Context) -> dict[str, int]:
 @query("notifications.preference.list", permission=OWN, audiences=MEMBER)
 def preferences(ctx: Context) -> dict[str, Any]:
     """Your choices about how notifications reach you. Without a choice, every way the sender asks for is used."""
-    return {"items": [shapes.preference(p) for p in inbox.preferences(ctx)], "channels": ["push", "email", "sms"]}
+    return {"items": [shapes.preference(p) for p in inbox.preferences(ctx)],
+            "channels": sorted(c for c, names in routing.catalog().items() if names)}
 
 
 @dataclass

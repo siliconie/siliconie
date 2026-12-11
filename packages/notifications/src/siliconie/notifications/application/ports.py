@@ -1,17 +1,17 @@
-"""Notifications' ports: the storage contract, the push contract, and small helpers the use cases share."""
+"""Notifications' ports: the storage contract, the provider contract other packages implement to send a channel,
+and small helpers the use cases share."""
 from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, ClassVar, Mapping
 
-from siliconie.kernel import Conflict, Contract, Invalid, Mode, contract, registry
+from siliconie.kernel import Conflict, Contract, Incoming, Invalid, Mode, contract, registry
 
-from ..domain.entities import Device
 from ..domain.errors import Blocked, Rejected
-from ..domain.repositories import Devices, Notifications, Preferences
+from ..domain.repositories import Devices, Dispatches, Notifications, Preferences
 
 
 @contract
@@ -24,32 +24,73 @@ class Store(Contract):
     notifications: Notifications
     devices: Devices
     preferences: Preferences
+    dispatches: Dispatches
 
 
 @dataclass(frozen=True)
-class PushMessage:
-    title: str
-    body: str
-    data: dict[str, str]  # what the app needs to open it: id, type, link, container
+class Outgoing:
+    """A message for a provider to send. Each provider uses what suits its channel: email the subject and body,
+    a phone push the subject, body and data, a text message the short ``text``."""
+
+    channel: str
+    subject: str  # the title of a push, the subject of an email
+    body: str  # plain text; for email it already ends with the link
+    text: str  # the whole message in a few lines, for SMS and chat apps
+    link: str = ""
+    data: Mapping[str, str] = field(default_factory=dict)  # for apps: id, type, link, container
+    sensitive: bool = False  # it carries a sign-in code: never log it or keep it
+
+
+@dataclass(frozen=True)
+class Sent:
+    provider_id: str = ""  # the provider's own id for the message, which its receipts name
+
+
+@dataclass(frozen=True)
+class Receipt:
+    provider_id: str
+    delivered: bool
+    detail: str = ""  # the provider's reason, when it failed
 
 
 class NotSetUp(Exception):
-    """The push service has no credentials here: nothing to retry."""
+    """The provider has no credentials here: try the next one, and do not retry."""
 
 
-class TokenGone(Exception):
-    """The push service no longer knows this install: forget the device."""
+class AddressGone(Exception):
+    """The provider says this address will never work again (an app install it forgot): stop using it."""
 
 
 @contract
-class Push(Contract):
-    """Sends a push message to one app install. Raise TokenGone for an install the service has forgotten,
-    NotSetUp when there are no credentials, and anything else to have the delivery retried."""
+class Provider(Contract):
+    """A way of sending one channel: an SMS company, an email service, a push service. A provider package
+    implements it and registers it as a plug-in of ``notifications.provider``; the notifications package finds
+    every provider installed, routes each channel through the ones chosen for it, and keeps what became of each
+    message. Read credentials with ``ctx.secret`` and ``ctx.settings``: ``ctx`` is in the container the message
+    comes from, so a place can use its own account.
 
-    name = "notifications.push"
-    mode = Mode.ONE
+    ``send`` raises NotSetUp without credentials, AddressGone for an address that will never work, and anything
+    else for a failure worth trying again. A provider with ``receipts`` takes its service's delivery reports at
+    ``/hooks/notifications.<plugin name>`` in ``receive``, after checking they really come from the service."""
 
-    def send(self, ctx: Any, device: Device, message: PushMessage) -> None:
+    name = "notifications.provider"
+    mode = Mode.EACH
+
+    channel: ClassVar[str] = ""  # "sms", "email", "push", "whatsapp"…, or "*" for every channel
+    address: ClassVar[str] = ""  # "phone", "email" or "device"; empty: the channel's usual one
+    label: ClassVar[str] = ""
+    regions: ClassVar[tuple[str, ...]] = ()  # country codes it serves well; empty: anywhere
+    receipts: ClassVar[bool] = False
+
+    def ready(self, ctx: Any) -> bool:
+        """Whether it has what it needs to send here (credentials, a sender id)."""
+        return True
+
+    def send(self, ctx: Any, to: str, message: Outgoing) -> Sent:
+        raise NotImplementedError
+
+    def receive(self, ctx: Any, incoming: Incoming) -> list[Receipt]:
+        """Read a delivery report. Raise Forbidden when it does not prove it comes from the service."""
         raise NotImplementedError
 
 
@@ -57,8 +98,9 @@ def store() -> Store:
     return registry.one("notifications.store")
 
 
-def push() -> Push:
-    return registry.one("notifications.push")
+def providers() -> dict[str, Provider]:
+    """The providers in use, by plug-in name, in the order they are installed or chosen."""
+    return {p.plugin: p for p in registry.active("notifications.provider")}
 
 
 def now() -> datetime:

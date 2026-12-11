@@ -185,7 +185,7 @@ def dispatch(ctx: Context, data: Dispatch) -> dict[str, Any]:
     from .delivery import Message, channel_for
 
     impl = channel_for(data.channel)
-    impl.send(Message(data.channel, data.to, data.subject, data.body))
+    impl.send_in(ctx, Message(data.channel, data.to, data.subject, data.body, container=ctx.container.id))
     return {"channel": data.channel, "sent_by": impl.plugin}
 
 

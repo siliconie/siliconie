@@ -1,41 +1,76 @@
-import base64
-import json
 from contextlib import ExitStack
 from datetime import timedelta
 
-from django.core import mail
 from django.utils import timezone
 
-from siliconie.kernel import Forbidden, Invalid, NotFound, registry
+from siliconie.kernel import Address, Forbidden, Incoming, Invalid, NotFound, plugin, registry
+from siliconie.kernel.contracts import receiver_for
+from siliconie.kernel.delivery import send as kernel_send
 from siliconie.kernel.isolation import system_context
 from siliconie.kernel.testing import LayerTests
 
-from siliconie.notifications.application.ports import Push, TokenGone
-from siliconie.notifications.infrastructure.push import assertion
+from siliconie.notifications.application import routing
 from siliconie.notifications.interface import api
-from siliconie.notifications.models import Device, Notification
+from siliconie.notifications.interface.providers import (AddressGone, NotSetUp, Outgoing, Provider, Receipt,
+                                                          Sent)
+from siliconie.notifications.models import Device, Dispatch, Notification
 from support import NotificationsTestCase
 
 
-class FakePush(Push):
-    """Records pushes; a token named "gone" is one Firebase has forgotten."""
+class Recording(Provider):
+    """Keeps what it is asked to send."""
 
-    def __init__(self):
-        self.sent = []
+    def __init__(self, ready=True, fails=False):
+        self.sent, self.is_ready, self.fails = [], ready, fails
 
-    def send(self, ctx, device, message):
-        if device.token == "gone":
-            raise TokenGone()
-        self.sent.append((device.token, message.title, message.data["link"]))
+    def ready(self, ctx):
+        return self.is_ready
+
+    def send(self, ctx, to, message: Outgoing):
+        if self.fails:
+            raise RuntimeError("the service is down")
+        self.sent.append((to, message))
+        return Sent(provider_id=f"{self.plugin}-{len(self.sent)}")
+
+
+@plugin("fake_push")
+class FakePush(Recording):
+    """A token named "gone" is one the push service has forgotten."""
+
+    channel = "push"
+
+    def send(self, ctx, to, message):
+        if to == "gone":
+            raise AddressGone()
+        return super().send(ctx, to, message)
+
+
+@plugin("fake_mail")
+class FakeMail(Recording):
+    channel = "email"
+
+
+@plugin("fake_sms")
+class FakeSms(Recording):
+    channel = "sms"
+    receipts = True
+
+    def receive(self, ctx, incoming):
+        if incoming.headers.get("x-signature") != "right":
+            raise Forbidden()
+        return [Receipt(provider_id=incoming.query["id"], delivered=incoming.query["status"] == "ok")]
+
+
+@plugin("other_sms")
+class OtherSms(Recording):
+    channel = "sms"
 
 
 class Base(NotificationsTestCase):
     def setUp(self):
         super().setUp()
-        self.push = FakePush()
-        stack = ExitStack()
-        stack.enter_context(registry.use("notifications.push", self.push))
-        self.addCleanup(stack.close)
+        self.push, self.mail, self.sms, self.other = FakePush(), FakeMail(), FakeSms(), OtherSms()
+        self.use(self.push, self.mail, self.sms, self.other)
         self.p, self.token = self.person("Asha")
         self.q, self.q_token = self.person("Juma")
 
@@ -45,6 +80,17 @@ class Base(NotificationsTestCase):
                 ids = api.notify(ctx, [p.id for p in people], type_, title, **kw)
         self.settle()
         return ids
+
+    def use(self, *providers):
+        stack = ExitStack()
+        stack.enter_context(registry.use("notifications.provider", *providers))
+        self.addCleanup(stack.close)
+
+    def phone(self, person, number="+255700000001"):
+        from siliconie.identity.models import Identifier
+
+        Identifier.objects.create(person_id=person.id, kind="phone", value=number, verified_at=timezone.now(),
+                                  created_at=timezone.now())
 
     def inbox(self, token, **kw):
         return self.call("notifications.inbox.list", kw, token=token)
@@ -78,7 +124,7 @@ class Inbox(Base):
     def test_what_a_notification_must_be(self):
         for kw, field in (({"type_": "Bad"}, "type"), ({"title": ""}, "title"),
                           ({"link": "javascript:alert(1)"}, "link"), ({"link": "//evil.example"}, "link"),
-                          ({"channels": ["fax"]}, "channels")):
+                          ({"channels": ["Fax!"]}, "channels")):
             with self.assertRaises(Invalid) as caught:
                 self.notify([self.p], **kw)
             self.assertIn(field, caught.exception.fields)
@@ -107,8 +153,11 @@ class Channels(Base):
     def test_email_goes_to_a_verified_address_unless_muted(self):
         [nid] = self.notify([self.p], channels=["email"], body="Open it.", link="/forms/1")
         self.assertEqual(self.delivery(nid), {"email": "sent"})
-        self.assertEqual(mail.outbox[-1].subject, "A new answer")
-        self.assertIn("Open it.", mail.outbox[-1].body)
+        to, message = self.mail.sent[-1]
+        self.assertTrue(to.startswith("asha-"))
+        self.assertEqual(message.subject, "A new answer")
+        self.assertIn("Open it.", message.body)
+        self.assertEqual(Dispatch.objects.get(notification_id=nid).provider, "fake_mail")
         self.call("notifications.preference.set", {"channel": "email", "type": "form", "enabled": False},
                   token=self.token)
         [muted] = self.notify([self.p], channels=["email"])
@@ -133,7 +182,8 @@ class Channels(Base):
                                                         "device_id": phone}, token=self.token)
         [nid] = self.notify([self.p], app="form", link="/forms/1")
         self.assertEqual(self.delivery(nid), {"push": "sent"})
-        self.assertEqual(sorted(t for t, _title, _link in self.push.sent), ["form-app", "tablet"])
+        self.assertEqual(sorted(t for t, _message in self.push.sent), ["form-app", "tablet"])
+        self.assertEqual(self.push.sent[0][1].data["link"], "/forms/1")
         self.assertFalse(Device.objects.filter(token="gone").exists())  # Firebase forgot it, so do we
         [other] = self.notify([self.q])
         self.assertEqual(self.delivery(other), {"push": "no_device"})
@@ -146,13 +196,75 @@ class Channels(Base):
         self.call("notifications.device.unregister", {"token": "t1"}, token=self.q_token)
         self.assertFalse(Device.objects.exists())
 
-    def test_without_firebase_credentials_push_is_not_set_up(self):
-        from siliconie.notifications.infrastructure.push import FirebasePush
-
-        with registry.use("notifications.push", FirebasePush()):
-            self.call("notifications.device.register", {"token": "t1", "platform": "android"}, token=self.token)
-            [nid] = self.notify([self.p])
+    def test_a_provider_without_credentials_is_not_set_up(self):
+        self.use(FakePush(ready=False))
+        self.call("notifications.device.register", {"token": "t1", "platform": "android"}, token=self.token)
+        [nid] = self.notify([self.p])
         self.assertEqual(self.delivery(nid), {"push": "not_set_up"})
+        [none] = self.notify([self.p], channels=["whatsapp"])  # no provider serves it
+        self.assertEqual(self.delivery(none), {"whatsapp": "not_set_up"})
+
+
+class Routing(Base):
+    def delivery(self, nid):
+        return Notification.objects.get(id=nid).delivery
+
+    def test_channels_are_what_the_providers_serve(self):
+        self.assertEqual(routing.catalog(), {"push": ["fake_push"], "email": ["fake_mail"],
+                                             "sms": ["fake_sms", "other_sms"]})
+        out = self.call("notifications.preference.list", token=self.token)
+        self.assertEqual(out["channels"], ["email", "push", "sms"])
+
+    def test_a_failing_provider_falls_back_to_the_next(self):
+        self.phone(self.p)
+        self.use(self.push, FakeSms(fails=True), self.other)
+        [nid] = self.notify([self.p], channels=["sms"], body="Hi.", link="/x")
+        self.assertEqual(self.delivery(nid), {"sms": "sent"})
+        self.assertEqual(self.other.sent[0][0], "+255700000001")
+        self.assertEqual(self.other.sent[0][1].text, "A new answer\nHi.\n/x")
+
+    def test_a_place_chooses_its_own_order(self):
+        self.phone(self.p)
+        self.as_system("kernel.settings.set", {"key": "notifications.routes", "value": {"sms": ["other_sms"]}})
+        [nid] = self.notify([self.p], channels=["sms"])
+        self.assertEqual((len(self.sms.sent), len(self.other.sent)), (0, 1))
+        self.assertEqual(Dispatch.objects.get(notification_id=nid).provider, "other_sms")
+
+    def test_receipts_say_what_became_of_a_message(self):
+        self.phone(self.p)
+        [nid] = self.notify([self.p], channels=["sms"])
+        receiver = receiver_for("notifications.fake_sms")
+        with system_context(self.root.id) as ctx:
+            with self.assertRaises(Forbidden):
+                receiver.receive(ctx, Incoming("notifications.fake_sms", b"", {}, {"id": "fake_sms-1",
+                                                                                  "status": "ok"}))
+            status = receiver.receive(ctx, Incoming("notifications.fake_sms", b"", {"x-signature": "right"},
+                                                    {"id": "fake_sms-1", "status": "ok"}))
+            self.assertEqual(status, 200)
+            with self.assertRaises(NotFound):  # this provider takes no receipts
+                receiver.receive(ctx, Incoming("notifications.other_sms", b"", {}, {}))
+        self.assertEqual(self.delivery(nid), {"sms": "delivered"})
+
+    def test_the_kernels_messages_go_through_the_providers(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            with system_context(self.root.id) as ctx:
+                kernel_send(ctx, Address("email", "juma@example.com"), "notifications.message",
+                            {"title": "Your code: 123456"}, sensitive=True)
+        to, message = self.mail.sent[-1]
+        self.assertEqual((to, message.subject, message.sensitive), ("juma@example.com", "Your code: 123456", True))
+
+    def test_staff_see_the_providers_and_test_one(self):
+        with system_context(self.root.id) as ctx:
+            sms = {c["channel"]: c for c in routing.overview(ctx)}["sms"]
+            self.assertEqual([(p["name"], p["ready"], p["hook"]) for p in sms["providers"]],
+                             [("fake_sms", True, "notifications.fake_sms"), ("other_sms", True, None)])
+            self.assertEqual(routing.test(ctx, "email", "fake_mail", self.p.id, ["asha@example.com"]),
+                             {"provider": "fake_mail", "provider_id": "fake_mail-1"})
+            with self.assertRaises(Invalid) as caught:
+                routing.test(ctx, "sms", "fake_sms", self.p.id, [])
+            self.assertEqual(caught.exception.fields, {"channel": "no_address"})
+            with self.assertRaises(NotFound):
+                routing.test(ctx, "sms", "fake_mail", self.p.id, ["x"])
 
 
 class Sending(Base):
@@ -182,27 +294,6 @@ class Sending(Base):
             self.assertEqual(len(personal.export(ctx, self.p.id)["notifications"]), 1)
             self.assertEqual(personal.erase(ctx, self.p.id), 2)
             self.assertIsNone(personal.export(ctx, self.p.id))
-
-
-class Firebase(NotificationsTestCase):
-    def test_the_assertion_is_signed_with_the_service_account_key(self):
-        from cryptography.hazmat.primitives import hashes, serialization
-        from cryptography.hazmat.primitives.asymmetric import padding, rsa
-
-        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                                serialization.NoEncryption()).decode()
-        account = {"client_email": "push@example.iam.gserviceaccount.com", "private_key": pem,
-                   "token_uri": "https://oauth2.googleapis.com/token"}
-        token = assertion(account, 1_700_000_000)
-        head, body, signature = token.split(".")
-
-        def unpad(part):
-            return base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
-
-        claims = json.loads(unpad(body))
-        self.assertEqual((claims["iss"], claims["exp"] - claims["iat"]), (account["client_email"], 3600))
-        key.public_key().verify(unpad(signature), f"{head}.{body}".encode(), padding.PKCS1v15(), hashes.SHA256())
 
 
 class Layers(LayerTests):

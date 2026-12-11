@@ -5,11 +5,13 @@ import re
 from collections.abc import Iterable, Sequence
 from datetime import datetime
 
-from .entities import (CHANNELS, EVERYTHING, PLATFORMS, Device, Notification, Preference)
+from .entities import (ANY_CHANNEL, DELIVERED, EVERYTHING, FAILED, PLATFORMS, SENT, Device, Dispatch, Notification,
+                       Preference)
 from .errors import Rejected
 
 _TYPE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
 _PREFIX = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$")
+_CHANNEL = re.compile(r"^[a-z][a-z0-9_]{0,19}$")
 _APP = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,59}$")
 MAX_TYPE, MAX_TITLE, MAX_BODY, MAX_LINK = 100, 200, 4000, 500
 MAX_RECIPIENTS = 1000  # in one call
@@ -35,11 +37,43 @@ def check_message(title: str, body: str, link: str) -> tuple[str, str, str]:
     return title, body, link
 
 
+def check_channel(channel: str) -> str:
+    """A channel's name. Whether any provider serves it is known only when it is sent."""
+    channel = (channel or "").strip()
+    if not _CHANNEL.match(channel):
+        raise Rejected("channel", "invalid")
+    return channel
+
+
 def check_channels(channels: Iterable[str]) -> list[str]:
-    out = list(dict.fromkeys(channels))
-    if any(c not in CHANNELS for c in out):
+    out = list(dict.fromkeys((c or "").strip() for c in channels))
+    if len(out) > 10 or any(not _CHANNEL.match(c) for c in out):
         raise Rejected("channels", "invalid")
     return out
+
+
+def route(serving: Sequence[str], chosen: Sequence[str] | None) -> list[str]:
+    """The providers to try for a channel, in order: the ones chosen for it (those still serving it), or, with no
+    choice, every provider that serves it in the order they are installed, the ones for any channel last."""
+    if chosen:
+        return [p for p in dict.fromkeys(chosen) if p in serving]
+    return list(serving)
+
+
+def serves(provider_channel: str, channel: str) -> bool:
+    return provider_channel == channel or provider_channel == ANY_CHANNEL
+
+
+def outcome(dispatches: Iterable[Dispatch]) -> str | None:
+    """What a channel's receipts say became of it: delivered when any message arrived, failed when all failed."""
+    statuses = {d.status for d in dispatches}
+    if DELIVERED in statuses:
+        return DELIVERED
+    if statuses and statuses <= {FAILED}:
+        return FAILED
+    if statuses:
+        return SENT
+    return None
 
 
 def check_app(app: str) -> str:

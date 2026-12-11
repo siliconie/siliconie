@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "siliconie-notifications"
 version = "0.1.0"
-description = "An inbox for every person, kept live, and sent on by phone push, email or SMS as they choose."
+description = "An inbox for every person, kept live, and sent on through the push, email and SMS providers installed."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
-keywords = ["siliconie", "supporting", "communication.notifications", "communication.push", "inbox", "firebase", "fcm", "realtime"]
+keywords = ["siliconie", "supporting", "communication.notifications", "communication.push", "inbox", "realtime", "webhooks"]
 dependencies = [
     "siliconie-kernel>=0.3,<0.4",
     "siliconie-identity>=0.1,<0.2",

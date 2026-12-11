@@ -178,3 +178,40 @@ class IdempotencyStore(Contract):
 
     def remember(self, ctx: Context, key: str, operation: str, fingerprint: str, response: Any) -> None:
         raise NotImplementedError
+
+
+@dataclass(frozen=True)
+class Incoming:
+    """A request an outside service sent to ``/hooks/<name>``, such as a delivery receipt: its raw body and
+    headers, for the receiver to check (a signature, a shared secret) before it trusts anything in it."""
+
+    name: str
+    body: bytes
+    headers: Mapping[str, str]
+    query: Mapping[str, str]
+
+
+@contract
+class Inbound(Contract):
+    """Receives requests outside services send to ``/hooks/<name>``. Each receiver names the hooks it takes,
+    by prefix: "notifications" takes ``notifications`` and ``notifications.bong_sms``. It runs as the system
+    actor at the platform's root, so it must check the request itself; answer an HTTP status."""
+
+    name = "kernel.inbound"
+    mode = Mode.EACH
+    prefix: str = ""
+
+    def takes(self, hook: str) -> bool:
+        return hook == self.prefix or hook.startswith(self.prefix + ".")
+
+    def receive(self, ctx: Context, incoming: Incoming) -> int:
+        raise NotImplementedError
+
+
+def receiver_for(hook: str) -> Inbound | None:
+    from .registry import registry
+
+    for impl in registry.active("kernel.inbound"):
+        if impl.prefix and impl.takes(hook):
+            return impl
+    return None

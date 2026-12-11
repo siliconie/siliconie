@@ -26,7 +26,7 @@ class Send:
     link: str = ""
     to: list[UUID] = field(default_factory=list)  # members of this place; empty with ``everyone``
     everyone: bool = False  # every active member of this place
-    channels: list[str] = field(default_factory=lambda: ["push"])  # push, email, sms
+    channels: list[str] = field(default_factory=lambda: ["push"])  # any channel a provider serves: push, email…
     at: datetime | None = None  # later; now when empty
 
 

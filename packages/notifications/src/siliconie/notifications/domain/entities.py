@@ -7,13 +7,20 @@ from datetime import datetime
 from uuid import UUID
 
 # Ways a notification reaches a person besides the inbox, which always has it (and open apps, which see it live).
+# The channels are whatever the installed providers serve; these are the ones the hub knows how to address.
 PUSH, EMAIL, SMS = "push", "email", "sms"
-CHANNELS = (PUSH, EMAIL, SMS)
 DEFAULT_CHANNELS = (PUSH,)  # email and SMS only when the sender asks for them
 
+# Where a provider sends: a person's app installs, their proved email addresses, or their proved phone numbers.
+DEVICE, EMAIL_ADDRESS, PHONE = "device", "email", "phone"
+ADDRESSES = (DEVICE, EMAIL_ADDRESS, PHONE)
+ADDRESS_OF = {PUSH: DEVICE, EMAIL: EMAIL_ADDRESS, SMS: PHONE}  # for providers that serve any channel
+
+ANY_CHANNEL = "*"  # a provider (such as the development log) that serves every channel
+
 # What became of one channel's delivery.
-QUEUED, SENT, MUTED, NO_ADDRESS, NO_DEVICE, NOT_SET_UP, FAILED = (
-    "queued", "sent", "muted", "no_address", "no_device", "not_set_up", "failed")
+QUEUED, SENT, DELIVERED, MUTED, NO_ADDRESS, NO_DEVICE, NOT_SET_UP, FAILED = (
+    "queued", "sent", "delivered", "muted", "no_address", "no_device", "not_set_up", "failed")
 
 ANDROID, IOS, WEB = "android", "ios", "web"
 PLATFORMS = (ANDROID, IOS, WEB)
@@ -74,4 +81,20 @@ class Preference:
     channel: str
     type_prefix: str  # "*" for every type
     enabled: bool
+    changed_at: datetime | None = None
+
+
+@dataclass
+class Dispatch:
+    """One message handed to one provider: which notification and channel it carried, and the provider's own id
+    for it, so the provider's receipt can say what became of it."""
+
+    id: UUID
+    notification_id: UUID
+    channel: str
+    provider: str
+    provider_id: str = ""
+    status: str = SENT  # sent, delivered or failed
+    detail: str = ""
+    created_at: datetime | None = None
     changed_at: datetime | None = None

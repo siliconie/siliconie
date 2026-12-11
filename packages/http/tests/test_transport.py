@@ -178,3 +178,31 @@ class Languages(TestCase):
 
 class HttpLayers(LayerTests):
     package = "siliconie.http"
+
+
+class Hooks(HttpTestCase):
+    """Requests outside services send to /hooks/<name> reach the package that takes them, as they came."""
+
+    def test_a_hook_reaches_its_receiver(self):
+        from siliconie.kernel import Inbound
+
+        got = []
+
+        class Receiver(Inbound):
+            prefix = "sample"
+            plugin = "sample"
+
+            def receive(self, ctx, incoming):
+                got.append((incoming.name, incoming.body, incoming.headers.get("x-signature"),
+                            incoming.query.get("id"), ctx.actor.system, ctx.container.id))
+                return 202
+
+        with registry.use("kernel.inbound", Receiver()), override_settings(
+                SILICONIE_HTTP={"default_container": str(self.root.id)}):
+            answer = self.client.post("/api/v1/hooks/sample.sms?id=7", data=b"delivered",
+                                      content_type="text/plain", headers={"X-Signature": "abc"})
+            self.assertEqual(answer.status_code, 202)
+            self.assertEqual(got, [("sample.sms", b"delivered", "abc", "7", True, self.root.id)])
+            self.assertEqual(self.client.post("/api/v1/hooks/other").status_code, 404)  # nobody takes it
+            self.assertEqual(self.client.post("/api/v1/hooks/Bad..Name").status_code, 404)
+            self.assertEqual(self.client.get("/api/v1/hooks/sample").status_code, 405)

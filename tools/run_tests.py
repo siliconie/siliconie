@@ -17,6 +17,8 @@ PACKAGES = {  # package -> its test settings
     "authority": "testproject.authority_settings",
     "form": "testproject.form_settings",
     "notifications": "testproject.notifications_settings",
+    "firebase_push": "testproject.firebase_push_settings",
+    "smtp_mail": "testproject.smtp_mail_settings",
     "http": "testproject.http_settings",
 }
 

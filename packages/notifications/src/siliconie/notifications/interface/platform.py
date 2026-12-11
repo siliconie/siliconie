@@ -6,17 +6,20 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, Invalid, command
+from siliconie.kernel import Context, Invalid, command, query
 
 from siliconie.container.interface import api as containers
 
-from ..application import sending
+from ..application import routing, sending
+from ..application.inbox import me
 from . import shapes
 from .manage import MESSAGE_TYPE
 
 PLATFORM = ["platform"]
 SEND = "notifications.platform.send"
-PERMISSIONS = [SEND]
+PROVIDERS = "notifications.provider.read"
+TEST = "notifications.provider.test"
+PERMISSIONS = [SEND, PROVIDERS, TEST]
 
 
 @dataclass
@@ -45,4 +48,25 @@ def send(ctx: Context, data: Send) -> dict[str, Any]:
     return {"sent": len(items), "items": [shapes.sent(n) for n in items[:50]]}
 
 
-OPERATIONS = [send]
+@query("notifications.provider.list", permission=PROVIDERS, audiences=PLATFORM)
+def providers(ctx: Context) -> dict[str, Any]:
+    """Every channel the installed providers serve, each provider, whether it is set up, and the order they are
+    tried in (the setting ``notifications.routes``)."""
+    return {"items": routing.overview(ctx)}
+
+
+@dataclass
+class Test:
+    channel: str
+    provider: str
+
+
+@command("notifications.provider.test", permission=TEST, audiences=PLATFORM)
+def test(ctx: Context, data: Test) -> dict[str, str]:
+    """Send a test message through one provider to your own address (or your own app installs, for push)."""
+    person = me(ctx)
+    kind = routing.address_kind(data.channel, [data.provider])
+    return routing.test(ctx, data.channel, data.provider, person, sending.addresses_of(person, kind))
+
+
+OPERATIONS = [send, providers, test]

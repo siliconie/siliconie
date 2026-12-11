@@ -130,9 +130,31 @@ class Preferences(_Repository):
         return m.Preference.objects.filter(person_id=person_id).delete()[0]
 
 
+class Dispatches(_Repository):
+    model, entity = m.Dispatch, e.Dispatch
+
+    def add(self, dispatch: e.Dispatch) -> None:
+        m.Dispatch.objects.create(id=dispatch.id, **self._values(dispatch))
+
+    def find(self, provider: str, provider_id: str) -> list[e.Dispatch]:
+        if not provider_id:
+            return []
+        return self._all(m.Dispatch.objects.filter(provider=provider, provider_id=provider_id))
+
+    def of_notification(self, notification_id: UUID, channel: str | None = None) -> list[e.Dispatch]:
+        rows = m.Dispatch.objects.filter(notification_id=notification_id)
+        if channel is not None:
+            rows = rows.filter(channel=channel)
+        return self._all(rows.order_by("created_at", "id"))
+
+    def save(self, dispatch: e.Dispatch) -> None:
+        m.Dispatch.objects.filter(id=dispatch.id).update(**self._values(dispatch))
+
+
 @plugin("django", default=True)
 class DjangoStore(Store):
     def __init__(self) -> None:
         self.notifications = Notifications()
         self.devices = Devices()
         self.preferences = Preferences()
+        self.dispatches = Dispatches()

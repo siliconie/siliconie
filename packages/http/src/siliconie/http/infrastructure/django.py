@@ -18,10 +18,11 @@ from typing import Any, Callable
 
 from django.conf import settings
 from django.core.exceptions import RequestDataTooBig
-from django.http import HttpRequest, JsonResponse
+from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.utils.module_loading import import_string
 from django.views.decorators.csrf import csrf_exempt
 
+from ..application import hooks
 from ..application.transport import Config, handle
 from ..domain.protocol import Answer, Call
 
@@ -68,6 +69,19 @@ def operation(request: HttpRequest, audience: str, name: str) -> JsonResponse:
         body=body, headers={k.lower(): v for k, v in request.headers.items()},
         cookies=dict(request.COOKIES), address=_address(request))
     return respond(handle(call, config()))
+
+
+@csrf_exempt  # outside services cannot hold a CSRF token; the receiving package checks each request itself
+def hook(request: HttpRequest, name: str) -> HttpResponse:
+    try:
+        body = request.body
+    except RequestDataTooBig:
+        return HttpResponse(status=413)
+    status = hooks.receive(name, request.method or "", body, {k.lower(): v for k, v in request.headers.items()},
+                           request.GET.dict(), config().default_container)
+    response = HttpResponse(status=status)
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 def respond(answer: Answer) -> JsonResponse:

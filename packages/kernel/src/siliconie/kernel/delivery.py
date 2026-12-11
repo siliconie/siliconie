@@ -55,6 +55,7 @@ class Message:
     to: str
     subject: str
     body: str
+    container: Any = None  # the container it is sent from, so a router can choose that place's provider
 
 
 @contract
@@ -65,9 +66,16 @@ class DeliveryChannel(Contract):
     name = "kernel.delivery"
     mode = Mode.FIRST
     channels: ClassVar[frozenset[str]] = frozenset()  # "*" serves every channel
+    # A router (such as the notifications package, which hands messages to the providers installed) is asked
+    # before the plain channels, for the channels it serves.
+    preferred: ClassVar[bool] = False
 
     def send(self, message: Message) -> None:
         raise NotImplementedError
+
+    def send_in(self, ctx: Any, message: Message) -> None:
+        """Send with the context it is sent in. Routers override this; plain channels only need ``send``."""
+        self.send(message)
 
 
 @plugin("django_email")
@@ -125,7 +133,8 @@ def render(template_name: str, data: Mapping[str, Any], locale: str = "en") -> t
 
 
 def channel_for(name: str) -> DeliveryChannel:
-    for impl in registry.active("kernel.delivery"):
+    active = registry.active("kernel.delivery")
+    for impl in sorted(active, key=lambda i: not i.preferred):  # stable: routers first, then in order
         if name in impl.channels or "*" in impl.channels:
             return impl
     raise ConfigurationError(f"no active delivery plug-in serves the channel {name!r}")
@@ -136,12 +145,12 @@ def send(ctx: Any, to: Address, template: str, data: Mapping[str, Any] | None = 
     from django.db import transaction
 
     subject, body = render(template, data or {}, ctx.locale)
-    message = Message(to.channel, to.to, subject, body)
+    message = Message(to.channel, to.to, subject, body, container=ctx.container.id)
     channel = channel_for(to.channel)  # refuse now, not later, when nothing serves the channel
     if sensitive:
         def go() -> None:
             try:
-                channel.send(message)
+                channel.send_in(ctx, message)
             except Exception as exc:  # never logged with the message: it holds a code
                 log.warning("a sensitive message to a %s address was not sent: %s", to.channel, type(exc).__name__)
         transaction.on_commit(go)

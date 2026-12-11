@@ -10,7 +10,7 @@ from uuid import UUID
 from siliconie.kernel import Context, Forbidden, NotFound, new_id
 
 from ..domain import rules
-from ..domain.entities import CHANNELS, Device, Notification, Preference
+from ..domain.entities import Device, Notification, Preference
 from ..domain.errors import Rejected
 from .ports import now, refusals, store
 
@@ -81,8 +81,7 @@ def preferences(ctx: Context) -> list[Preference]:
 def prefer(ctx: Context, channel: str, type_prefix: str, enabled: bool) -> Preference:
     person = me(ctx)
     with refusals():
-        if channel not in CHANNELS:
-            raise Rejected("channel", "invalid")
+        channel = rules.check_channel(channel)
         type_prefix = rules.check_prefix(type_prefix)
     return store().preferences.put(Preference(id=new_id(), person_id=person, channel=channel,
                                               type_prefix=type_prefix, enabled=enabled, changed_at=now()))

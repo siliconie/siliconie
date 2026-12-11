@@ -1,5 +1,6 @@
 """Sending notifications: compose them, release them to the inbox (now, or when scheduled), then deliver each
-channel the sender asked for through its own job, so one failing channel is retried alone.
+channel the sender asked for through its own job, so one failing channel is retried alone. Each channel goes
+out through the providers routed for it (see ``routing``).
 
     from siliconie.notifications.interface import api as notifications
     notifications.notify(ctx, [person_id], "form.response.submitted", "New answer", body="...", link="/forms/1")
@@ -10,19 +11,21 @@ from collections.abc import Iterable, Sequence
 from datetime import datetime
 from uuid import UUID
 
-from siliconie.kernel import Address, Context, jobs, new_id
-from siliconie.kernel.delivery import send as deliver_message
+from siliconie.kernel import ConfigurationError, Context, jobs, new_id
+from siliconie.kernel.delivery import render
 
 from siliconie.identity.interface import api as identity
 
 from ..domain import rules
-from ..domain.entities import (DEFAULT_CHANNELS, EMAIL, FAILED, MUTED, NO_ADDRESS, NO_DEVICE, NOT_SET_UP, PUSH,
-                               QUEUED, SENT, SMS, Notification)
+from ..domain.entities import (DEFAULT_CHANNELS, DEVICE, EMAIL, EMAIL_ADDRESS, FAILED, MUTED, NO_ADDRESS, NO_DEVICE,
+                               NOT_SET_UP, PHONE, QUEUED, SENT, Notification)
+from . import routing
 from .events import NotificationReleased
-from .ports import NotSetUp, PushMessage, TokenGone, now, push, refusals, store
+from .ports import AddressGone, NotSetUp, Outgoing, now, refusals, store
 
 RELEASE, DELIVER = "notifications.release", "notifications.deliver"
 TEMPLATE = "notifications.message"
+SHORT = 640  # the most a short message (SMS, chat) carries
 
 
 def notify(ctx: Context, recipients: Sequence[UUID], type_: str, title: str, *, body: str = "", link: str = "",
@@ -75,48 +78,86 @@ def release_ids(ctx: Context, ids: Iterable[UUID]) -> int:
 
 
 def deliver(ctx: Context, notification_id: UUID, channel: str) -> str:
-    """Send one notification one way. Answers what became of it."""
+    """Send one notification one way, through the providers routed for that channel here. Answers what became of
+    it."""
     s = store()
     n = s.notifications.get(notification_id)
     if n is None or channel not in n.channels:
         return ""
-    if channel == PUSH:
-        outcome = _push(ctx, n)
+    names = routing.route(ctx, channel)
+    if not names:
+        outcome = NOT_SET_UP
+    elif routing.address_kind(channel, names) == DEVICE:
+        outcome = _to_devices(ctx, n, channel, names)
     else:
-        outcome = _message(ctx, n, channel)
+        outcome = _to_address(ctx, n, channel, names)
     n.delivery[channel] = outcome
     s.notifications.save(n)
     return outcome
 
 
-def _message(ctx: Context, n: Notification, channel: str) -> str:
-    addresses = identity.verified_emails(n.recipient_id) if channel == EMAIL else identity.verified_phones(
-        n.recipient_id) if channel == SMS else []
+def _outgoing(ctx: Context, n: Notification, channel: str) -> Outgoing:
+    subject, body = render(TEMPLATE, {"title": n.title, "body": n.body, "link": n.link}, ctx.locale)
+    text = "\n".join(part for part in (n.title, n.body, n.link) if part)
+    return Outgoing(channel=channel, subject=n.title, body=body if channel == EMAIL else n.body[:500],
+                    text=text[:SHORT], link=n.link,
+                    data={"id": str(n.id), "type": n.type, "link": n.link, "container": str(n.container_id)})
+
+
+def _to_address(ctx: Context, n: Notification, channel: str, names: list[str]) -> str:
+    kind = routing.address_kind(channel, names)
+    addresses = (identity.verified_emails(n.recipient_id) if kind == EMAIL_ADDRESS else
+                 identity.verified_phones(n.recipient_id) if kind == PHONE else [])
     if not addresses:
         return NO_ADDRESS
-    data = {"title": n.title, "body": n.body, "link": n.link}
-    deliver_message(ctx, Address(channel, addresses[0]), TEMPLATE, data)
+    try:
+        handed = routing.send(ctx, channel, addresses[0], _outgoing(ctx, n, channel), names)
+    except NotSetUp:
+        return NOT_SET_UP
+    except AddressGone:
+        return FAILED
+    routing.record(n.id, channel, handed)
     return SENT
 
 
-def _push(ctx: Context, n: Notification) -> str:
+def _to_devices(ctx: Context, n: Notification, channel: str, names: list[str]) -> str:
     s = store()
     targets = rules.push_targets(s.devices.of_person(n.recipient_id), n.app)
     if not targets:
         return NO_DEVICE
-    message = PushMessage(title=n.title, body=n.body[:500],
-                          data={"id": str(n.id), "type": n.type, "link": n.link, "container": str(n.container_id)})
+    message = _outgoing(ctx, n, channel)
     sent, failure = 0, None
     for device in targets:
         try:
-            push().send(ctx, device, message)
+            routing.record(n.id, channel, routing.send(ctx, channel, device.token, message, names))
             sent += 1
-        except TokenGone:
+        except AddressGone:
             s.devices.forget_token(device.token)
         except NotSetUp:
             return NOT_SET_UP
-        except Exception as exc:  # the job retries the whole push
+        except Exception as exc:  # the job retries the whole channel
             failure = exc
     if failure is not None and not sent:
         raise failure
     return SENT if sent else FAILED
+
+
+def relay(ctx: Context, channel: str, to: str, subject: str, body: str) -> str:
+    """Send a message the kernel's delivery rendered (a sign-in code, a warning about an account) through the
+    providers routed for its channel. Answers the provider that sent it."""
+    message = Outgoing(channel=channel, subject=subject, body=body, text=body[:SHORT], sensitive=True)
+    try:
+        return routing.send(ctx, channel, to, message).provider
+    except NotSetUp:
+        raise ConfigurationError(f"no provider is set up to send {channel} here") from None
+
+
+def addresses_of(person_id: UUID, kind: str) -> list[str]:
+    """Where a person can be reached by one kind of address: their app installs, or their proved addresses."""
+    if kind == DEVICE:
+        return [d.token for d in rules.push_targets(store().devices.of_person(person_id), "")]
+    if kind == EMAIL_ADDRESS:
+        return identity.verified_emails(person_id)
+    if kind == PHONE:
+        return identity.verified_phones(person_id)
+    return []

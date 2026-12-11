@@ -1,27 +1,29 @@
 """Notifications' manifest: an inbox per person, live waiting, phone push, email and SMS, and people's choices."""
 from django.utils.translation import gettext_lazy as _
 
-from siliconie.kernel import PLATFORM, Manifest, PersonalData, Role, SecretRef, Settings, Template
+from siliconie.kernel import CONTAINER, Json, Manifest, PersonalData, Role, Settings, Template
 
 from . import __version__
 from .application import events, personal
-from .application.ports import Push, Store
-from .infrastructure.push import FirebasePush, LogPush
+from .application.ports import Provider, Store
+from .infrastructure.bridge import Providers, Receipts
+from .infrastructure.log import LogProvider
 from .infrastructure.store import DjangoStore
 from .interface import manage, member, platform
 from .messages import FIELD_MESSAGES, MESSAGES
 
 settings = Settings("notifications", [
-    SecretRef("push.firebase", default="secret://notifications/firebase", scope=PLATFORM,
-              label="Firebase service account (its JSON file) for phone push"),
+    Json("routes", default={}, scope=CONTAINER,
+         label='Which providers send each channel, in the order they are tried, such as {"sms": ["bong_sms"]}. '
+               "A channel left out is sent by every provider serving it."),
 ])
 
 manifest = Manifest(
     name="notifications",
-    summary="An inbox for every person, kept live, and sent on by phone push, email or SMS as they choose.",
+    summary="An inbox for every person, kept live, and sent on through the push, email and SMS providers installed.",
     tier="supporting",
     categories=["communication.notifications", "communication.push"],
-    tags=["inbox", "firebase", "fcm", "realtime"],
+    tags=["inbox", "realtime", "webhooks"],
     links={"source": "https://github.com/siliconie/siliconie",
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
@@ -31,8 +33,8 @@ manifest = Manifest(
     listeners=personal.LISTENERS,
     permissions=[*member.PERMISSIONS, *manage.PERMISSIONS, *platform.PERMISSIONS, *manage.INTERNAL],
     settings=settings,
-    contracts=[Store, Push],
-    plugins=[DjangoStore, FirebasePush, LogPush],
+    contracts=[Store, Provider],
+    plugins=[DjangoStore, LogProvider, Providers, Receipts],
     templates=[
         Template("notifications.message", subject="{{ title }}",
                  body="{{ title }}\n\n{% if body %}{{ body }}\n\n{% endif %}{% if link %}{{ link }}\n{% endif %}"),
@@ -52,5 +54,7 @@ manifest = Manifest(
         member.OWN: _("Read your notifications and choose how they reach you"),
         manage.SEND: _("Send notifications to members here"),
         platform.SEND: _("Send notifications to anyone, or to every member of a place"),
+        platform.PROVIDERS: _("See the providers that send notifications, and whether they are set up"),
+        platform.TEST: _("Send a test message through a provider"),
     },
 )
