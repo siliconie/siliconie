@@ -62,6 +62,12 @@ PayLink plugs into form's `form.collector` contract, so a form may ask for a pay
 money goes to the place that owns the form, with purpose `form.answer` and the answer's id as the reference. When
 the payment succeeds or fails, PayLink tells form, which marks the answer paid or failed.
 
+A pay question may also offer `pay_for_me`: instead of paying, the person answering (signed in) opens a Pay For Me
+request for the amount, with the answer as its subject rather than a link. Others contribute as to any request,
+and shares work the same way. When the request is funded the answer is marked paid; when it expires or is
+cancelled, the answer is marked failed and may be given again. The place must accept Pay For Me
+(`paylink.pfm_enabled`).
+
 ## Not yet
 
 - public pages for links and requests in the apps (the operations are ready for them);

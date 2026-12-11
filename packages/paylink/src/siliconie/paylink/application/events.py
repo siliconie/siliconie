@@ -6,14 +6,16 @@ from siliconie.kernel import event
 
 @event("paylink.request.funded")
 class RequestFunded:
-    """A Pay For Me request met its goal: what it collected went to the place, and its link counted one use."""
+    """A Pay For Me request met its goal: what it collected went to the place, and its link counted one use, or
+    the form answer it paid for was marked paid."""
 
     request: UUID
     container: UUID
-    link: UUID
+    link: UUID | None
     amount: str  # what it collected, such as "15000.00"
     currency: str
     requester: UUID
+    answer: UUID | None = None
 
 
 ALL = [RequestFunded]

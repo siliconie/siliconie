@@ -58,7 +58,7 @@ manifest = Manifest(
     links={"source": "https://github.com/siliconie/siliconie",
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
-    requires={"kernel": ">=0.3,<0.4", "payments": ">=0.1.5,<0.2", "form": ">=0.1.3,<0.2"},
+    requires={"kernel": ">=0.3,<0.4", "payments": ">=0.1.5,<0.2", "form": ">=0.1.4,<0.2"},
     commands=[*manage.OPERATIONS, *public.OPERATIONS, *pfm.OPERATIONS],
     events=events.ALL,
     listeners=[*paying.LISTENERS, *pay_for_me.LISTENERS, *pay_questions.LISTENERS],

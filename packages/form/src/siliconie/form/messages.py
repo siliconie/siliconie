@@ -20,6 +20,7 @@ MESSAGES = {
     "sign_in_to_answer": _("Sign in to answer this form."),
     "members_only": _("Only members may answer this form."),
     "payments_unavailable": _("Payments are not available here."),
+    "sign_in_to_ask_others": _("Sign in to ask others to pay."),
 }
 
 FIELD_MESSAGES = {
@@ -75,7 +76,7 @@ FIELD_MESSAGES = {
     # Pay questions
     "pay_amount_invalid": _("An amount is a positive number with at most two decimals."),
     "pay_currency_invalid": _("A currency is a three-letter code, such as TZS."),
-    "pay_methods_invalid": _("Offer mobile money, card, or both."),
+    "pay_methods_invalid": _("Offer mobile money, card, Pay For Me, or any of them."),
     "pay_once": _("A form may ask for one payment."),
     "pay_unavailable": _("Nothing here can take payments, so this form cannot ask for one."),
     "answer_payment_expected": _("Please say how you will pay."),

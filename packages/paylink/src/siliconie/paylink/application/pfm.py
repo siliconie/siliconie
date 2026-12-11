@@ -15,6 +15,7 @@ from typing import Any
 from uuid import UUID
 
 from siliconie.kernel import Conflict, Context, Invalid, NotFound, jobs, new_id, on
+from siliconie.form.interface import api as forms
 from siliconie.kernel.isolation import system_context
 from siliconie.payments.interface import api as payments
 from siliconie.payments.interface.providers import MOBILE_MONEY
@@ -97,6 +98,27 @@ def start(ctx: Context, link_slug: str, *, amount: Any = None, message: str = ""
                         show_contributors=bool(show_contributors), limits=chosen, expires_at=ends, created_at=at)
         store().requests.add(req)
         _schedule(req)
+    return req
+
+
+def start_for_answer(ctx: Context, answer: UUID, *, title: str, amount: str, currency: str,
+                     message: str = "") -> f.Request:
+    """Ask others to pay what a form's pay question asked of you. ``ctx`` is the form's place, where the money
+    goes; the request opens for as long as the place's policy says."""
+    person, at = _person(ctx), now()
+    pol = policy(ctx)
+    if not pol.enabled:
+        raise Conflict(code="pay_for_me_off")
+    if store().requests.open_count(ctx.container.id, person) >= pol.open_per_person:
+        raise Conflict(code="too_many_requests")
+    with refusals():
+        ends = f.expiry(pol, at, None)
+        note = f.text(message, "message")
+    req = f.Request(id=new_id(), container_id=ctx.container.id, link_id=None, answer_id=answer, slug=rules.slug(),
+                    title=title[:120], currency=currency, target=Decimal(amount), requester=person, message=note,
+                    expires_at=ends, created_at=at)
+    store().requests.add(req)
+    _schedule(req)
     return req
 
 
@@ -238,9 +260,13 @@ def _fund(there: Context, req: f.Request) -> None:
     else:
         payments.let_go(there, req.escrow, req.currency, total, "funded")
         _release_all(req)
-        store().links.counted(req.link_id, str(req.collected))
+        if req.link_id is not None:
+            store().links.counted(req.link_id, str(req.collected))
+        if req.answer_id is not None:
+            forms.payment_settled(there, req.answer_id, req.id, True)
         there.emit(RequestFunded(request=req.id, container=req.container_id, link=req.link_id,
-                                 amount=str(req.collected), currency=req.currency, requester=req.requester))
+                                 amount=str(req.collected), currency=req.currency, requester=req.requester,
+                                 answer=req.answer_id))
     _close_shares(there, req)
 
 
@@ -287,6 +313,8 @@ def _close(there: Context, req: f.Request, state: str, reason: str) -> None:
         store().contributions.save(c)
         _close(there, share, f.CANCELLED, "request_closed")
     _close_shares(there, req)
+    if req.answer_id is not None and req.parent_id is None:
+        forms.payment_settled(there, req.answer_id, req.id, False)  # the answer may be given again
 
 
 def _close_shares(there: Context, req: f.Request) -> None:

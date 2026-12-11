@@ -71,4 +71,4 @@ class Response:
     submitted_at: datetime | None = None
     updated_at: datetime | None = None
     payment_status: str = ""  # with a pay question answered: waiting, paid or failed
-    payment_id: UUID | None = None
+    payment_id: UUID | None = None  # the payment; or, when others pay, the Pay For Me request

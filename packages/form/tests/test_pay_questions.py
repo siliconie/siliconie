@@ -33,7 +33,7 @@ class Questions(FormTestCase):
         fixed = questions.Question.from_dict({**PAY, "config": questions.clean_config("pay", PAY["config"])})
         kept = questions.check_answers([fixed], {"fee": {"account": "+255 754 000 111", "amount": "1"}})
         self.assertEqual(kept["fee"], {"amount": "5000", "currency": "TZS", "method": "mobile_money",
-                                       "account": "+255754000111", "network": "", "payer": {}})
+                                       "account": "+255754000111", "network": "", "payer": {}, "message": ""})
         open_ = questions.Question.from_dict({**PAY, "config": questions.clean_config(
             "pay", {"min": "1000", "max": "9000"})})
         for given, code in (({"account": "0754000111"}, "answer_amount_expected"),
@@ -47,6 +47,10 @@ class Questions(FormTestCase):
         card = questions.check_answers([fixed], {"fee": {"method": "card", "account": "a@example.com",
                                                          "payer": {"name": "Asha", "pin": "1234"}}})
         self.assertEqual((card["fee"]["method"], card["fee"]["payer"]), ("card", {"name": "Asha"}))
+        others = questions.Question.from_dict({**PAY, "config": questions.clean_config(
+            "pay", {"amount": "100", "methods": ["pay_for_me"]})})
+        asked = questions.check_answers([others], {"fee": {"method": "pay_for_me", "message": " Help   me "}})
+        self.assertEqual((asked["fee"]["account"], asked["fee"]["message"]), ("", "Help me"))
 
 
 class Publishing(FormTestCase):

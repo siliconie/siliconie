@@ -10,6 +10,8 @@ from siliconie.kernel import Context, on
 from siliconie.kernel.isolation import system_context
 from siliconie.payments.interface import api as payments
 
+from . import pfm
+
 PURPOSE = forms.PURPOSE
 
 
@@ -22,6 +24,15 @@ def collect(ctx: Context, *, response: UUID, amount: str, currency: str, method:
                          payer=payer or None, return_url=return_url)
     return {"payment": p["id"], "status": p["status"], "next_url": p.get("next_url") or "",
             "detail": p.get("detail") or ""}
+
+
+def ask_others(ctx: Context, *, response: UUID, amount: str, currency: str, title: str, message: str
+               ) -> dict[str, Any]:
+    """Open a Pay For Me request for the answer's payment, in the form's place; others pay it."""
+    req = pfm.start_for_answer(ctx, response, title=title, amount=amount, currency=currency, message=message)
+    base = str(ctx.settings("paylink.pfm_public_url") or "")
+    return {"request": req.id, "slug": req.slug, "url": f"{base.rstrip('/')}/{req.slug}" if base else "",
+            "expires_at": req.expires_at}
 
 
 def _settle(event: Any, paid: bool) -> None:

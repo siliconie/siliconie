@@ -1,7 +1,12 @@
 from contextlib import ExitStack
+from datetime import timedelta
 from uuid import UUID
 
+from django.utils import timezone
+
 from siliconie.kernel import Conflict, registry
+from siliconie.paylink.application import pfm as app
+from siliconie.paylink.infrastructure.models import Request
 from siliconie.kernel.isolation import system_context
 from siliconie.payments.application import payments
 from siliconie.payments.interface.providers import Outcome
@@ -106,3 +111,70 @@ class PayQuestions(PaylinkTestCase):
 
         with system_context(UUID(self.org["id"])):
             return Response.objects.get(id=response_id).payment_id
+
+
+class OthersPay(PaylinkTestCase):
+    """A pay question may let the person answering ask others to pay, through a Pay For Me request."""
+
+    def setUp(self):
+        super().setUp()
+        self.till = Till()
+        stack = ExitStack()
+        stack.enter_context(registry.use("payments.provider", self.till))
+        self.addCleanup(stack.close)
+        self.boss, self.boss_token, self.org = self.owner("Boss")
+        self.as_system("kernel.settings.set", {"key": "paylink.pfm_enabled", "value": True},
+                       container=self.org["id"])
+        fee = {**QUESTIONS[1], "config": {"amount": "15000", "methods": ["mobile_money", "pay_for_me"]}}
+        form = self.as_boss("form.form.create", {"title": "Tuition"})
+        self.as_boss("form.form.save", {"id": form["id"], "revision": 0, "sections": [],
+                                        "questions": [QUESTIONS[0], fee]})
+        self.as_boss("form.form.update", {"id": form["id"], "audience": "signed_in", "one_per_person": True})
+        self.form = self.as_boss("form.form.publish", {"id": form["id"]})
+        self.p, self.token = self.person("Asha")
+
+    def as_boss(self, operation, data=None):
+        return self.call(operation, data, token=self.boss_token, container=self.org["id"])
+
+    def ask(self, token=None):
+        return self.call("form.fill.submit", {"id": self.form["id"], "version": self.form["version"], "answers": {
+            "name": "Asha", "fee": {"method": "pay_for_me", "message": "Help me with  fees"}}},
+            token=token or self.token, container=self.org["id"])
+
+    def answer_of(self, response_id):
+        rows = self.as_boss("form.response.list", {"id": self.form["id"]})["items"]
+        return next(r for r in rows if r["id"] == response_id)
+
+    def test_others_pay_and_the_answer_is_paid(self):
+        out = self.ask()
+        self.assertEqual(out["payment"]["status"], "waiting")
+        slug = out["payment"]["pay_for_me"]["slug"]
+        self.assertEqual(self.till.charges, [])  # nobody was charged for the answer itself
+        page = self.call("paylink.pfm.public.show", {"slug": slug})
+        self.assertEqual((page["title"], page["target"], page["message"]), ("Tuition", "15000.00", "Help me with fees"))
+        for amount in ("10000", "5000"):
+            self.call("paylink.pfm.public.contribute", {"slug": slug, "phone": "0754000222", "amount": amount})
+        kept = self.answer_of(out["id"])
+        self.assertEqual((kept["payment_status"], kept["answers"]["fee"]["status"], kept["answers"]["fee"]["request"]),
+                         ("paid", "paid", slug))
+        mine = self.call("paylink.pfm.show", {"slug": slug}, token=self.token)
+        self.assertEqual((mine["state"], mine["answer"], mine["link"]), ("funded", out["id"], None))
+
+    def test_a_request_that_runs_out_fails_the_answer_which_may_be_given_again(self):
+        out = self.ask()
+        slug = out["payment"]["pay_for_me"]["slug"]
+        self.call("paylink.pfm.public.contribute", {"slug": slug, "phone": "0754000222", "amount": "5000"})
+        Request.objects.filter(slug=slug).update(expires_at=timezone.now() - timedelta(seconds=1))
+        row = Request.objects.get(slug=slug)
+        self.as_system(app.EXPIRE, {"id": str(row.id)}, container=row.container_id)
+        self.assertEqual(self.answer_of(out["id"])["payment_status"], "failed")
+        again = self.call("form.fill.submit", {"id": self.form["id"], "version": self.form["version"], "answers": {
+            "name": "Asha", "fee": {"account": "0754000111"}}}, token=self.token, container=self.org["id"])
+        self.assertEqual((again["id"], again["payment"]["status"]), (out["id"], "paid"))
+
+    def test_only_someone_signed_in_may_ask_others(self):
+        self.as_boss("form.form.update", {"id": self.form["id"], "audience": "public", "one_per_person": False})
+        with self.assertRaises(Conflict) as caught:
+            self.call("form.fill.submit", {"id": self.form["id"], "version": self.form["version"], "answers": {
+                "name": "Asha", "fee": {"method": "pay_for_me"}}}, container=self.org["id"])
+        self.assertEqual(caught.exception.code, "sign_in_to_ask_others")

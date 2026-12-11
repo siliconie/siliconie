@@ -41,8 +41,8 @@ MAX_FILE_TYPES = 20
 MAX_FILE_MB = 5120
 FILE_TYPE = re.compile(r"^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}/([a-z0-9][a-z0-9!#$&^_.+-]{0,126}|\*)$")
 PAY = "pay"
-MOBILE_MONEY, CARD = "mobile_money", "card"
-PAY_METHODS = (MOBILE_MONEY, CARD)
+MOBILE_MONEY, CARD, PAY_FOR_ME = "mobile_money", "card", "pay_for_me"
+PAY_METHODS = (MOBILE_MONEY, CARD, PAY_FOR_ME)  # pay_for_me: others pay, through a Pay For Me request
 CURRENCY = re.compile(r"^[A-Z]{3}$")
 MAX_AMOUNT = Decimal("1000000000")
 PAYER_FIELDS = ("name", "email", "phone", "address", "city", "region", "postcode", "country")
@@ -401,11 +401,14 @@ def _check_pay(c: Mapping[str, Any], v: Any) -> tuple[Any, str | None]:
     method = str(v.get("method") or methods[0])
     if method not in methods:
         return None, "answer_pay_method_not_offered"
+    message = " ".join(str(v.get("message") or "").split())[:500]
     account = re.sub(r"[\s\-()]", "", str(v.get("account") or "")) if method == MOBILE_MONEY else \
         str(v.get("account") or "").strip()
-    if method == MOBILE_MONEY and not PHONE.match(account):
+    if method == PAY_FOR_ME:
+        account = ""
+    elif method == MOBILE_MONEY and not PHONE.match(account):
         return None, "answer_phone_expected"
-    if method == CARD and not (EMAIL.match(account) or PHONE.match(re.sub(r"[\s\-()]", "", account))):
+    elif method == CARD and not (EMAIL.match(account) or PHONE.match(re.sub(r"[\s\-()]", "", account))):
         return None, "answer_email_expected"
     if c.get("amount"):
         amount = Decimal(c["amount"])
@@ -422,7 +425,7 @@ def _check_pay(c: Mapping[str, Any], v: Any) -> tuple[Any, str | None]:
         return None, "answer_payer_invalid"
     payer = {k: str(payer[k]).strip()[:200] for k in PAYER_FIELDS if payer.get(k)}
     return {"amount": str(amount), "currency": c.get("currency") or "TZS", "method": method, "account": account,
-            "network": str(v.get("network") or "").strip()[:40], "payer": payer}, None
+            "network": str(v.get("network") or "").strip()[:40], "payer": payer, "message": message}, None
 
 
 def check_answers(questions: Sequence[Question], answers: Any) -> dict[str, Any]:

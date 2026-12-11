@@ -115,6 +115,9 @@ def _collect(ctx: Context, form: Form, response: Response, pay: questions.Questi
     take = collector()
     if take is None:
         raise Conflict("Payments are not available here.", code="payments_unavailable")
+    if to_pay["method"] == questions.PAY_FOR_ME:
+        _ask_others(ctx, take, form, response, pay, to_pay)
+        return ""
     out = take.collect(ctx, response=response.id, amount=to_pay["amount"], currency=to_pay["currency"],
                        method=to_pay["method"], account=to_pay["account"], network=to_pay["network"],
                        payer=to_pay["payer"], return_url=return_url, description=form.title[:100])
@@ -125,8 +128,23 @@ def _collect(ctx: Context, form: Form, response: Response, pay: questions.Questi
     return str(out.get("next_url") or "") if status == WAITING else ""
 
 
+def _ask_others(ctx: Context, take: Any, form: Form, response: Response, pay: questions.Question,
+                to_pay: dict[str, Any]) -> None:
+    """Others pay the answer's payment through a Pay For Me request the person answering shares. The answer keeps
+    the request's address, so they can share it again."""
+    if response.respondent_id is None:
+        raise Conflict("Sign in to ask others to pay.", code="sign_in_to_ask_others")
+    out = take.ask_others(ctx, response=response.id, amount=to_pay["amount"], currency=to_pay["currency"],
+                          title=form.title[:120], message=to_pay.get("message") or "")
+    response.payment_id, response.payment_status = UUID(str(out["request"])), WAITING
+    response.answers[pay.id] = {"amount": to_pay["amount"], "currency": to_pay["currency"],
+                                "method": questions.PAY_FOR_ME, "status": WAITING, "request": str(out["slug"]),
+                                "url": str(out.get("url") or "")}
+
+
 def payment_settled(ctx: Context, response_id: UUID, payment_id: UUID, paid: bool) -> Response | None:
-    """A pay question's payment settled. Only the payment the answer awaits counts, once."""
+    """A pay question's payment settled: the payment, or the Pay For Me request, the answer awaits (its id is
+    kept as ``payment_id``). Only that one counts, once."""
     found = store().responses.find(response_id)
     if found is None or found.payment_id != payment_id or found.payment_status != WAITING:
         return None

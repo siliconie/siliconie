@@ -1,5 +1,5 @@
-"""Pay For Me: a person asks others to pay a payment link for them, and anyone with the request's address chips
-in until the goal is met.
+"""Pay For Me: a person asks others to pay a payment link for them, or the payment a form's pay question asked of
+them, and anyone with the request's address chips in until the goal is met.
 
 A request is a goal: the link's amount (or, for an open link, an amount the requester chooses within the link's
 limits), by a deadline. Each contribution is a real charge of the payments package. While the platform holds the
@@ -44,7 +44,7 @@ TEXT_MAX = 500
 class Request:
     id: UUID
     container_id: UUID
-    link_id: UUID
+    link_id: UUID | None  # the payment link it pays; none for a form's answer
     slug: str
     title: str
     currency: str
@@ -63,6 +63,7 @@ class Request:
     funded_at: datetime | None = None
     closed_at: datetime | None = None
     created_at: datetime | None = None
+    answer_id: UUID | None = None  # the form answer whose payment it makes, instead of a link
 
     @property
     def escrow(self) -> str:

@@ -17,3 +17,8 @@ class PayQuestions(Collector):
         return forms.collect(ctx, response=response, amount=amount, currency=currency, method=method,
                              account=account, network=network, payer=payer, return_url=return_url,
                              description=description)
+
+    def ask_others(self, ctx: Any, *, response: UUID, amount: str, currency: str, title: str, message: str
+                   ) -> dict[str, Any]:
+        return forms.ask_others(ctx, response=response, amount=amount, currency=currency, title=title,
+                                message=message)

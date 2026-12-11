@@ -25,10 +25,11 @@ business (domain-tier) package: it shows how a package uses the kernel, containe
   forms; managers read every form and its answers; owners do everything.
 - **Personal data**: a person's answers are exported and erased with the kernel's personal-data operations.
 - **Pay questions**: a `pay` question asks for a fixed amount, or one the payer chooses between a minimum and a
-  maximum, by mobile money or card. A form has at most one. The payment is asked for when the answer is sent, for
-  the place that owns the form; the answer keeps only the amount, the currency, the method and how it went
-  (`waiting`, `paid` or `failed`). A changed answer is never charged twice, and an answer whose payment failed may
-  be given again. Payers follow their payment with `form.fill.payment`; insights count what was paid. A package
+  maximum, by mobile money or card, or by asking others to pay through a Pay For Me request (`pay_for_me`, for
+  people signed in; the answer keeps the request's address). A form has at most one. The payment is asked for
+  when the answer is sent, for the place that owns the form; the answer keeps only the amount, the currency, the
+  method and how it went (`waiting`, `paid` or `failed`). A changed answer is never charged twice, and an answer
+  whose payment failed may be given again. Payers follow their payment with `form.fill.payment`; insights count what was paid. A package
   that moves money plugs into the `form.collector` contract (`siliconie-paylink` does); without one, a form with a
   pay question cannot be published.
 - **Application forms**: a container template that needs approval can require `form.application` with options

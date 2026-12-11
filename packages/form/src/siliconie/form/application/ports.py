@@ -41,6 +41,14 @@ class Collector(Contract):
         ``next_url`` is where a card payer pays."""
         raise NotImplementedError
 
+    def ask_others(self, ctx: Any, *, response: UUID, amount: str, currency: str, title: str, message: str
+                   ) -> dict[str, Any]:
+        """Instead of charging the person answering, open a Pay For Me request for the amount that others pay,
+        in the form's place (``ctx``), as that person. Answers ``{"request": id, "slug": "…", "url": "…",
+        "expires_at": …}``. When the request is funded, or closes without its goal, call
+        ``payment_settled`` with the request's id."""
+        raise NotImplementedError
+
 
 def collector() -> Collector | None:
     return next(iter(registry.active("form.collector")), None)

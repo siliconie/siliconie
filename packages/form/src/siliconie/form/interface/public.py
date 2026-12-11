@@ -49,6 +49,10 @@ def submit(ctx: Context, data: Submit) -> dict[str, Any]:
            "updated_at": response.updated_at}
     if response.payment_status:
         out["payment"] = {"status": response.payment_status, "next_url": next_url}
+        asked = next((v for v in response.answers.values()
+                      if isinstance(v, dict) and v.get("method") == "pay_for_me"), None)
+        if asked is not None:
+            out["payment"]["pay_for_me"] = {"slug": asked.get("request", ""), "url": asked.get("url", "")}
     return out
 
 
