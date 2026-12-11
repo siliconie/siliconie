@@ -67,6 +67,34 @@ class PayQuestions(PaylinkTestCase):
         self.assertEqual(out["payment"]["status"], "failed")
         self.assertEqual(self.response(out["id"])["payment_status"], "failed")
 
+    def test_a_changed_answer_keeps_its_payment_and_a_failed_one_is_paid_again(self):
+        self.as_boss("form.form.update", {"id": self.form["id"], "audience": "signed_in", "one_per_person": True,
+                                          "editable": True})
+        _p, token = self.person("Juma")
+
+        def send(answers):
+            return self.call("form.fill.submit", {"id": self.form["id"], "version": self.form["version"],
+                                                  "answers": answers}, token=token, container=self.org["id"])
+
+        self.till.answer = "sent"
+        first = send({"name": "Juma", "fee": {"account": "0754000111"}})
+        changed = send({"name": "Juma B", "fee": {"amount": "5000", "currency": "TZS", "status": "waiting"}})
+        self.assertEqual((changed["id"], len(self.till.charges)), (first["id"], 1))
+        self.assertEqual(changed["payment"], {"status": "waiting", "next_url": ""})
+        self.assertEqual(self.response(first["id"])["answers"]["fee"]["status"], "waiting")
+        self.as_boss("form.form.update", {"id": self.form["id"], "editable": False})
+        with self.assertRaises(Conflict):
+            send({"name": "Juma C", "fee": {"account": "0754000111"}})
+        self.till.answer = "failed"
+        _q, other = self.person("Neema")
+        failed = self.call("form.fill.submit", {"id": self.form["id"], "version": self.form["version"], "answers": {
+            "name": "Neema", "fee": {"account": "0754000222"}}}, token=other, container=self.org["id"])
+        self.assertEqual(failed["payment"]["status"], "failed")
+        self.till.answer = "succeeded"
+        again = self.call("form.fill.submit", {"id": self.form["id"], "version": self.form["version"], "answers": {
+            "name": "Neema", "fee": {"account": "0754000222"}}}, token=other, container=self.org["id"])
+        self.assertEqual((again["id"], again["payment"]["status"]), (failed["id"], "paid"))
+
     def test_without_a_provider_nothing_is_kept(self):
         with registry.use("payments.provider"):
             with self.assertRaises(Conflict):

@@ -64,19 +64,20 @@ def submit(ctx: Context, form_id: UUID, version: int, given: Any, *, return_url:
         raise Conflict(code="form_changed")
     current = forms.version(form)
     asked = questions.questions_of(current.questions)
-    with refusals():
-        kept = questions.check_answers(asked, given)
     pay = questions.pay_question(asked)
-    to_pay = kept.pop(pay.id, None) if pay is not None else None
     who = _respondent(ctx)
     at = now()
     earlier = store().responses.by(form.id, who) if who and form.one_per_person else None
     if earlier is not None and not form.editable and earlier.payment_status != PAYMENT_FAILED:
         raise Conflict(code="already_answered")
-    if earlier is not None and pay is not None and earlier.payment_status in (WAITING, PAID):
-        to_pay = None
-        if pay.id in earlier.answers:
-            kept[pay.id] = earlier.answers[pay.id]
+    settled = earlier is not None and pay is not None and earlier.payment_status in (WAITING, PAID)
+    checked = [q for q in asked if q.id != pay.id] if settled and pay is not None else asked
+    with refusals():
+        kept = questions.check_answers(checked, {k: v for k, v in given.items() if not settled or k != pay.id}
+                                       if isinstance(given, dict) else given)
+    to_pay = kept.pop(pay.id, None) if pay is not None else None
+    if settled and earlier is not None and pay is not None and pay.id in earlier.answers:
+        kept[pay.id] = earlier.answers[pay.id]  # a payment made or awaited stays as it is
     before = questions.files_in(_asked(form, earlier.version), earlier.answers) if earlier is not None else []
     _check_files(ctx, asked, kept, before)
     if earlier is not None:
