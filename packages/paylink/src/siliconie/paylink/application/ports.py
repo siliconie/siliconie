@@ -5,10 +5,11 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-from siliconie.kernel import Contract, Invalid, Mode, contract, registry
+from siliconie.kernel import Conflict, Contract, Invalid, Mode, contract, registry
 
 from ..domain.errors import Rejected
-from ..domain.repositories import Links, Payments
+from ..domain.errors import Refused
+from ..domain.repositories import Contributions, Links, Payments, Requests
 
 
 @contract
@@ -18,6 +19,8 @@ class Store(Contract):
 
     links: Links
     payments: Payments
+    requests: Requests
+    contributions: Contributions
 
 
 def store() -> Store:
@@ -34,3 +37,5 @@ def refusals() -> Iterator[None]:
         yield
     except Rejected as exc:
         raise Invalid(fields={exc.field: exc.code}) from None
+    except Refused as exc:
+        raise Conflict(code=exc.code) from None

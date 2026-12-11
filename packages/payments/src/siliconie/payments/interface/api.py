@@ -57,6 +57,35 @@ def payment(ctx: Context, payment_id: UUID) -> dict[str, Any] | None:
     return shapes.payment(p, payments.refundable(ctx, p))
 
 
+def set_aside(ctx: Context, payment_id: UUID, name: str) -> str:
+    """While the platform holds the place's money: set a charge that succeeded aside in the escrow ``name``
+    (yours, such as ``paylink.pfm:<id>``), so the place cannot pay it out until you let it go. Answers what was
+    set aside, the charge less its fee: "0.00" when the platform does not hold the place's money. Setting a charge
+    aside again changes nothing."""
+    from ..application import ledger
+
+    return str(ledger.set_aside(ctx, payments.get(ctx, payment_id), name))
+
+
+def let_go(ctx: Context, name: str, currency: str, amount: Any, tag: str) -> None:
+    """Give part of an escrow back to the place's balance. ``tag`` names this release: the same tag again does
+    nothing more."""
+    from decimal import Decimal
+
+    from ..application import ledger
+
+    ledger.let_go(ctx, name, currency, Decimal(str(amount)), tag)
+
+
+def move_aside(ctx: Context, source: str, target: str, currency: str, amount: Any, tag: str) -> None:
+    """Move money between two of the place's escrows, once per ``tag``."""
+    from decimal import Decimal
+
+    from ..application import ledger
+
+    ledger.move_aside(ctx, source, target, currency, Decimal(str(amount)), tag)
+
+
 def check(ctx: Context, payment_id: UUID) -> dict[str, Any]:
     """Ask the provider now what became of a payment."""
     payments.get(ctx, payment_id)

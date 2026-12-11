@@ -45,3 +45,60 @@ class LinkPayment(models.Model):
         db_table = "paylink_payment"
         indexes = [models.Index(fields=["container_id", "-id"], name="paylink_payment_place"),
                    models.Index(fields=["link_id", "-id"], name="paylink_payment_link")]
+
+
+class Request(models.Model):
+    """A Pay For Me request: a goal others pay towards."""
+
+    id = models.UUIDField(primary_key=True, default=new_id, editable=False)
+    container_id = models.UUIDField()
+    link_id = models.UUIDField()
+    slug = models.CharField(max_length=20, unique=True)
+    title = models.CharField(max_length=120)
+    currency = models.CharField(max_length=3)
+    target = models.DecimalField(max_digits=18, decimal_places=2)
+    requester = models.UUIDField()
+    state = models.CharField(max_length=10, default="open")
+    collected = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    contributors = models.PositiveIntegerField(default=0)
+    message = models.CharField(max_length=500, blank=True, default="")
+    show_contributors = models.BooleanField(default=True)
+    limits = models.JSONField(default=dict, blank=True)
+    parent_id = models.UUIDField(null=True, blank=True)
+    depth = models.PositiveSmallIntegerField(default=0)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    reason = models.CharField(max_length=30, blank=True, default="")
+    funded_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(null=True)
+
+    class Meta:
+        db_table = "paylink_request"
+        indexes = [models.Index(fields=["container_id", "-id"], name="paylink_request_place"),
+                   models.Index(fields=["requester", "-id"], name="paylink_request_person"),
+                   models.Index(fields=["parent_id"], name="paylink_request_parent")]
+
+
+class Contribution(models.Model):
+    id = models.UUIDField(primary_key=True, default=new_id, editable=False)
+    request_id = models.UUIDField()
+    container_id = models.UUIDField()
+    amount = models.DecimalField(max_digits=18, decimal_places=2)
+    currency = models.CharField(max_length=3)
+    status = models.CharField(max_length=15, default="pending")
+    payment_id = models.UUIDField(null=True, blank=True)
+    held = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    person = models.UUIDField(null=True, blank=True)
+    name = models.CharField(max_length=100, blank=True, default="")
+    message = models.CharField(max_length=500, blank=True, default="")
+    anonymous = models.BooleanField(default=False)
+    late = models.BooleanField(default=False)
+    share_id = models.UUIDField(null=True, blank=True)
+    reserved_until = models.DateTimeField(null=True, blank=True)
+    detail = models.CharField(max_length=200, blank=True, default="")
+    created_at = models.DateTimeField(null=True)
+    settled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "paylink_contribution"
+        indexes = [models.Index(fields=["request_id", "id"], name="paylink_contribution_request")]

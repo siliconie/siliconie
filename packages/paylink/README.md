@@ -26,7 +26,33 @@ payer sees only what the link asks for and how their own payment went.
 
 A link whose place is no longer licensed for PayLink is not found.
 
+## Pay For Me
+
+A person signed in asks others to pay a payment link for them (`paylink.pfm.start`) and shares the request's
+address. Anyone with it chips in from the request's page (`paylink.pfm.public.contribute`), or signed in
+(`paylink.pfm.contribute`) where the place does not take guests. When the goal is met the request is `funded`:
+the money goes to the place, the link counts one use, and `paylink.request.funded` is raised. When the request
+expires or its requester cancels it, everyone who paid is refunded (less any fee the platform took).
+
+- **Escrow.** While the platform holds the place's money (payments' custody), each contribution is set aside in
+  the request's own escrow, so the place cannot pay it out before the goal is met.
+- **Reservations.** A contribution whose payment is awaited reserves its part of the goal for
+  `paylink.pfm_hold_minutes`, so two people do not pay the same last part.
+- **Late money.** A payment that succeeds after its request closed never counts: the place keeps it if the
+  request was funded; otherwise it is refunded.
+- **Chain of sharing.** Someone may open a share of an open request (`paylink.pfm.share`): a request of their own
+  for part of its goal, which closes `paylink.pfm_share_close_minutes` before it. A funded share counts as one
+  contribution on the request it shares, and its money moves to that request's escrow. If that request is funded
+  without it, the place keeps the share's money; if it expires or is cancelled, the share's contributions are
+  refunded through the share. `paylink.pfm_share_depth` and `paylink.pfm_shares_per_request` set how deep and
+  how many; a person may not share their own request, nor share one request twice.
+- **Policy.** The place turns Pay For Me on (`paylink.pfm_enabled`, off by default) and sets its rules in the
+  `paylink.pfm_*` settings. Where `paylink.pfm_requester_limits` allows, a requester may make them stricter for
+  their own request, never looser.
+- The place sees its requests and who paid (`paylink.pfm.list`, `paylink.pfm.place.show`), and asks again to
+  refund a contribution whose refund failed (`paylink.pfm.refund.retry`).
+
 ## Not yet
 
-- a public payment page in the apps (the operations are ready for one);
-- Pay For Me (people chipping in towards one goal), which needs wallets to hold the money.
+- public pages for links and requests in the apps (the operations are ready for them);
+- requests for things other than a payment link, such as an order or a subscription.

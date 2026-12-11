@@ -8,3 +8,11 @@ class Rejected(ValueError):
         super().__init__(f"{field}: {code}")
         self.field = field
         self.code = code
+
+
+class Refused(Exception):
+    """What was asked cannot happen now, as ``code`` says, such as a request that is no longer open."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code

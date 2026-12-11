@@ -3,10 +3,13 @@ public page."""
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 from ..domain import rules
+from ..domain import pfm
 from ..domain.entities import Link, LinkPayment
+from ..domain.pfm import Contribution, Request
 
 
 def _money(value: Any) -> str | None:
@@ -42,3 +45,53 @@ def payment(p: LinkPayment) -> dict[str, Any]:
 
 def for_payer(p: LinkPayment) -> dict[str, Any]:
     return {"id": p.id, "amount": str(p.amount), "currency": p.currency, "status": p.status, "detail": p.detail}
+
+
+# -- Pay For Me -----------------------------------------------------------------
+
+def _request_base(r: Request, reserved: Decimal) -> dict[str, Any]:
+    return {"slug": r.slug, "title": r.title, "currency": r.currency, "target": str(r.target),
+            "collected": str(r.collected), "remaining": str(pfm.remaining(r, reserved)), "state": r.state,
+            "reason": r.reason, "contributors": r.contributors, "message": r.message, "expires_at": r.expires_at,
+            "share": r.parent_id is not None, "depth": r.depth}
+
+
+def request(r: Request, reserved: Decimal, contributions: list[Contribution], base: str = "",
+            parent_slug: str = "") -> dict[str, Any]:
+    """In full: for the requester and the place."""
+    return {**_request_base(r, reserved), "id": r.id, "place": r.container_id, "link": r.link_id,
+            "requester": r.requester, "show_contributors": r.show_contributors, "limits": r.limits,
+            "parent": parent_slug or None, "url": f"{base.rstrip('/')}/{r.slug}" if base else "",
+            "funded_at": r.funded_at, "closed_at": r.closed_at, "created_at": r.created_at,
+            "contributions": [contribution(c) for c in contributions]}
+
+
+def request_summary(r: Request, base: str = "") -> dict[str, Any]:
+    return {"id": r.id, "slug": r.slug, "title": r.title, "currency": r.currency, "target": str(r.target),
+            "collected": str(r.collected), "state": r.state, "share": r.parent_id is not None,
+            "expires_at": r.expires_at, "created_at": r.created_at,
+            "url": f"{base.rstrip('/')}/{r.slug}" if base else ""}
+
+
+def contribution(c: Contribution) -> dict[str, Any]:
+    return {"id": c.id, "amount": str(c.amount), "currency": c.currency, "status": c.status, "name": c.name,
+            "message": c.message, "anonymous": c.anonymous, "late": c.late, "share": c.share_id,
+            "person": c.person, "payment": c.payment_id, "detail": c.detail, "created_at": c.created_at,
+            "settled_at": c.settled_at}
+
+
+def public_request(r: Request, reserved: Decimal, contributions: list[Contribution], at: datetime,
+                   parent_slug: str = "") -> dict[str, Any]:
+    """For the public page: who chipped in (their names unless hidden), never their numbers."""
+    shown = [{"name": pfm.public_name(c, r.show_contributors), "amount": str(c.amount),
+              "message": c.message if r.show_contributors and not c.anonymous else "",
+              "share": c.share_id is not None, "at": c.settled_at}
+             for c in contributions if c.status in pfm.COUNTED and not c.late]
+    why = pfm.why_closed(r, at)
+    return {**_request_base(r, reserved), "open": not why, "closed_because": why or None,
+            "parent": parent_slug or None, "contributions": shown}
+
+
+def for_contributor(c: Contribution) -> dict[str, Any]:
+    return {"id": c.id, "amount": str(c.amount), "currency": c.currency, "status": c.status,
+            "detail": c.detail if c.status == pfm.FAILED else ""}

@@ -15,6 +15,8 @@ Accounts by kind:
   holds is ``-balance``. Either sign.
 - ``suspense``: money taken in that could not be credited, waiting for someone to decide. Never below zero.
 - ``fees``: what the platform earned. Never below zero.
+- ``escrow``: a place's money another package set aside under a name, such as the contributions to one Pay For
+  Me request, until it lets it go back to the place's balance. Never below zero.
 
 A frozen account takes nothing in and lets nothing out; a closed one is gone for good.
 """
@@ -27,15 +29,17 @@ from uuid import UUID
 
 from .errors import Rejected
 
-HELD, PROVIDER, TREASURY, SUSPENSE, FEES = "held", "provider", "treasury", "suspense", "fees"
-KINDS = (HELD, PROVIDER, TREASURY, SUSPENSE, FEES)
+HELD, PROVIDER, TREASURY, SUSPENSE, FEES, ESCROW = "held", "provider", "treasury", "suspense", "fees", "escrow"
+KINDS = (HELD, PROVIDER, TREASURY, SUSPENSE, FEES, ESCROW)
 ACTIVE, FROZEN, CLOSED = "active", "frozen", "closed"
 ACCOUNT_STATUSES = (ACTIVE, FROZEN, CLOSED)
 
 # Postings by what they record.
 PAYMENT, PAYOUT, RETURN, HOLD, RELEASE = "payment", "payout", "return", "hold", "release"
 FUND, WITHDRAW, MOVE, TRANSFER, REVERSAL = "fund", "withdraw", "move", "transfer", "reversal"
-POSTING_KINDS = (PAYMENT, PAYOUT, RETURN, HOLD, RELEASE, FUND, WITHDRAW, MOVE, TRANSFER, REVERSAL)
+SET_ASIDE, LET_GO = "set_aside", "let_go"  # into escrow, and out of it
+POSTING_KINDS = (PAYMENT, PAYOUT, RETURN, HOLD, RELEASE, FUND, WITHDRAW, MOVE, TRANSFER, REVERSAL, SET_ASIDE,
+                 LET_GO)
 REVERSIBLE = (FUND, WITHDRAW, MOVE, TRANSFER, RELEASE)  # payments' own postings follow their payments instead
 
 ZERO = Decimal("0")
@@ -96,6 +100,10 @@ def held_key(place: UUID, currency: str) -> str:
     return f"held:{place}:{currency}"
 
 
+def escrow_key(name: str, currency: str) -> str:
+    return f"escrow:{name}:{currency}"
+
+
 def provider_key(provider: str, currency: str) -> str:
     return f"provider:{provider}:{currency}"
 
@@ -122,7 +130,7 @@ def check_movement(account: Account, amount: Decimal) -> Decimal:
     if account.status == FROZEN:
         raise Rejected("account", "account_frozen")
     after = account.balance + amount
-    if account.kind in (HELD, SUSPENSE, FEES) and after < ZERO:
+    if account.kind in (HELD, SUSPENSE, FEES, ESCROW) and after < ZERO:
         raise Rejected("amount", "insufficient_balance")
     if account.kind == PROVIDER and after > ZERO:
         raise Rejected("amount", "insufficient_float")

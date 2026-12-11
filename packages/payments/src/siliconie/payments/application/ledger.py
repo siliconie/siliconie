@@ -167,6 +167,43 @@ def gave_back(ctx: Context, p: Payment) -> g.Posting | None:
                 reverses=out.id, memo="The payout failed")
 
 
+# -- escrow: a place's money another package sets aside ---------------------
+
+def _escrow(place: UUID, name: str, currency: str) -> g.Account:
+    return _open(g.escrow_key(name, currency), g.ESCROW, currency, place)
+
+
+def set_aside(ctx: Context, p: Payment, name: str) -> Decimal:
+    """Set a charge's money aside in the escrow ``name``: what it credited the place, less any fee. Nothing when
+    the platform does not hold the place's money, or the charge went to suspense. Answers what was set aside."""
+    credited = store().ledger.posting(f"payment:{p.id}:in")
+    if credited is None or credited.kind != g.PAYMENT:
+        return g.ZERO
+    net = p.amount - p.fee
+    lines = [(held(p.container_id, p.currency), -net), (_escrow(p.container_id, name, p.currency), net)]
+    post(ctx, f"escrow:{p.id}", g.SET_ASIDE, p.currency, lines, place=p.container_id, payment=p.id,
+         memo=f"Set aside: {name}"[:200])
+    return net
+
+
+def let_go(ctx: Context, name: str, currency: str, amount: Decimal, tag: str) -> None:
+    """Give ``amount`` of the escrow ``name`` back to the place's balance, once per ``tag``."""
+    if amount <= g.ZERO:
+        return
+    place = ctx.container.id
+    lines = [(_escrow(place, name, currency), -amount), (held(place, currency), amount)]
+    post(ctx, f"let_go:{name}:{tag}", g.LET_GO, currency, lines, place=place, memo=f"Let go: {name}"[:200])
+
+
+def move_aside(ctx: Context, source: str, target: str, currency: str, amount: Decimal, tag: str) -> None:
+    """Move ``amount`` from one of the place's escrows to another, once per ``tag``."""
+    if amount <= g.ZERO:
+        return
+    place = ctx.container.id
+    lines = [(_escrow(place, source, currency), -amount), (_escrow(place, target, currency), amount)]
+    post(ctx, f"move_aside:{tag}", g.SET_ASIDE, currency, lines, place=place, memo=f"{source} to {target}"[:200])
+
+
 # -- the platform's float, suspense and transfers ---------------------------
 
 def fund(ctx: Context, provider: str, currency: str, amount: Any, reference: str, memo: str = "") -> g.Posting:

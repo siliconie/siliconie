@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-payments"
-version = "0.1.3"
+version = "0.1.4"
 description = "Money taken in, paid out and refunded through the installed providers, with a ledger of money held."
 readme = "README.md"
 license = "Apache-2.0"

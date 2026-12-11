@@ -1,10 +1,13 @@
 """What PayLink needs from the database. The infrastructure layer implements it."""
 from __future__ import annotations
 
+from datetime import datetime
+from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
 from .entities import Link, LinkPayment
+from .pfm import Contribution, Request
 
 
 class Links(Protocol):
@@ -24,3 +27,27 @@ class Payments(Protocol):
     def save(self, p: LinkPayment) -> None: ...
     def page(self, container_id: UUID, before: str | None, limit: int, *,
              link_id: UUID | None = None) -> list[LinkPayment]: ...
+
+
+class Requests(Protocol):
+    def add(self, req: Request) -> None: ...
+    def get(self, request_id: UUID) -> Request | None: ...
+    def locked(self, request_id: UUID) -> Request | None:
+        """The request, locked until the transaction ends."""
+    def by_slug(self, slug: str) -> Request | None: ...
+    def save(self, req: Request) -> None: ...
+    def open_count(self, container_id: UUID, person: UUID) -> int: ...
+    def shares_of(self, parent_id: UUID) -> list[Request]: ...
+    def page(self, before: str | None, limit: int, *, container_id: UUID | None = None,
+             requester: UUID | None = None, state: str | None = None) -> list[Request]:
+        """Newest first, with an id before ``before``."""
+
+
+class Contributions(Protocol):
+    def add(self, c: Contribution) -> None: ...
+    def get(self, contribution_id: UUID) -> Contribution | None: ...
+    def save(self, c: Contribution) -> None: ...
+    def of_request(self, request_id: UUID) -> list[Contribution]:
+        """Oldest first."""
+    def reserved(self, request_id: UUID, at: datetime) -> Decimal:
+        """What the contributions whose payment is awaited, and still reserved at ``at``, would pay."""

@@ -48,6 +48,10 @@ float they put in or took out at a provider, or moved between providers (one pos
 deposit slip's number), move money between balances (such as a fee), and reverse what they posted.
 `payments.ledger.check` reports any posting that does not add up and any balance that differs from its lines.
 
+Another package may set a place's money aside under a name of its own (`api.set_aside`, `api.let_go`,
+`api.move_aside`): it stays in an escrow account, out of the place's balance, until the package lets it go, as
+PayLink does for Pay For Me's contributions until the goal is met.
+
 ### Fees
 
 While the platform holds a place's money it can take a fee for moving it. A fee rule (`payments.fee.set`) is
