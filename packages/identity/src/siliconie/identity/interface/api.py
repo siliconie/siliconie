@@ -98,3 +98,13 @@ def verified_phones(person_id: UUID) -> list[str]:
     """The phone numbers a person has proved they hold, for sending them a message. Never show them to anyone
     but the person."""
     return [i.value for i in store().identifiers.of(person_id, kind=PHONE, verified=True)]
+
+
+def service_account(account_id: UUID) -> dict[str, Any] | None:
+    """A service account: its ``id``, the ``container`` it belongs to, its ``name``, and whether it is
+    ``active`` (not disabled). None if there is none."""
+    found = store().service_accounts.get(account_id)
+    if found is None:
+        return None
+    return {"id": found.id, "container": found.container_id, "name": found.name,
+            "active": found.disabled_at is None}

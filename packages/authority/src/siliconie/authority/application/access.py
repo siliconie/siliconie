@@ -123,6 +123,10 @@ def decide(ctx: Any, permission: str, resource: Any = None) -> Decision | None:
         return Decision(False, "platform permission outside the root", code="platform_only")
     if ctx.actor.anonymous:
         return Decision(False, "not signed in", code="no_role")
+    if ctx.actor.kind == "service":
+        # Authority keeps people's roles. A service account is allowed by the package that lets it in, such as the
+        # gateway for its client systems; where none does, the answer is still no.
+        return None
     found = access(ctx.actor.id, where, ctx.now)
     if found.member and not root_only and permission in open_here(where):
         return Decision(True, "open to members", by="open")
