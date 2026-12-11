@@ -159,7 +159,7 @@ def responses(ctx: Context, data: Answers) -> dict[str, Any]:
     """The answers given to a form, newest first."""
     page = Page(cursor=data.cursor, limit=data.limit)
     return page_of(ctx, lambda after, limit: answers.page(data.id, after, limit, data.version), page,
-                   shapes.response)
+                   lambda r: {**shapes.response(r), "files": answers.files_of(ctx, r)})
 
 
 @dataclass
@@ -173,6 +173,20 @@ def delete_response(ctx: Context, data: OneAnswer) -> dict[str, Any]:
     """Remove one answer for good."""
     answers.delete(ctx, data.id, data.response)
     return {"deleted": True}
+
+
+@dataclass
+class AnswerFile:
+    id: UUID
+    response: UUID
+    file: UUID
+    download: bool = False  # save it rather than open it in the browser
+
+
+@query("form.response.file", permission=ANSWERS_READ, resource=RESOURCE, audiences=MEMBER)
+def response_file(ctx: Context, data: AnswerFile) -> dict[str, Any]:
+    """A link to a file given in an answer, working for a few minutes."""
+    return answers.file_link(ctx, data.id, data.response, data.file, download=data.download)
 
 
 @dataclass
@@ -241,4 +255,4 @@ def export(ctx: Context, data: Export) -> dict[str, Any]:
 
 
 OPERATIONS = [create, listing, show, update, save, publish, close, archive, duplicate, versions, responses,
-              delete_response, insights, crosstab, breakdown, export]
+              delete_response, response_file, insights, crosstab, breakdown, export]

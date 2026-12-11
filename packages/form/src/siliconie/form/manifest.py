@@ -22,7 +22,7 @@ manifest = Manifest(
     links=LINKS,
     version=__version__,
     requires={"kernel": ">=0.3,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2",
-              "authority": ">=0.1,<0.2"},
+              "authority": ">=0.1,<0.2", "storage": ">=0.1,<0.2"},
     commands=[*member.OPERATIONS, *public.OPERATIONS],
     events=events.ALL,
     permissions=[*member.PERMISSIONS, *public.PERMISSIONS],

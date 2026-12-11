@@ -288,6 +288,147 @@ class Forms(FormTestCase):
         self.assertEqual(self.as_boss("form.form.show", {"id": form["id"]})["responses"], 0)
 
 
+class FileAnswers(FormTestCase):
+    as_boss = Forms.as_boss
+    answer = Forms.answer
+
+    """A file question: people upload files while answering, the answer holds their ids, readers get links."""
+
+    def setUp(self):
+        import io
+        from contextlib import ExitStack
+
+        from siliconie.kernel import plugin, registry
+        from siliconie.storage.interface.providers import Provider, Stored
+
+        @plugin("memory")
+        class Memory(Provider):
+            kept = {}
+
+            def put(self, ctx, key, stream, content_type, max_bytes):
+                self.kept[key] = stream.read()
+                return Stored(len(self.kept[key]))
+
+            def open(self, ctx, key):
+                return io.BytesIO(self.kept[key])
+
+            def size(self, ctx, key):
+                return len(self.kept[key]) if key in self.kept else None
+
+            def delete(self, ctx, key):
+                self.kept.pop(key, None)
+
+        super().setUp()
+        self.boss, self.boss_token, self.org = self.owner()
+        self.call("container.update", {"visibility": "public"}, token=self.boss_token,
+                  container=self.org["id"], audience="manage")
+        self.p, self.token = self.person("Asha")
+        self.call("container.join", token=self.token, container=self.org["id"])
+        self.memory = Memory()
+        Memory.kept = {}
+        stack = ExitStack()
+        stack.enter_context(registry.use("storage.provider", self.memory))
+        self.addCleanup(stack.close)
+        form = self.as_boss("form.form.create", {"title": "Receipts"})
+        self.as_boss("form.form.save", {"id": form["id"], "revision": 0, "sections": [], "questions": [
+            {"id": "name", "type": "short_text", "label": "Name"},
+            {"id": "receipt", "type": "file", "label": "Receipt", "required": True,
+             "config": {"max_files": 2, "types": ["image/*", "application/pdf"], "max_mb": 1}}]})
+        self.update = lambda **s: self.as_boss("form.form.update", {"id": form["id"], **s})
+        self.update(one_per_person=True, editable=True)
+        self.form = self.as_boss("form.form.publish", {"id": form["id"]})
+
+    def run_jobs(self):
+        """Run due jobs, such as storage removing a deleted file's bytes."""
+        from siliconie.kernel import jobs
+
+        with self.captureOnCommitCallbacks(execute=True):
+            jobs.run_due(100)
+
+    def upload(self, name="receipt.pdf", body=b"%PDF-1.7", kind="application/pdf", token=None):
+        import io
+
+        from siliconie.kernel import Upload
+        from siliconie.storage.infrastructure.bridge import Links
+
+        out = self.call("form.fill.upload", {"id": self.form["id"], "question": "receipt", "name": name,
+                                             "size": len(body), "content_type": kind},
+                        token=token or self.token, container=self.org["id"])
+        token_part = out["upload"]["url"].rsplit("/", 1)[-1]
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(Links().receive(Upload("storage", token_part, io.BytesIO(body), len(body), kind)), 201)
+        self.settle()
+        return out["file"]["id"]
+
+    def test_files_are_uploaded_answered_and_read(self):
+        from siliconie.kernel import Download  # noqa: F401
+        from siliconie.storage.infrastructure.bridge import Links
+
+        fid = self.upload()
+        self.answer(self.form, {"receipt": [fid]}, token=self.token)
+        listed = self.as_boss("form.response.list", {"id": self.form["id"]})["items"]
+        self.assertEqual(listed[0]["answers"], {"receipt": [fid]})
+        self.assertEqual(listed[0]["files"][fid]["name"], "receipt.pdf")
+        link = self.as_boss("form.response.file", {"id": self.form["id"], "response": listed[0]["id"], "file": fid})
+        found = Links().send("storage", link["url"].rsplit("/", 1)[-1])
+        self.assertEqual(found.stream.read(), b"%PDF-1.7")
+        with self.assertRaises(Forbidden):  # only those who read the answers
+            self.call("form.response.file", {"id": self.form["id"], "response": listed[0]["id"], "file": fid},
+                      token=self.token, container=self.org["id"])
+        opened = self.call("form.fill.open", {"id": self.form["id"]}, token=self.token, container=self.org["id"])
+        self.assertEqual(opened["earlier"]["files"][fid]["name"], "receipt.pdf")
+
+        # changing the answer drops the file it no longer holds; deleting the answer drops the rest
+        second = self.upload(name="photo.png", body=b"\x89PNG", kind="image/png")
+        self.answer(self.form, {"receipt": [second]}, token=self.token)
+        self.run_jobs()
+        self.assertEqual(len(self.memory.kept), 1)
+        self.as_boss("form.response.delete", {"id": self.form["id"], "response": listed[0]["id"]})
+        self.run_jobs()
+        self.assertEqual(self.memory.kept, {})
+
+    def test_a_file_question_has_sensible_settings(self):
+        for config, code in [({"max_files": 11}, "max_files_out_of_range"), ({"max_mb": 0}, "max_mb_out_of_range"),
+                             ({"types": ["pictures"]}, "file_types_invalid")]:
+            with self.assertRaises(Rejected) as caught:
+                questions.clean_draft([], [{"id": "f", "type": "file", "label": "F", "config": config}])
+            self.assertEqual(caught.exception.fields, {"questions.f": code})
+        _, [q] = questions.clean_draft([], [{"id": "f", "type": "file", "label": "F",
+                                             "config": {"types": ["Image/*", "image/*"]}}])
+        self.assertEqual(q["config"], {"max_files": 1, "max_mb": None, "types": ["image/*"]})
+
+    def test_uploads_follow_the_question(self):
+        for data, fields in [({"question": "name"}, {"question": "not_a_file_question"}),
+                             ({"content_type": "text/html"}, {"content_type": "type_not_allowed"}),
+                             ({"size": 2 * 1024 * 1024}, {"size": "too_large"})]:
+            with self.assertRaises(Invalid) as caught:
+                self.call("form.fill.upload", {"id": self.form["id"], "question": "receipt", "name": "x.pdf",
+                                               "size": 10, "content_type": "application/pdf", **data},
+                          token=self.token, container=self.org["id"])
+            self.assertEqual(caught.exception.fields, fields)
+        with self.assertRaises(NotFound):  # asked from another place than the form's
+            self.call("form.fill.upload", {"id": self.form["id"], "question": "receipt", "name": "x.pdf",
+                                           "size": 10}, token=self.token)
+
+    def test_only_your_own_finished_uploads_can_be_answers(self):
+        q, q_token = self.person("Juma")
+        self.call("container.join", token=q_token, container=self.org["id"])
+        theirs = self.upload(token=q_token)
+        with self.assertRaises(Invalid) as caught:
+            self.answer(self.form, {"receipt": [theirs]}, token=self.token)
+        self.assertEqual(caught.exception.fields, {"answers.receipt": "answer_file_unknown"})
+        pending = self.call("form.fill.upload", {"id": self.form["id"], "question": "receipt", "name": "x.pdf",
+                                                 "size": 10, "content_type": "application/pdf"}, token=self.token, container=self.org["id"])
+        with self.assertRaises(Invalid):
+            self.answer(self.form, {"receipt": [pending["file"]["id"]]}, token=self.token)
+        with self.assertRaises(Invalid) as caught:
+            self.answer(self.form, {"receipt": [self.upload(), self.upload(), self.upload()]}, token=self.token)
+        self.assertEqual(caught.exception.fields, {"answers.receipt": "answer_too_many_files"})
+        with self.assertRaises(Invalid) as caught:
+            self.answer(self.form, {"receipt": ["not-an-id"]}, token=self.token)
+        self.assertEqual(caught.exception.fields, {"answers.receipt": "answer_files_expected"})
+
+
 class FormAttacks(AttackTests):
     packages = ["form"]
 

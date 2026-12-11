@@ -191,6 +191,8 @@ def _question_stats(q: Question, values: list[Any], total: int) -> dict[str, Any
         out.update(_number_stats(values))
     elif q.type == "date":
         out.update(_date_stats(values))
+    elif q.type == "file":
+        out["files"] = sum(len(v) for v in values if isinstance(v, list))
     else:
         out.update(_text_stats(q, values))
     return out

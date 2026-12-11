@@ -5,9 +5,13 @@ business (domain-tier) package: it shows how a package uses the kernel, containe
 
 ## What it offers
 
-- **Forms with sections and ten kinds of question**: short and long text, email, phone, number, date, single and
-  multiple choice, rating and yes-or-no. A question can be shown only when an earlier choice or yes-or-no question
-  got certain answers.
+- **Forms with sections and eleven kinds of question**: short and long text, email, phone, number, date, single and
+  multiple choice, rating, yes-or-no and file. A question can be shown only when an earlier choice or yes-or-no
+  question got certain answers.
+- **File answers**, kept by `siliconie-storage`. A file question takes up to ten files, of the types and size its
+  maker allows. People upload with `form.fill.upload` while answering and give the files' ids as the answer; only
+  their own finished uploads count. Those who read the answers get short-lived links with `form.response.file`.
+  Files an answer no longer holds, or whose answer is deleted, are deleted too.
 - **A draft and published versions.** Makers edit a draft; saving names the revision it started from, so two
   editors cannot overwrite each other. Publishing makes a new version only when the questions changed. Answers keep
   the version they answered.

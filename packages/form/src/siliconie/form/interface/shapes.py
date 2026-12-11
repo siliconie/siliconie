@@ -27,11 +27,12 @@ def response(r: Response) -> dict[str, Any]:
             "submitted_at": r.submitted_at, "updated_at": r.updated_at}
 
 
-def to_answer(f: Form, v: Version, taking: str | None, earlier: Response | None, answered: bool) -> dict[str, Any]:
+def to_answer(f: Form, v: Version, taking: str | None, earlier: Response | None, answered: bool,
+              files: dict[str, Any] | None = None) -> dict[str, Any]:
     """A form as the person answering it sees it: no counts, no draft, nobody's answers but their own."""
     return {"id": f.id, "title": f.title, "description": f.description, "version": v.number,
             "sections": v.sections, "questions": v.questions, "taking": taking is None, "reason": taking or "",
             "audience": f.audience, "one_per_person": f.one_per_person, "editable": f.editable,
             "closes_at": f.closes_at, "answered": answered,
-            "earlier": {"answers": earlier.answers, "submitted_at": earlier.submitted_at,
+            "earlier": {"answers": earlier.answers, "files": files or {}, "submitted_at": earlier.submitted_at,
                         "updated_at": earlier.updated_at} if earlier else None}

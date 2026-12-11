@@ -21,7 +21,7 @@ from typing import Any, Mapping, Sequence
 from .errors import Rejected
 
 TYPES = ("short_text", "long_text", "email", "phone", "number", "date", "single_choice", "multiple_choice", "rating",
-         "yes_no")
+         "yes_no", "file")
 CHOICE_TYPES = ("single_choice", "multiple_choice")
 TEXT_TYPES = ("short_text", "long_text", "email", "phone")
 CONDITION_TYPES = ("single_choice", "multiple_choice", "yes_no")  # what show_if may look at
@@ -35,6 +35,11 @@ TEXT_LIMIT = {"short_text": 500, "long_text": 10_000, "email": 254, "phone": 20}
 ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 PHONE = re.compile(r"^\+?[0-9]{7,15}$")
+MAX_FILES = 10
+MAX_FILE_TYPES = 20
+MAX_FILE_MB = 5120
+FILE_TYPE = re.compile(r"^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}/([a-z0-9][a-z0-9!#$&^_.+-]{0,126}|\*)$")
+FILE_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
 @dataclass(frozen=True)
@@ -129,7 +134,39 @@ def clean_config(qtype: str, raw: Any) -> dict[str, Any]:
         if not 3 <= scale <= 10:
             raise _Wrong("scale_out_of_range")
         return {"scale": scale}
+    if qtype == "file":
+        most = _num(raw.get("max_files"), whole=True) or 1
+        if not 1 <= most <= MAX_FILES:
+            raise _Wrong("max_files_out_of_range")
+        size = _num(raw.get("max_mb"), whole=True)
+        if size is not None and not 1 <= size <= MAX_FILE_MB:
+            raise _Wrong("max_mb_out_of_range")
+        kinds = raw.get("types") or []
+        if not isinstance(kinds, list) or len(kinds) > MAX_FILE_TYPES:
+            raise _Wrong("file_types_invalid")
+        kinds = list(dict.fromkeys(str(k).strip().lower() for k in kinds))
+        if not all(FILE_TYPE.match(k) for k in kinds):
+            raise _Wrong("file_types_invalid")
+        return {"max_files": most, "max_mb": size, "types": kinds}
     return {}  # date, yes_no
+
+
+def file_type_allowed(config: Mapping[str, Any], content_type: str) -> bool:
+    """Whether a file question takes this type: ``types`` holds types and families such as ``image/*``."""
+    from fnmatch import fnmatchcase
+
+    kinds = config.get("types") or []
+    return not kinds or any(fnmatchcase(content_type, k) for k in kinds)
+
+
+def files_in(questions: Sequence[Question], answers: Mapping[str, Any]) -> list[str]:
+    """The ids of the files an answer gave, in question order."""
+    out: list[str] = []
+    for q in questions:
+        v = answers.get(q.id)
+        if q.type == "file" and isinstance(v, list):
+            out.extend(str(x) for x in v)
+    return out
 
 
 def _show_if(raw: Any) -> dict[str, Any] | None:
@@ -285,6 +322,14 @@ def _check(q: Question, v: Any) -> tuple[Any, str | None]:
         return (v, None) if ok else (None, "answer_rating_out_of_range")
     if q.type == "yes_no":
         return (v, None) if isinstance(v, bool) else (None, "answer_yes_no_expected")
+    if q.type == "file":
+        v = [v] if isinstance(v, str) else v
+        if not isinstance(v, list) or not all(isinstance(x, str) and FILE_ID.match(x.lower()) for x in v):
+            return None, "answer_files_expected"
+        v = list(dict.fromkeys(x.lower() for x in v))
+        if len(v) > c.get("max_files", 1):
+            return None, "answer_too_many_files"
+        return v, None
     return None, "question_type_unknown"
 
 

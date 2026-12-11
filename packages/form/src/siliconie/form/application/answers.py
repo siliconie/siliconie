@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Conflict, Context, Forbidden, NotFound, Unauthenticated, new_id
+from siliconie.kernel import Conflict, Context, Forbidden, Invalid, NotFound, Unauthenticated, new_id
 
 from ..domain import insights, questions
 from ..domain.entities import MEMBERS, PUBLIC, SIGNED_IN, Form, Response
@@ -57,17 +57,22 @@ def submit(ctx: Context, form_id: UUID, version: int, given: Any) -> tuple[Form,
     if version != form.version:
         raise Conflict(code="form_changed")
     current = forms.version(form)
+    asked = questions.questions_of(current.questions)
     with refusals():
-        kept = questions.check_answers(questions.questions_of(current.questions), given)
+        kept = questions.check_answers(asked, given)
     who = _respondent(ctx)
     at = now()
     earlier = store().responses.by(form.id, who) if who and form.one_per_person else None
+    if earlier is not None and not form.editable:
+        raise Conflict(code="already_answered")
+    before = questions.files_in(_asked(form, earlier.version), earlier.answers) if earlier is not None else []
+    _check_files(ctx, asked, kept, before)
     if earlier is not None:
-        if not form.editable:
-            raise Conflict(code="already_answered")
         earlier.answers, earlier.version, earlier.updated_at = kept, form.version, at
         store().responses.save(earlier)
         response, changed = earlier, True
+        now_held = questions.files_in(asked, kept)
+        drop_files(ctx, [f for f in before if f not in now_held])
     else:
         response = Response(id=new_id(), form_id=form.id, version=form.version, respondent_id=who, answers=kept,
                             submitted_at=at, updated_at=at)
@@ -88,8 +93,10 @@ def page(form_id: UUID, after: str | None, limit: int, version: int | None = Non
 
 def delete(ctx: Context, form_id: UUID, response_id: UUID) -> None:
     form = forms.get(form_id, lock=True)
-    if not store().responses.delete(form.id, response_id):
+    found = store().responses.get(form.id, response_id)
+    if found is None or not store().responses.delete(form.id, response_id):
         raise NotFound(code="response_not_found")
+    drop_files(ctx, questions.files_in(_asked(form, found.version), found.answers))
     form.responses = max(0, form.responses - 1)
     store().forms.save(form)
     ctx.changed("answers", resource=response_id)
@@ -131,3 +138,114 @@ def export(form_id: UUID, *, version: int | None = None, tz_offset_minutes: int 
     header, rows = insights.export_table(_asked(form, version), store().responses.all(form.id, version=version),
                                          tz_offset_minutes=tz_offset_minutes)
     return {"title": form.title, "header": header, "rows": list(rows)}
+
+
+# Files ------------------------------------------------------------------------------------------------------------
+
+FILE_PURPOSE = "form.answer"
+
+
+def _file_question(form: Form, question_id: str) -> questions.Question:
+    for q in _asked(form, None):
+        if q.id == question_id and q.type == "file":
+            return q
+    raise Invalid(fields={"question": "not_a_file_question"})
+
+
+def _answering(ctx: Context, form_id: UUID) -> Form:
+    form = forms.get(form_id)
+    if form.container_id != ctx.container.id:
+        raise NotFound(code="form_not_found")
+    _may_answer(ctx, form)
+    reason = forms.taking(form, now())
+    if reason:
+        raise Conflict(code=reason)
+    return form
+
+
+def upload(ctx: Context, form_id: UUID, question_id: str, name: str, content_type: str,
+           size: int) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Start uploading a file to answer a file question. Answers the file and where to send its bytes; give the
+    file's id as the question's answer once its bytes are there."""
+    from siliconie.storage.interface import api as storage
+
+    form = _answering(ctx, form_id)
+    q = _file_question(form, question_id)
+    kind = (content_type or "application/octet-stream").split(";", 1)[0].strip().lower()
+    if not questions.file_type_allowed(q.config, kind):
+        raise Invalid(fields={"content_type": "type_not_allowed"})
+    if q.config.get("max_mb") and size > int(q.config["max_mb"]) * 1024 * 1024:
+        raise Invalid(fields={"size": "too_large"})
+    return storage.start(ctx, name, kind, size, purpose=FILE_PURPOSE, person=_respondent(ctx))
+
+
+def uploaded(ctx: Context, form_id: UUID, file_id: UUID) -> dict[str, Any]:
+    """Finish an upload whose bytes went straight to the storage provider."""
+    from siliconie.storage.interface import api as storage
+
+    _answering(ctx, form_id)
+    _own_file(ctx, str(file_id))
+    return storage.finish(ctx, file_id)
+
+
+def _own_file(ctx: Context, file_id: str, *, ready: bool = False) -> dict[str, Any]:
+    """A file uploaded to answer a form here, by the person answering (or by nobody, for an anonymous answer)."""
+    from siliconie.storage.interface import api as storage
+
+    found = storage.file(ctx, UUID(file_id))
+    if found is None or found["purpose"] != FILE_PURPOSE or found["created_by"] != _respondent(ctx) or \
+            (ready and found["status"] != "ready"):
+        raise NotFound(code="file_not_found")
+    return found
+
+
+def _check_files(ctx: Context, asked: list[questions.Question], kept: dict[str, Any],
+                 earlier: list[str]) -> None:
+    wrong = {}
+    for q in asked:
+        for fid in (kept.get(q.id) or []) if q.type == "file" else []:
+            if fid in earlier:
+                continue  # already part of this person's answer
+            try:
+                _own_file(ctx, fid, ready=True)
+            except NotFound:
+                wrong[f"answers.{q.id}"] = "answer_file_unknown"
+    if wrong:
+        raise Invalid(fields=wrong)
+
+
+def drop_files(ctx: Context, file_ids: list[str]) -> None:
+    """Delete files an answer no longer holds."""
+    from siliconie.storage.interface import api as storage
+
+    for fid in file_ids:
+        try:
+            storage.delete(ctx, UUID(fid))
+        except NotFound:
+            pass
+
+
+def files_of(ctx: Context, response: Response) -> dict[str, dict[str, Any]]:
+    """What the files of an answer are: their names, types and sizes, by id."""
+    from siliconie.storage.interface import api as storage
+
+    form = forms.get(response.form_id)
+    out = {}
+    for fid in questions.files_in(_asked(form, response.version), response.answers):
+        found = storage.file(ctx, UUID(fid))
+        if found is not None:
+            out[fid] = {"name": found["name"], "content_type": found["content_type"], "size": found["size"]}
+    return out
+
+
+def file_link(ctx: Context, form_id: UUID, response_id: UUID, file_id: UUID, *, download: bool = False) -> dict:
+    """A short-lived link to a file given in an answer, for those who read the answers."""
+    from siliconie.storage.interface import api as storage
+
+    form = forms.get(form_id)
+    response = store().responses.get(form.id, response_id)
+    if response is None:
+        raise NotFound(code="response_not_found")
+    if str(file_id) not in questions.files_in(_asked(form, response.version), response.answers):
+        raise NotFound(code="file_not_found")
+    return storage.link(ctx, file_id, download=download)

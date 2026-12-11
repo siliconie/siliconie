@@ -15,6 +15,16 @@ def export_answers(ctx: Context, person: UUID) -> list[dict[str, Any]]:
 
 
 def erase_answers(ctx: Context, person: UUID) -> int:
+    """Erase a person's answers, and the files they uploaded with them."""
+    from ..domain import questions
+    from . import answers, forms
+
+    for r in store().responses.of_person(person):
+        try:
+            asked = questions.questions_of(forms.version(forms.get(r.form_id), r.version).questions)
+        except Exception:  # the form is gone: its files went with it
+            continue
+        answers.drop_files(ctx, questions.files_in(asked, r.answers))
     lost = store().responses.erase_person(person)
     for form_id, n in lost.items():
         form = store().forms.get(form_id, lock=True)

@@ -62,6 +62,13 @@ FIELD_MESSAGES = {
     "answer_too_many_picks": _("Please pick fewer choices."),
     "answer_rating_out_of_range": _("Please pick a rating on the scale."),
     "answer_yes_no_expected": _("Please answer yes or no."),
+    "answer_files_expected": _("Please upload the files again."),
+    "answer_too_many_files": _("Please send fewer files."),
+    "answer_file_unknown": _("A file is missing or has not finished uploading: upload it again."),
+    "max_files_out_of_range": _("A file question takes from 1 to 10 files."),
+    "max_mb_out_of_range": _("The largest file is out of range: give a size from 1 to 5120 megabytes."),
+    "file_types_invalid": _("File types look like image/png or image/*, twenty at most."),
+    "not_a_file_question": _("This question does not take files."),
     # Insights
     "question_type_unsuitable": _("This kind of question cannot be used here."),
     "unknown_bucket": _("Group by day, week or month."),
