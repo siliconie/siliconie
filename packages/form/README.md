@@ -5,8 +5,8 @@ business (domain-tier) package: it shows how a package uses the kernel, containe
 
 ## What it offers
 
-- **Forms with sections and eleven kinds of question**: short and long text, email, phone, number, date, single and
-  multiple choice, rating, yes-or-no and file. A question can be shown only when an earlier choice or yes-or-no
+- **Forms with sections and twelve kinds of question**: short and long text, email, phone, number, date, single and
+  multiple choice, rating, yes-or-no, file and pay. A question can be shown only when an earlier choice or yes-or-no
   question got certain answers.
 - **File answers**, kept by `siliconie-storage`. A file question takes up to ten files, of the types and size its
   maker allows. People upload with `form.fill.upload` while answering and give the files' ids as the answer; only
@@ -24,6 +24,13 @@ business (domain-tier) package: it shows how a package uses the kernel, containe
 - **Ownership**: whoever makes a form owns it, through `siliconie-authority`. Members see and change their own
   forms; managers read every form and its answers; owners do everything.
 - **Personal data**: a person's answers are exported and erased with the kernel's personal-data operations.
+- **Pay questions**: a `pay` question asks for a fixed amount, or one the payer chooses between a minimum and a
+  maximum, by mobile money or card. A form has at most one. The payment is asked for when the answer is sent, for
+  the place that owns the form; the answer keeps only the amount, the currency, the method and how it went
+  (`waiting`, `paid` or `failed`). A changed answer is never charged twice, and an answer whose payment failed may
+  be given again. Payers follow their payment with `form.fill.payment`; insights count what was paid. A package
+  that moves money plugs into the `form.collector` contract (`siliconie-paylink` does); without one, a form with a
+  pay question cannot be published.
 - **Application forms**: a container template that needs approval can require `form.application` with options
   `{"form": "<form id>"}`. Whoever builds it answers that form first; staff reviewing the build see the answers,
   and an applicant whose build was sent back changes their answer before resubmitting. Use a signed-in form with
@@ -38,7 +45,7 @@ business (domain-tier) package: it shows how a package uses the kernel, containe
 | `form.form.update`, `form.form.save`, `form.form.publish`, `form.form.close`, `form.form.archive` | the form's owner and collaborators, owners here |
 | `form.response.list`, `form.insights`, `form.crosstab`, `form.breakdown`, `form.export` | the form's owner and collaborators, managers |
 | `form.response.delete` | the form's owner, owners here |
-| `form.fill.open`, `form.fill.submit` | anyone the form's audience lets in |
+| `form.fill.open`, `form.fill.submit`, `form.fill.payment` | anyone the form's audience lets in |
 
 Every operation's name starts with `form.`, so the entitlement key `form` licenses all of it in a container.
 

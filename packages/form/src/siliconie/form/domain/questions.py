@@ -16,12 +16,13 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal, InvalidOperation
 from typing import Any, Mapping, Sequence
 
 from .errors import Rejected
 
 TYPES = ("short_text", "long_text", "email", "phone", "number", "date", "single_choice", "multiple_choice", "rating",
-         "yes_no", "file")
+         "yes_no", "file", "pay")
 CHOICE_TYPES = ("single_choice", "multiple_choice")
 TEXT_TYPES = ("short_text", "long_text", "email", "phone")
 CONDITION_TYPES = ("single_choice", "multiple_choice", "yes_no")  # what show_if may look at
@@ -39,6 +40,12 @@ MAX_FILES = 10
 MAX_FILE_TYPES = 20
 MAX_FILE_MB = 5120
 FILE_TYPE = re.compile(r"^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}/([a-z0-9][a-z0-9!#$&^_.+-]{0,126}|\*)$")
+PAY = "pay"
+MOBILE_MONEY, CARD = "mobile_money", "card"
+PAY_METHODS = (MOBILE_MONEY, CARD)
+CURRENCY = re.compile(r"^[A-Z]{3}$")
+MAX_AMOUNT = Decimal("1000000000")
+PAYER_FIELDS = ("name", "email", "phone", "address", "city", "region", "postcode", "country")
 FILE_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
@@ -148,7 +155,53 @@ def clean_config(qtype: str, raw: Any) -> dict[str, Any]:
         if not all(FILE_TYPE.match(k) for k in kinds):
             raise _Wrong("file_types_invalid")
         return {"max_files": most, "max_mb": size, "types": kinds}
+    if qtype == PAY:
+        return _pay_config(raw)
     return {}  # date, yes_no
+
+
+def amount_of(value: Any) -> Decimal | None:
+    """A positive amount with at most two decimals, from a string or number; None when it is not one."""
+    if isinstance(value, bool) or value in (None, ""):
+        return None
+    try:
+        d = Decimal(str(value).strip())
+    except InvalidOperation:
+        return None
+    if not d.is_finite() or d <= 0 or d > MAX_AMOUNT or d.as_tuple().exponent < -2:  # type: ignore[operator]
+        return None
+    return d
+
+
+def _pay_config(raw: Mapping[str, Any]) -> dict[str, Any]:
+    """A fixed ``amount``, or an amount the payer chooses between ``min`` and ``max`` (either may be left out),
+    in ``currency``, paid by the ``methods`` offered."""
+    def money(key: str) -> str | None:
+        if raw.get(key) in (None, ""):
+            return None
+        found = amount_of(raw.get(key))
+        if found is None:
+            raise _Wrong("pay_amount_invalid")
+        return str(found)
+
+    fixed, lo, hi = money("amount"), money("min"), money("max")
+    if fixed is not None:
+        lo = hi = None
+    elif lo is not None and hi is not None and Decimal(lo) > Decimal(hi):
+        raise _Wrong("min_above_max")
+    currency = str(raw.get("currency") or "TZS").strip().upper()
+    if not CURRENCY.match(currency):
+        raise _Wrong("pay_currency_invalid")
+    methods = raw.get("methods") or [MOBILE_MONEY]
+    if not isinstance(methods, list) or not methods or any(m not in PAY_METHODS for m in methods):
+        raise _Wrong("pay_methods_invalid")
+    return {"amount": fixed, "min": lo, "max": hi, "currency": currency,
+            "methods": [m for m in PAY_METHODS if m in methods]}
+
+
+def pay_question(questions: Sequence[Question]) -> Question | None:
+    """A form's pay question; a form has at most one."""
+    return next((q for q in questions if q.type == PAY), None)
 
 
 def file_type_allowed(config: Mapping[str, Any], content_type: str) -> bool:
@@ -242,6 +295,9 @@ def clean_draft(sections: Any, questions: Any) -> tuple[list[dict[str, Any]], li
                "help": str(q.get("help") or "").strip()[:MAX_HELP], "config": config, "show_if": show_if}
         earlier[qid] = row
         clean_questions.append(row)
+    pays = [q["id"] for q in clean_questions if q["type"] == PAY]
+    for qid in pays[1:]:
+        wrong[f"questions.{qid}"] = "pay_once"
     if wrong:
         raise Rejected(fields=wrong)
     return clean_sections, clean_questions
@@ -330,7 +386,43 @@ def _check(q: Question, v: Any) -> tuple[Any, str | None]:
         if len(v) > c.get("max_files", 1):
             return None, "answer_too_many_files"
         return v, None
+    if q.type == PAY:
+        return _check_pay(q.config, v)
     return None, "question_type_unknown"
+
+
+def _check_pay(c: Mapping[str, Any], v: Any) -> tuple[Any, str | None]:
+    """A payment to make: ``{"account": phone, or for a card an email or phone, "method", "network", "amount" (when
+    the payer chooses it), "payer": {name, email, …} (for a card)}``. What is kept is what to collect; the
+    application keeps only the amount, the method and how the payment went."""
+    if not isinstance(v, Mapping):
+        return None, "answer_payment_expected"
+    methods = c.get("methods") or [MOBILE_MONEY]
+    method = str(v.get("method") or methods[0])
+    if method not in methods:
+        return None, "answer_pay_method_not_offered"
+    account = re.sub(r"[\s\-()]", "", str(v.get("account") or "")) if method == MOBILE_MONEY else \
+        str(v.get("account") or "").strip()
+    if method == MOBILE_MONEY and not PHONE.match(account):
+        return None, "answer_phone_expected"
+    if method == CARD and not (EMAIL.match(account) or PHONE.match(re.sub(r"[\s\-()]", "", account))):
+        return None, "answer_email_expected"
+    if c.get("amount"):
+        amount = Decimal(c["amount"])
+    else:
+        amount = amount_of(v.get("amount"))
+        if amount is None:
+            return None, "answer_amount_expected"
+        if c.get("min") and amount < Decimal(c["min"]):
+            return None, "answer_too_small"
+        if c.get("max") and amount > Decimal(c["max"]):
+            return None, "answer_too_big"
+    payer = v.get("payer") or {}
+    if not isinstance(payer, Mapping):
+        return None, "answer_payer_invalid"
+    payer = {k: str(payer[k]).strip()[:200] for k in PAYER_FIELDS if payer.get(k)}
+    return {"amount": str(amount), "currency": c.get("currency") or "TZS", "method": method, "account": account,
+            "network": str(v.get("network") or "").strip()[:40], "payer": payer}, None
 
 
 def check_answers(questions: Sequence[Question], answers: Any) -> dict[str, Any]:

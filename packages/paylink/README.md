@@ -56,6 +56,12 @@ expires or its requester cancels it, everyone who paid is refunded (less any fee
 - The place sees its requests and who paid (`paylink.pfm.list`, `paylink.pfm.place.show`), and asks again to
   refund a contribution whose refund failed (`paylink.pfm.refund.retry`).
 
+## Pay questions
+
+PayLink plugs into form's `form.collector` contract, so a form may ask for a payment with a `pay` question. The
+money goes to the place that owns the form, with purpose `form.answer` and the answer's id as the reference. When
+the payment succeeds or fails, PayLink tells form, which marks the answer paid or failed.
+
 ## Not yet
 
 - public pages for links and requests in the apps (the operations are ready for them);

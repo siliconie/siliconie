@@ -55,6 +55,10 @@ class Version:
     published_at: datetime | None = None
 
 
+# How a response's payment went
+WAITING, PAID, PAYMENT_FAILED = "waiting", "paid", "failed"
+
+
 @dataclass
 class Response:
     """One person's answers to one version of a form. ``respondent_id`` is empty for an anonymous answer."""
@@ -66,3 +70,5 @@ class Response:
     answers: dict[str, Any] = field(default_factory=dict)  # {question id: value}
     submitted_at: datetime | None = None
     updated_at: datetime | None = None
+    payment_status: str = ""  # with a pay question answered: waiting, paid or failed
+    payment_id: UUID | None = None

@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 import statistics
 from collections import Counter
+from decimal import Decimal
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
@@ -181,6 +182,15 @@ def _text_stats(q: Question, values: list[Any]) -> dict[str, Any]:
     return out
 
 
+def _pay_stats(values: list[Any]) -> dict[str, Any]:
+    """How many paid, are waiting or failed, and how much was paid."""
+    states = Counter(v.get("status") for v in values if isinstance(v, dict))
+    paid = [Decimal(str(v["amount"])) for v in values if isinstance(v, dict) and v.get("status") == "paid"]
+    currency = next((v.get("currency") for v in values if isinstance(v, dict)), "")
+    return {"paid": states.get("paid", 0), "waiting": states.get("waiting", 0), "failed": states.get("failed", 0),
+            "total_paid": str(sum(paid, Decimal(0))), "currency": currency}
+
+
 def _question_stats(q: Question, values: list[Any], total: int) -> dict[str, Any]:
     out: dict[str, Any] = {"id": q.id, "label": q.label, "type": q.type, "required": q.required,
                            "answered": len(values), "skipped": total - len(values),
@@ -193,6 +203,8 @@ def _question_stats(q: Question, values: list[Any], total: int) -> dict[str, Any
         out.update(_date_stats(values))
     elif q.type == "file":
         out["files"] = sum(len(v) for v in values if isinstance(v, list))
+    elif q.type == "pay":
+        out.update(_pay_stats(values))
     else:
         out.update(_text_stats(q, values))
     return out
@@ -331,9 +343,18 @@ def _safe(value: Any) -> Any:
     return value
 
 
+def _pay_text(value: Any) -> str:
+    """A payment answer as people read it, such as ``5000 TZS, paid``."""
+    if not isinstance(value, dict):
+        return ""
+    return f"{value.get('amount', '')} {value.get('currency', '')}, {value.get('status', '')}".strip(", ")
+
+
 def _cell(q: Question, value: Any, labels: Mapping[str, str]) -> Any:
     if value is None:
         return ""
+    if q.type == "pay":
+        return _pay_text(value)
     if q.type == "yes_no":
         return "yes" if value is True else "no"
     if q.type in CHOICE_TYPES:
@@ -349,6 +370,8 @@ def readable(q: Question, value: Any) -> str:
         return ""
     if q.type == "file":
         return str(len(value)) if isinstance(value, list) else "1"
+    if q.type == "pay":
+        return _pay_text(value)
     if q.type == "yes_no":
         return "yes" if value is True else "no"
     if q.type in CHOICE_TYPES:

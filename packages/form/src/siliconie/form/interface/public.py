@@ -25,7 +25,7 @@ def open_form(ctx: Context, data: Open) -> dict[str, Any]:
     """A published form's questions, ready to answer, and your earlier answer when you may change it."""
     found = answers.opening(ctx, data.id)
     reason = found["taking"]
-    if reason is None and found["answered"] and not found["form"].editable:
+    if reason is None and found["answered"] and not found["form"].editable and not found["payment_failed"]:
         reason = "already_answered"
     out = shapes.to_answer(found["form"], found["version"], reason, found["earlier"], found["answered"],
                            answers.files_of(ctx, found["earlier"]) if found["earlier"] else {})
@@ -38,14 +38,30 @@ class Submit:
     id: UUID
     version: int
     answers: dict[str, Any]
+    return_url: str = ""  # where a card payment's page sends the payer back
 
 
 @command("form.fill.submit", permission=GIVE, anonymous=True, limits=SUBMIT_LIMIT)
 def submit(ctx: Context, data: Submit) -> dict[str, Any]:
     """Send your answers to the version you were shown."""
-    form, response = answers.submit(ctx, data.id, data.version, data.answers)
-    return {"id": response.id, "confirmation": form.confirmation, "submitted_at": response.submitted_at,
-            "updated_at": response.updated_at}
+    form, response, next_url = answers.submit(ctx, data.id, data.version, data.answers, return_url=data.return_url)
+    out = {"id": response.id, "confirmation": form.confirmation, "submitted_at": response.submitted_at,
+           "updated_at": response.updated_at}
+    if response.payment_status:
+        out["payment"] = {"status": response.payment_status, "next_url": next_url}
+    return out
+
+
+@dataclass
+class PaymentOf:
+    id: UUID  # the form
+    response: UUID
+
+
+@query("form.fill.payment", permission=GIVE, anonymous=True, limits=SUBMIT_LIMIT)
+def payment(ctx: Context, data: PaymentOf) -> dict[str, Any]:
+    """How the payment your answer asked for went: waiting, paid or failed."""
+    return {"status": answers.payment_status(data.id, data.response)}
 
 
 @dataclass
@@ -78,4 +94,4 @@ def uploaded(ctx: Context, data: Uploaded) -> dict[str, Any]:
     return answers.uploaded(ctx, data.id, data.file)
 
 
-OPERATIONS = [open_form, submit, upload, uploaded]
+OPERATIONS = [open_form, submit, payment, upload, uploaded]

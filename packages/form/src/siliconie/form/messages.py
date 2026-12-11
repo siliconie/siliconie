@@ -19,6 +19,7 @@ MESSAGES = {
     "stale_revision": _("Someone saved this form meanwhile. Reload it and try again."),
     "sign_in_to_answer": _("Sign in to answer this form."),
     "members_only": _("Only members may answer this form."),
+    "payments_unavailable": _("Payments are not available here."),
 }
 
 FIELD_MESSAGES = {
@@ -71,6 +72,16 @@ FIELD_MESSAGES = {
     "max_mb_out_of_range": _("The largest file is out of range: give a size from 1 to 5120 megabytes."),
     "file_types_invalid": _("File types look like image/png or image/*, twenty at most."),
     "not_a_file_question": _("This question does not take files."),
+    # Pay questions
+    "pay_amount_invalid": _("An amount is a positive number with at most two decimals."),
+    "pay_currency_invalid": _("A currency is a three-letter code, such as TZS."),
+    "pay_methods_invalid": _("Offer mobile money, card, or both."),
+    "pay_once": _("A form may ask for one payment."),
+    "pay_unavailable": _("Nothing here can take payments, so this form cannot ask for one."),
+    "answer_payment_expected": _("Please say how you will pay."),
+    "answer_pay_method_not_offered": _("This way of paying is not offered."),
+    "answer_amount_expected": _("Please give an amount to pay."),
+    "answer_payer_invalid": _("Your details for the payment are not right."),
     # Insights
     "question_type_unsuitable": _("This kind of question cannot be used here."),
     "unknown_bucket": _("Group by day, week or month."),

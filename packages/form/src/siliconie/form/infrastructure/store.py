@@ -92,6 +92,9 @@ class Responses(_Repository):
     def by(self, form_id: UUID, respondent: UUID) -> e.Response | None:
         return self._one(m.Response.objects.filter(form_id=form_id, respondent_id=respondent).order_by("id"))
 
+    def find(self, response_id: UUID) -> e.Response | None:
+        return self._one(m.Response.objects.filter(id=response_id))
+
     def latest(self, form_id: UUID, respondent: UUID) -> e.Response | None:
         return self._one(m.Response.objects.filter(form_id=form_id, respondent_id=respondent).order_by("-id"))
 

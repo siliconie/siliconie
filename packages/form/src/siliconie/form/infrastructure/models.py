@@ -49,6 +49,8 @@ class Response(ContainerModel):
     answers = models.JSONField(default=dict, blank=True)
     submitted_at = models.DateTimeField(null=True)
     updated_at = models.DateTimeField(null=True)
+    payment_status = models.CharField(max_length=10, blank=True, default="")
+    payment_id = models.UUIDField(null=True, blank=True)
 
     class Meta:
         db_table = "form_response"

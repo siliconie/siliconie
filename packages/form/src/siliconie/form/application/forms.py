@@ -10,9 +10,9 @@ from siliconie.kernel import Context, NotFound, new_id
 
 from ..domain import questions, rules
 from ..domain.entities import Form, Version
-from ..domain.errors import Blocked
+from ..domain.errors import Blocked, Rejected
 from .events import FormArchived, FormClosed, FormCreated, FormPublished
-from .ports import now, refusals, store
+from .ports import collector, now, refusals, store
 
 RESOURCE = "form.form"
 
@@ -95,6 +95,9 @@ def publish(ctx: Context, form_id: UUID) -> Form:
         status = rules.move(form, "publish")
         questions.check_publishable(form.questions)
         rules.check_settings(form)
+        pay = questions.pay_question(questions.questions_of(form.questions))
+        if pay is not None and collector() is None:
+            raise Rejected(f"questions.{pay.id}", "pay_unavailable")
     current = store().versions.get(form.id, form.version) if form.version else None
     fresh = current is None or not rules.same_questions(current.sections, current.questions, form.sections,
                                                         form.questions)

@@ -7,10 +7,10 @@ from uuid import UUID
 from siliconie.kernel import Conflict, Context, Forbidden, Invalid, NotFound, Unauthenticated, new_id
 
 from ..domain import insights, questions
-from ..domain.entities import MEMBERS, PUBLIC, SIGNED_IN, Form, Response
+from ..domain.entities import MEMBERS, PAID, PAYMENT_FAILED, PUBLIC, SIGNED_IN, WAITING, Form, Response
 from . import forms
-from .events import ResponseDeleted, ResponseSubmitted
-from .ports import now, refusals, store
+from .events import ResponseDeleted, ResponsePaid, ResponseSubmitted
+from .ports import collector, now, refusals, store
 
 
 def _may_answer(ctx: Context, form: Form) -> None:
@@ -43,12 +43,18 @@ def opening(ctx: Context, form_id: UUID) -> dict[str, Any]:
     who = _respondent(ctx)
     earlier = store().responses.by(form.id, who) if who and form.one_per_person else None
     return {"form": form, "version": version, "taking": forms.taking(form, now()),
-            "earlier": earlier if earlier and form.editable else None, "answered": earlier is not None}
+            "earlier": earlier if earlier and form.editable else None, "answered": earlier is not None,
+            "payment_failed": earlier is not None and earlier.payment_status == PAYMENT_FAILED}
 
 
-def submit(ctx: Context, form_id: UUID, version: int, given: Any) -> tuple[Form, Response]:
+def submit(ctx: Context, form_id: UUID, version: int, given: Any, *, return_url: str = ""
+           ) -> tuple[Form, Response, str]:
     """Keep one person's answers. ``version`` is the one they saw: when the form was published again meanwhile,
-    nothing is kept and they reload it."""
+    nothing is kept and they reload it. A pay question's payment is asked for at once, for the form's place; the
+    answer waits for it. Answers the form, the answer, and where a card payer pays (or nothing).
+
+    A changed answer keeps a payment that was made or is awaited: it is never charged twice. An answer whose
+    payment failed may always be given again, even on a form whose answers cannot be changed."""
     form = forms.get(form_id, lock=True)
     _may_answer(ctx, form)
     reason = forms.taking(form, now())
@@ -60,15 +66,24 @@ def submit(ctx: Context, form_id: UUID, version: int, given: Any) -> tuple[Form,
     asked = questions.questions_of(current.questions)
     with refusals():
         kept = questions.check_answers(asked, given)
+    pay = questions.pay_question(asked)
+    to_pay = kept.pop(pay.id, None) if pay is not None else None
     who = _respondent(ctx)
     at = now()
     earlier = store().responses.by(form.id, who) if who and form.one_per_person else None
-    if earlier is not None and not form.editable:
+    if earlier is not None and not form.editable and earlier.payment_status != PAYMENT_FAILED:
         raise Conflict(code="already_answered")
+    if earlier is not None and pay is not None and earlier.payment_status in (WAITING, PAID):
+        to_pay = None
+        if pay.id in earlier.answers:
+            kept[pay.id] = earlier.answers[pay.id]
     before = questions.files_in(_asked(form, earlier.version), earlier.answers) if earlier is not None else []
     _check_files(ctx, asked, kept, before)
     if earlier is not None:
         earlier.answers, earlier.version, earlier.updated_at = kept, form.version, at
+        if earlier.payment_status not in (WAITING, PAID):
+            earlier.payment_status, earlier.payment_id = "", None
+        next_url = _collect(ctx, form, earlier, pay, to_pay, return_url)
         store().responses.save(earlier)
         response, changed = earlier, True
         now_held = questions.files_in(asked, kept)
@@ -76,6 +91,7 @@ def submit(ctx: Context, form_id: UUID, version: int, given: Any) -> tuple[Form,
     else:
         response = Response(id=new_id(), form_id=form.id, version=form.version, respondent_id=who, answers=kept,
                             submitted_at=at, updated_at=at)
+        next_url = _collect(ctx, form, response, pay, to_pay, return_url)
         store().responses.add(response)
         form.responses += 1
         store().forms.save(form)
@@ -83,7 +99,54 @@ def submit(ctx: Context, form_id: UUID, version: int, given: Any) -> tuple[Form,
     ctx.changed("answers", resource=response.id)
     ctx.emit(ResponseSubmitted(form=form.id, response=response.id, version=response.version, respondent=who,
                                changed=changed))
-    return form, response
+    return form, response, next_url
+
+
+PAYMENT_STATES = {"succeeded": PAID, "failed": PAYMENT_FAILED}
+
+
+def _collect(ctx: Context, form: Form, response: Response, pay: questions.Question | None,
+             to_pay: dict[str, Any] | None, return_url: str) -> str:
+    """Ask for a pay question's payment and keep how it went in the answer. Only the amount, currency and method
+    are kept: the account and the payer's details go to payments."""
+    if pay is None or to_pay is None:
+        return ""
+    take = collector()
+    if take is None:
+        raise Conflict("Payments are not available here.", code="payments_unavailable")
+    out = take.collect(ctx, response=response.id, amount=to_pay["amount"], currency=to_pay["currency"],
+                       method=to_pay["method"], account=to_pay["account"], network=to_pay["network"],
+                       payer=to_pay["payer"], return_url=return_url, description=form.title[:100])
+    status = PAYMENT_STATES.get(str(out.get("status")), WAITING)
+    response.payment_id, response.payment_status = UUID(str(out["payment"])), status
+    response.answers[pay.id] = {"amount": to_pay["amount"], "currency": to_pay["currency"],
+                                "method": to_pay["method"], "status": status}
+    return str(out.get("next_url") or "") if status == WAITING else ""
+
+
+def payment_settled(ctx: Context, response_id: UUID, payment_id: UUID, paid: bool) -> Response | None:
+    """A pay question's payment settled. Only the payment the answer awaits counts, once."""
+    found = store().responses.find(response_id)
+    if found is None or found.payment_id != payment_id or found.payment_status != WAITING:
+        return None
+    found.payment_status = PAID if paid else PAYMENT_FAILED
+    form = forms.get(found.form_id)
+    pay = questions.pay_question(_asked(form, found.version))
+    if pay is not None and isinstance(found.answers.get(pay.id), dict):
+        found.answers[pay.id] = {**found.answers[pay.id], "status": found.payment_status}
+    store().responses.save(found)
+    ctx.changed("payment", resource=found.id)
+    ctx.emit(ResponsePaid(form=found.form_id, response=found.id, paid=paid))
+    return found
+
+
+def payment_status(form_id: UUID, response_id: UUID) -> str:
+    """How an answer's payment went; anyone holding the form's and the answer's ids may ask."""
+    form = forms.get(form_id)
+    found = store().responses.get(form.id, response_id)
+    if found is None:
+        raise NotFound(code="response_not_found")
+    return found.payment_status
 
 
 def page(form_id: UUID, after: str | None, limit: int, version: int | None = None) -> list[Response]:

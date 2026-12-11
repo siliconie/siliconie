@@ -24,7 +24,7 @@ def form(f: Form, actions: list[str] | None = None) -> dict[str, Any]:
 
 def response(r: Response) -> dict[str, Any]:
     return {"id": r.id, "version": r.version, "respondent": r.respondent_id, "answers": r.answers,
-            "submitted_at": r.submitted_at, "updated_at": r.updated_at}
+            "submitted_at": r.submitted_at, "updated_at": r.updated_at, "payment_status": r.payment_status}
 
 
 def to_answer(f: Form, v: Version, taking: str | None, earlier: Response | None, answered: bool,
@@ -35,4 +35,5 @@ def to_answer(f: Form, v: Version, taking: str | None, earlier: Response | None,
             "audience": f.audience, "one_per_person": f.one_per_person, "editable": f.editable,
             "closes_at": f.closes_at, "answered": answered,
             "earlier": {"answers": earlier.answers, "files": files or {}, "submitted_at": earlier.submitted_at,
-                        "updated_at": earlier.updated_at} if earlier else None}
+                        "updated_at": earlier.updated_at, "payment_status": earlier.payment_status}
+            if earlier else None}

@@ -42,4 +42,13 @@ class ResponseDeleted:
     response: UUID
 
 
-ALL = [FormCreated, FormPublished, FormClosed, FormArchived, ResponseSubmitted, ResponseDeleted]
+@event("form.response.paid")
+class ResponsePaid:
+    """The payment a pay question asked for settled: ``paid``, or it failed."""
+
+    form: UUID
+    response: UUID
+    paid: bool
+
+
+ALL = [FormCreated, FormPublished, FormClosed, FormArchived, ResponseSubmitted, ResponseDeleted, ResponsePaid]

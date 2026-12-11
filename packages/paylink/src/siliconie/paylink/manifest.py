@@ -5,8 +5,9 @@ from django.utils.translation import gettext_lazy as _
 from siliconie.kernel import CONTAINER, Bool, Manifest, Number, Role, Settings, Text
 
 from . import __version__
-from .application import events, paying, pfm as pay_for_me
+from .application import events, forms as pay_questions, paying, pfm as pay_for_me
 from .application.ports import Store
+from .infrastructure.collector import PayQuestions
 from .infrastructure.store import DjangoStore
 from .interface import manage, pfm, public
 from .messages import FIELD_MESSAGES, MESSAGES
@@ -50,21 +51,21 @@ settings = Settings("paylink", [
 
 manifest = Manifest(
     name="paylink",
-    summary="Payment links anyone can pay from a public page, and Pay For Me requests that people pay together.",
+    summary="Public payment links, Pay For Me requests that people pay together, and forms' pay questions.",
     tier="supporting",
     categories=["payments", "payments.mobile_money", "commerce.billing"],
     tags=["public", "links", "tz"],
     links={"source": "https://github.com/siliconie/siliconie",
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
-    requires={"kernel": ">=0.3,<0.4", "payments": ">=0.1.5,<0.2"},
+    requires={"kernel": ">=0.3,<0.4", "payments": ">=0.1.5,<0.2", "form": ">=0.1.3,<0.2"},
     commands=[*manage.OPERATIONS, *public.OPERATIONS, *pfm.OPERATIONS],
     events=events.ALL,
-    listeners=[*paying.LISTENERS, *pay_for_me.LISTENERS],
+    listeners=[*paying.LISTENERS, *pay_for_me.LISTENERS, *pay_questions.LISTENERS],
     permissions=[*manage.PERMISSIONS, public.PAY, *pfm.PERMISSIONS, *pfm.INTERNAL],
     settings=settings,
     contracts=[Store],
-    plugins=[DjangoStore],
+    plugins=[DjangoStore, PayQuestions],
     roles=[
         Role("owner", "manage", manage.PERMISSIONS, label="Owner"),
         Role("manager", "manage", [manage.READ], label="Manager"),

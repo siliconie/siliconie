@@ -4,6 +4,8 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from typing import Any
+from uuid import UUID
 
 from siliconie.kernel import Conflict, Contract, Invalid, Mode, contract, registry
 
@@ -21,6 +23,27 @@ class Store(Contract):
     forms: Forms
     versions: Versions
     responses: Responses
+
+
+@contract
+class Collector(Contract):
+    """Takes the payment a pay question asks for, for the place that owns the form. A package that moves money
+    plugs it in and, when the payment settles, calls ``form.interface.api.payment_settled``. Without one, a form
+    with a pay question cannot be published."""
+
+    name = "form.collector"
+    mode = Mode.FIRST
+
+    def collect(self, ctx: Any, *, response: UUID, amount: str, currency: str, method: str, account: str,
+                network: str, payer: dict[str, str], return_url: str, description: str) -> dict[str, Any]:
+        """Ask for the payment, in the form's place (``ctx``), with the response's id as its reference. Answers
+        ``{"payment": id, "status": "sent" | "succeeded" | "failed", "next_url": "…", "detail": "…"}``;
+        ``next_url`` is where a card payer pays."""
+        raise NotImplementedError
+
+
+def collector() -> Collector | None:
+    return next(iter(registry.active("form.collector")), None)
 
 
 def store() -> Store:

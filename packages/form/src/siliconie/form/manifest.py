@@ -5,7 +5,7 @@ from siliconie.kernel import Manifest, PersonalData, Relation, Role
 
 from . import __version__
 from .application import events, personal
-from .application.ports import Store
+from .application.ports import Collector, Store
 from .infrastructure.requirement import ApplicationForm
 from .infrastructure.store import DjangoStore
 from .interface import member, public
@@ -27,7 +27,7 @@ manifest = Manifest(
     commands=[*member.OPERATIONS, *public.OPERATIONS],
     events=events.ALL,
     permissions=[*member.PERMISSIONS, *public.PERMISSIONS],
-    contracts=[Store],
+    contracts=[Store, Collector],
     plugins=[DjangoStore, ApplicationForm],
     relations=[
         Relation(RESOURCE, "owner", [READ, MANAGE, ANSWERS_READ, ANSWERS_MANAGE]),
