@@ -60,6 +60,9 @@ expires or its requester cancels it, everyone who paid is refunded (less any fee
   their own request, never looser.
 - The place sees its requests and who paid (`paylink.pfm.list`, `paylink.pfm.place.show`), and asks again to
   refund a contribution whose refund failed (`paylink.pfm.refund.retry`).
+- **For other packages.** `siliconie.paylink.interface.api.ask` opens a request for something another package
+  owns, such as a plan, with that package's `purpose` and `reference`. When it is funded, `paylink.request.funded`
+  names them, and the package does what was paid for.
 
 ## Pay questions
 

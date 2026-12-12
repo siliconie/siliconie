@@ -1,0 +1,38 @@
+"""PayLink for other packages: ask others to pay for something your package owns, with Pay For Me.
+
+    from siliconie.paylink.interface import api as paylink
+
+    req = paylink.ask(there, person, "subscriptions.plan", str(plan.id), title=plan.name, amount=plan.price,
+                      currency=plan.currency, message="Help me join")
+    req["url"]  # the address to share; empty while paylink.pfm_public_url is not set
+
+    @on("paylink.request.funded")
+    def funded(ctx, event):
+        if event.purpose == "subscriptions.plan": ...
+
+``there`` is the place the money goes to, as the system. The request follows the place's Pay For Me settings; it
+is refused with ``pay_for_me_off`` where they are off. Once funded, what it collected is the place's.
+"""
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+from siliconie.kernel import Context
+
+from ..application import pfm
+from . import shapes
+
+
+def ask(there: Context, person: UUID, purpose: str, reference: str, *, title: str, amount: Decimal | str,
+        currency: str, message: str = "") -> dict[str, Any]:
+    """Open a Pay For Me request for ``person``, for ``amount``. Answers its id, slug and address."""
+    req = pfm.start_for(there, person, purpose, reference, title=title, amount=Decimal(str(amount)),
+                        currency=currency, message=message)
+    return shapes.request_summary(req, str(there.settings("paylink.pfm_public_url") or ""))
+
+
+def enabled(there: Context) -> bool:
+    """Whether the place takes Pay For Me requests."""
+    return pfm.policy(there).enabled

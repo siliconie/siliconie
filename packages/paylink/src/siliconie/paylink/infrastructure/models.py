@@ -58,6 +58,8 @@ class Request(models.Model):
     container_id = models.UUIDField()
     link_id = models.UUIDField(null=True, blank=True)
     answer_id = models.UUIDField(null=True, blank=True)
+    purpose = models.CharField(max_length=60, blank=True, default="")
+    reference = models.CharField(max_length=100, blank=True, default="")
     slug = models.CharField(max_length=20, unique=True)
     title = models.CharField(max_length=120)
     currency = models.CharField(max_length=3)

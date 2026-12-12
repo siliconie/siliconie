@@ -66,6 +66,7 @@ def request(r: Request, reserved: Decimal, contributions: list[Contribution], ba
             parent_slug: str = "") -> dict[str, Any]:
     """In full: for the requester and the place."""
     return {**_request_base(r, reserved), "id": r.id, "place": r.container_id, "link": r.link_id, "answer": r.answer_id,
+            "purpose": r.purpose, "reference": r.reference,
             "requester": r.requester, "show_contributors": r.show_contributors, "limits": r.limits,
             "parent": parent_slug or None, "url": f"{base.rstrip('/')}/{r.slug}" if base else "",
             "funded_at": r.funded_at, "closed_at": r.closed_at, "created_at": r.created_at,

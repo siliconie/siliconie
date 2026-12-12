@@ -122,6 +122,27 @@ def start_for_answer(ctx: Context, answer: UUID, *, title: str, amount: str, cur
     return req
 
 
+def start_for(there: Context, person: UUID, purpose: str, reference: str, *, title: str, amount: Decimal,
+              currency: str, message: str = "") -> f.Request:
+    """Ask others to pay for something another package owns, such as a plan. ``there`` is the place the money goes
+    to; the package hears ``paylink.request.funded`` with its ``purpose`` and ``reference`` once it is paid."""
+    at = now()
+    pol = policy(there)
+    if not pol.enabled:
+        raise Conflict(code="pay_for_me_off")
+    if store().requests.open_count(there.container.id, person) >= pol.open_per_person:
+        raise Conflict(code="too_many_requests")
+    with refusals():
+        ends = f.expiry(pol, at, None)
+        note = f.text(message, "message")
+    req = f.Request(id=new_id(), container_id=there.container.id, link_id=None, purpose=purpose[:60],
+                    reference=reference[:100], slug=rules.slug(), title=title[:120], currency=currency,
+                    target=Decimal(amount), requester=person, message=note, expires_at=ends, created_at=at)
+    store().requests.add(req)
+    _schedule(req)
+    return req
+
+
 def share(ctx: Context, slug: str, amount: Any, *, message: str = "", hours: Any = None) -> f.Request:
     """Open a share of someone's request: a request of your own that covers part of its goal."""
     person, at = _person(ctx), now()
@@ -142,7 +163,8 @@ def share(ctx: Context, slug: str, amount: Any, *, message: str = "", hours: Any
             ends = min(f.expiry(pol, at, hours), closes)
             note = f.text(message, "message")
         child = f.Request(id=new_id(), container_id=parent.container_id, link_id=parent.link_id,
-                          slug=rules.slug(), title=f"Share of {parent.title}"[:120], currency=parent.currency,
+                          purpose=parent.purpose, reference=parent.reference, slug=rules.slug(),
+                          title=f"Share of {parent.title}"[:120], currency=parent.currency,
                           target=total, requester=person, message=note,
                           show_contributors=parent.show_contributors, limits=dict(parent.limits),
                           parent_id=parent.id, depth=parent.depth + 1, expires_at=ends, created_at=at)
@@ -266,7 +288,7 @@ def _fund(there: Context, req: f.Request) -> None:
             forms.payment_settled(there, req.answer_id, req.id, True)
         there.emit(RequestFunded(request=req.id, container=req.container_id, link=req.link_id,
                                  amount=str(req.collected), currency=req.currency, requester=req.requester,
-                                 answer=req.answer_id))
+                                 answer=req.answer_id, purpose=req.purpose, reference=req.reference))
     _close_shares(there, req)
 
 

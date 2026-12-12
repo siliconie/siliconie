@@ -30,6 +30,7 @@ PACKAGES = {  # package -> its test settings
     "vodacom": "testproject.vodacom_settings",
     "flutterwave": "testproject.flutterwave_settings",
     "paylink": "testproject.paylink_settings",
+    "subscriptions": "testproject.subscriptions_settings",
     "http": "testproject.http_settings",
 }
 

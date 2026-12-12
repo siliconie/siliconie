@@ -64,6 +64,8 @@ class Request:
     closed_at: datetime | None = None
     created_at: datetime | None = None
     answer_id: UUID | None = None  # the form answer whose payment it makes, instead of a link
+    purpose: str = ""  # or what another package asked to have paid, such as subscriptions.plan
+    reference: str = ""  # that package's own reference for it
 
     @property
     def escrow(self) -> str:
