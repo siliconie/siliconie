@@ -369,14 +369,27 @@ class Upload:
     name: str
     content_type: str
     size: int
+    kind: str | None = None  # image, video, voice or document; told from the type when not given
 
 
 @command("thread.attachment.upload", permission=USE, audiences=MEMBER, limits=SENDING)
 def upload(ctx: Context, data: Upload) -> dict[str, Any]:
     """Start uploading an attachment. Send its bytes as ``upload`` says, finish it with
     ``thread.attachment.finish``, then send it in a message."""
-    f, target = messages.upload(ctx, data.id, data.name, data.content_type, data.size)
+    f, target = messages.upload(ctx, data.id, data.name, data.content_type, data.size, data.kind)
     return {"file": f, "upload": target}
+
+
+@dataclass
+class Limits:
+    id: UUID  # the thread
+
+
+@query("thread.attachment.limits", permission=USE, audiences=MEMBER)
+def attachment_limits(ctx: Context, data: Limits) -> dict[str, Any]:
+    """What each kind of attachment (image, video, voice, document) may be in this thread: ``max_bytes`` and the
+    ``types`` kept (none: any)."""
+    return messages.limits(ctx, data.id)
 
 
 @dataclass
@@ -403,6 +416,6 @@ def link(ctx: Context, data: Link) -> dict[str, Any]:
     return messages.attachment_link(ctx, data.id, data.download)
 
 
-OPERATIONS = [open_direct, people_here, create_group, open_subject, listing, show, update, archive, add, remove, role, leave,
-              settle, read, clear, typing, wait, page, send, edit, delete, pin, forward, pinned, search, receipts,
-              upload, finish, link]
+OPERATIONS = [open_direct, people_here, create_group, open_subject, listing, show, update, archive, add, remove,
+              role, leave, settle, read, clear, typing, wait, page, send, edit, delete, pin, forward, pinned, search,
+              receipts, upload, attachment_limits, finish, link]

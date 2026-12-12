@@ -83,12 +83,13 @@ class Base(ThreadTestCase):
     def inbox(self, token):
         return [(n["title"], n["body"]) for n in self.call("notifications.inbox.list", token=token)["items"]]
 
-    def upload(self, thread, name="a.png", content_type="image/png", data=b"\x89PNG", token=None):
+    def upload(self, thread, name="a.png", content_type="image/png", data=b"\x89PNG", token=None, kind=None):
         from siliconie.storage.infrastructure.bridge import Links
 
         token = token or self.asha_token
         started = self.as_(token, "thread.attachment.upload", {"id": thread["id"], "name": name,
-                                                               "content_type": content_type, "size": len(data)})
+                                                               "content_type": content_type, "size": len(data),
+                                                               **({"kind": kind} if kind else {})})
         key = started["upload"]["url"].rsplit("/", 1)[-1]
         Links().receive(Upload("storage", key, io.BytesIO(data), len(data), content_type))
         self.as_(token, "thread.attachment.finish", {"id": thread["id"], "file": started["file"]["id"]})
@@ -446,3 +447,32 @@ class Pushes(Base):
             heard.sent.clear()
             self.as_(self.juma_token, "thread.read", {"id": t["id"]})
             self.assertEqual([k for k, _, _ in heard.sent], ["thread.changed"])
+
+
+class AttachmentLimits(Base):
+    def test_each_kind_of_attachment_has_its_own_limits(self):
+        t = self.direct()
+        mb = 1024 * 1024
+        limits = self.as_(self.asha_token, "thread.attachment.limits", {"id": t["id"]})
+        self.assertEqual(limits["video"], {"max_bytes": 100 * mb, "types": ["video/*"]})
+        self.assertEqual(limits["document"]["types"], [])
+
+        def start(content_type, size, kind=None):
+            return self.as_(self.asha_token, "thread.attachment.upload",
+                            {"id": t["id"], "name": "a", "content_type": content_type, "size": size,
+                             **({"kind": kind} if kind else {})})
+
+        self.assertEqual(start("video/mp4", 90 * mb)["file"]["purpose"], "thread.video")  # above the general 25
+        with self.assertRaises(Invalid) as caught:
+            start("audio/ogg", 16 * mb)
+        self.assertEqual(caught.exception.fields, {"size": "too_large"})
+        with self.assertRaises(Invalid):
+            start("image/png", 5, kind="voice")
+        # A picture uploaded as a document goes as a document; it cannot be sent as a picture, whose limits
+        # were never checked.
+        doc = self.upload(t, kind="document")
+        with self.assertRaises(Invalid) as caught:
+            self.send(t, "", attachments=[{"file": doc, "kind": "image"}])
+        self.assertEqual(caught.exception.fields, {"attachments": "wrong_kind"})
+        sent = self.send(t, "", attachments=[{"file": doc}])
+        self.assertEqual(sent["attachments"][0]["kind"], "document")

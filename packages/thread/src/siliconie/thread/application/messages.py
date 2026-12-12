@@ -18,7 +18,6 @@ from . import events as ev
 from .ports import announce, as_uuid, licensed, now, refusals, store
 from .threads import Access, open_thread, people_of, person_of
 
-PURPOSE = "thread.attachment"
 MESSAGE = "thread.message"
 PAGE_MAX = 100
 
@@ -49,20 +48,31 @@ def _post(ctx: Context, thread_id: UUID, kind: str, sender: UUID | None, **value
     return msg
 
 
-def upload(ctx: Context, thread_id: Any, name: str, content_type: str, size: int) -> tuple[dict, dict]:
-    """Start uploading an attachment for a thread the person may write in."""
+def upload(ctx: Context, thread_id: Any, name: str, content_type: str, size: int, kind: Any = None
+           ) -> tuple[dict, dict]:
+    """Start uploading an attachment for a thread the person may write in. Each kind (picture, video, voice
+    note, document) has its own limits; without ``kind`` it is told from the type."""
     a = open_thread(ctx, thread_id)
     with refusals():
         _may_post(a.thread, a.join())
+        kind = rules.attachment_kind(str(content_type or "").split(";", 1)[0].strip().lower(), kind)
     with system_context(a.thread.container_id) as there:
-        return storage.start(there, name, content_type, size, purpose=PURPOSE, person=person_of(ctx))
+        return storage.start(there, name, content_type, size, purpose=rules.purpose_of(kind),
+                             person=person_of(ctx), default=rules.LIMITS[kind])
+
+
+def limits(ctx: Context, thread_id: Any) -> dict[str, Any]:
+    """What each kind of attachment may be in a thread's place, to tell people before they upload."""
+    a = open_thread(ctx, thread_id)
+    with system_context(a.thread.container_id) as there:
+        return {kind: storage.limits(there, rules.purpose_of(kind), default) for kind, default in rules.LIMITS.items()}
 
 
 def finish(ctx: Context, thread_id: Any, file_id: Any) -> dict[str, Any]:
     a = open_thread(ctx, thread_id)
     with system_context(a.thread.container_id) as there:
         f = storage.file(there, as_uuid(file_id))
-        if f is None or f["purpose"] != PURPOSE or f["created_by"] != person_of(ctx):
+        if f is None or rules.kept_for(f["purpose"]) is None or f["created_by"] != person_of(ctx):
             raise NotFound(code="attachment_not_found")
         return storage.finish(there, f["id"])
 
@@ -82,12 +92,16 @@ def _attachments(a: Access, wanted: list[dict[str, Any]]) -> list[tuple[dict[str
             except ValueError:
                 raise Invalid(fields={"attachments": "invalid"}) from None
             f = storage.file(there, fid)
-            if f is None or f["purpose"] != PURPOSE or f["created_by"] != me:
+            uploaded_as = rules.kept_for(f["purpose"]) if f is not None else None
+            if f is None or uploaded_as is None or f["created_by"] != me:
                 raise Invalid(fields={"attachments": "not_found"})
             if f["status"] != "ready":
                 raise Invalid(fields={"attachments": "not_ready"})
             with refusals():
-                kind = rules.attachment_kind(f["content_type"], item.get("kind"))
+                kind = rules.attachment_kind(f["content_type"], item.get("kind") or uploaded_as or None)
+            if uploaded_as and kind != uploaded_as:  # sent as another kind than its limits were checked for
+                raise Invalid(fields={"attachments": "wrong_kind"})
+            with refusals():
                 details = rules.media(kind, item.get("duration_ms"), item.get("width"), item.get("height"),
                                       item.get("waveform"))
             ids.append(fid)

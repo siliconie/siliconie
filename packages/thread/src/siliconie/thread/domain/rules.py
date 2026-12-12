@@ -64,6 +64,25 @@ def attachment_kind(content_type: str, asked: Any) -> str:
     return {"image": e.IMAGE, "video": e.VIDEO, "audio": e.VOICE}.get(major, e.DOCUMENT)
 
 
+# What each kind of attachment may be unless the place sets its own (storage.purposes): megabytes, types.
+LIMITS = {e.IMAGE: (15, ["image/*"]), e.VIDEO: (100, ["video/*"]), e.VOICE: (15, ["audio/*", "video/webm"]),
+          e.DOCUMENT: (25, [])}
+
+
+def purpose_of(kind: str) -> str:
+    """The storage purpose an attachment is kept for, one for each kind so each has its own limits."""
+    return f"thread.{kind}"
+
+
+def kept_for(purpose: str) -> str | None:
+    """The kind an upload was made for, from its purpose (None: not a thread attachment). Uploads from before
+    kinds had their own purposes are ``thread.attachment``, any kind."""
+    if purpose == "thread.attachment":
+        return ""
+    kind = purpose.removeprefix("thread.") if purpose.startswith("thread.") else ""
+    return kind if kind in e.ATTACHMENT_KINDS else None
+
+
 def media(kind: str, duration_ms: Any, width: Any, height: Any, waveform: Any) -> tuple:
     """The details an app gives about a picture, video or voice note, checked."""
 

@@ -19,7 +19,7 @@ from .ports import now, refusals, store
 PURPOSE = "engagement.sticker"
 NAME_MAX = 60
 STICKERS_MAX = 200
-SIZE_MAX = 512 * 1024
+LIMITS = (0.5, ["image/*"])  # half a megabyte, still or moving pictures; a place may set its own
 
 
 def create_pack(ctx: Context, code: Any, name: Any) -> e.StickerPack:
@@ -69,9 +69,7 @@ def upload(ctx: Context, pack_id: UUID, name: str, content_type: str, size: int)
     pack_here(ctx, pack_id)
     if not isinstance(content_type, str) or not content_type.startswith("image/"):
         raise Invalid(fields={"content_type": "not_an_image"})
-    if isinstance(size, bool) or not isinstance(size, int) or size > SIZE_MAX:
-        raise Invalid(fields={"size": "too_large"})
-    return storage.start(ctx, name, content_type, size, purpose=PURPOSE, person=ctx.actor.id)
+    return storage.start(ctx, name, content_type, size, purpose=PURPOSE, person=ctx.actor.id, default=LIMITS)
 
 
 def add(ctx: Context, pack_id: UUID, file_id: UUID, name: Any, emoji: Any = "") -> e.Sticker:

@@ -73,3 +73,21 @@ def route(serving: list[str], chosen: list[str] | None) -> list[str]:
     if not chosen:
         return list(serving)
     return [name for name in chosen if name in serving]
+
+
+def purpose_limits(overrides: object, purpose: str) -> tuple[float | None, list[str] | None]:
+    """A place's own limits for a purpose, from the ``storage.purposes`` setting: ``{"thread.voice": {"max_size":
+    10, "types": ["audio/*"]}}``, sizes in megabytes. The longest matching name wins, so ``thread`` covers every
+    thread purpose without its own entry. Answers (megabytes, types), each None when not set."""
+    if not isinstance(overrides, dict) or not purpose:
+        return None, None
+    parts = purpose.split(".")
+    for n in range(len(parts), 0, -1):
+        entry = overrides.get(".".join(parts[:n]))
+        if isinstance(entry, dict):
+            size = entry.get("max_size")
+            types = entry.get("types")
+            return (float(size) if isinstance(size, (int, float)) and not isinstance(size, bool) and size > 0
+                    else None,
+                    [str(t) for t in types] if isinstance(types, list) else None)
+    return None, None

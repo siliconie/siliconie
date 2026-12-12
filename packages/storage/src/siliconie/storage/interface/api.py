@@ -20,11 +20,20 @@ from . import shapes
 
 
 def start(ctx: Context, name: str, content_type: str, size: int, purpose: str,
-          person: UUID | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
+          person: UUID | None = None, default: tuple[float, list[str]] | None = None
+          ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Start an upload kept for ``purpose`` (a name your package owns, such as ``form.answer``). Answers the file
-    and where to send its bytes."""
-    f, target = files.start(ctx, name, content_type, size, purpose=purpose, person=person)
+    and where to send its bytes. ``default`` is your purpose's own limits, (megabytes, types such as
+    ``["audio/*"]``), used unless the place sets its own in ``storage.purposes``."""
+    f, target = files.start(ctx, name, content_type, size, purpose=purpose, person=person, default=default)
     return shapes.file(f), target
+
+
+def limits(ctx: Context, purpose: str, default: tuple[float, list[str]] | None = None) -> dict[str, Any]:
+    """What an upload for ``purpose`` may be here, to tell people before they upload: ``{"max_bytes", "types"}``
+    (no types: any)."""
+    largest, types = files.limits(ctx, purpose, default)
+    return {"max_bytes": largest, "types": types}
 
 
 def file(ctx: Context, file_id: UUID) -> dict[str, Any] | None:

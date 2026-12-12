@@ -19,6 +19,10 @@ settings = Settings("storage", [
            label="The largest file kept, in megabytes."),
     Json("types", default=[], scope=CONTAINER, permission=manage.LIMITS,
          label='The file types kept, such as ["image/*", "application/pdf"]. Empty: any type.'),
+    Json("purposes", default={}, scope=CONTAINER, permission=manage.LIMITS,
+         label='Limits for particular uses, in place of the ones above and of the defaults their packages give, '
+               'such as {"thread.video": {"max_size": 200, "types": ["video/*"]}}. A name covers the uses it '
+               'starts: "thread" is every attachment in conversations.'),
     Text("link_root", default="/api/v1/files", scope=PLATFORM, max_length=200,
          label="Where the platform serves file bytes: the path the HTTP package's /files is mounted at."),
 ])

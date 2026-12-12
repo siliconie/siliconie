@@ -159,6 +159,31 @@ class Uploads(Base):
             self.start(size=2 * 1024 * 1024)
         self.assertEqual(caught.exception.fields, {"size": "too_large"})
 
+    def test_a_purpose_has_its_own_limits(self):
+        voice = (15, ["audio/*"])
+        mb = 1024 * 1024
+
+        def start(purpose, kind, size, default=voice):
+            with system_context(self.root.id) as ctx:
+                return storage.start(ctx, "a", kind, size, purpose, default=default)
+
+        with system_context(self.root.id) as ctx:
+            self.assertEqual(storage.limits(ctx, "thread.voice", voice), {"max_bytes": 15 * mb, "types": ["audio/*"]})
+            self.assertEqual(storage.limits(ctx, "thread.voice"), {"max_bytes": 25 * mb, "types": []})
+        start("thread.voice", "audio/ogg", 14 * mb)
+        for kind, size, field in [("audio/ogg", 16 * mb, "size"), ("video/mp4", 5, "content_type")]:
+            with self.assertRaises(Invalid) as caught:
+                start("thread.voice", kind, size)
+            self.assertEqual(list(caught.exception.fields), [field])
+        start("thread.video", "video/mp4", 90 * mb, default=(100, ["video/*"]))  # above the general 25
+        self.as_system("kernel.settings.set", {"key": "storage.purposes",
+                                               "value": {"thread": {"max_size": 5}, "thread.voice": {"types": []}}})
+        with self.assertRaises(Invalid):
+            start("thread.video", "video/mp4", 6 * mb, default=(100, ["video/*"]))  # the place's "thread" entry
+        start("thread.voice", "video/mp4", 5)  # its own entry allows any type, and keeps the default size
+        with system_context(self.root.id) as ctx:
+            self.assertEqual(storage.limits(ctx, "thread.voice", voice), {"max_bytes": 15 * mb, "types": []})
+
     def test_a_direct_provider_takes_the_bytes_itself(self):
         self.choose("bucket", "memory")
         started = self.start()

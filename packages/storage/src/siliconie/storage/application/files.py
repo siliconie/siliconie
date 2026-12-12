@@ -26,6 +26,7 @@ log = logging.getLogger("siliconie.storage")
 
 MAX_SIZE = "storage.max_size"
 TYPES = "storage.types"
+PURPOSES = "storage.purposes"
 LINKS = "storage.link_root"
 UPLOAD_FOR = 3600  # seconds an upload link works
 LINK_FOR = 900  # seconds a download link works
@@ -43,19 +44,33 @@ def allowed_types(ctx: Context) -> list[str]:
     return [str(v) for v in value] if isinstance(value, list) else []
 
 
+def limits(ctx: Context, purpose: str, default: tuple[float, list[str]] | None = None) -> tuple[int, list[str]]:
+    """The largest size (bytes) and the types kept for a purpose here. The place's own entry for the purpose in
+    ``storage.purposes`` comes first, then the default the purpose's package gives, then the place's general
+    ``max_size`` and ``types``."""
+    size_mb, types = rules.purpose_limits(ctx.settings(PURPOSES), purpose)
+    if default is not None:
+        size_mb = size_mb if size_mb is not None else default[0]
+        types = types if types is not None else list(default[1])
+    return (int(size_mb * MB) if size_mb is not None else limit(ctx),
+            types if types is not None else allowed_types(ctx))
+
+
 def link_root(ctx: Context) -> str:
     return str(ctx.settings(LINKS) or "/api/v1/files").rstrip("/")
 
 
 def start(ctx: Context, name: str, content_type: str, size: int, *, purpose: str = "",
-          person: UUID | None = None) -> tuple[File, dict[str, Any]]:
-    """Record a new file, pending, and answer where to send its bytes."""
+          person: UUID | None = None, default: tuple[float, list[str]] | None = None) -> tuple[File, dict[str, Any]]:
+    """Record a new file, pending, and answer where to send its bytes. ``default`` is the purpose's own limits
+    (megabytes, types) when the place sets none for it."""
     with refusals():
         name = rules.clean_name(name)
         content_type = rules.clean_type(content_type)
-        rules.check_size(int(size), limit(ctx))
-        rules.check_type(content_type, allowed_types(ctx))
         purpose = rules.check_purpose(purpose)
+        largest, types = limits(ctx, purpose, default)
+        rules.check_size(int(size), largest)
+        rules.check_type(content_type, types)
     try:
         provider_name, provider = routing.writer(ctx)
     except Exception:

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-storage"
-version = "0.1.0"
+version = "0.1.1"
 description = "Files kept for people and places, in whichever storage providers are installed: disk, S3 and more."
 readme = "README.md"
 license = "Apache-2.0"
