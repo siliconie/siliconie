@@ -42,6 +42,31 @@ def of_target(ctx: Context, target_type: Any, target_id: Any, status: str, befor
     return store().reports.page(before, limit, target=target, status=status)
 
 
+def to_decide(ctx: Context, place: UUID, status: str, before: str | None, limit: int) -> list[e.Report]:
+    """The reports in a place that the person in ``ctx`` may decide, newest first: those on targets they moderate
+    (such as messages in conversations they run), or all of them for the platform's moderators."""
+    if is_moderator(ctx):
+        return store().reports.page(before, limit, container=place, status=status)
+    found: list[e.Report] = []
+    cursor = before
+    # Reports are few next to what they are about, so reading a few pages to fill one is cheap.
+    for _ in range(10):
+        rows = store().reports.page(cursor, limit * 2, container=place, status=status)
+        found += [r for r in rows if _may_decide(ctx, r)]
+        if len(found) >= limit or len(rows) < limit * 2:
+            break
+        cursor = str(rows[-1].id)
+    return found[:limit]
+
+
+def about(ctx: Context, report: e.Report) -> dict[str, Any]:
+    """What the report is about, as its target's package says, for the people deciding it."""
+    try:
+        return owner_of(report.target_type).about(ctx, report.target_id) or {}
+    except NotFound:
+        return {}
+
+
 def everywhere(status: str, place: UUID | None, before: str | None, limit: int) -> list[e.Report]:
     """Every report, for the platform's moderators."""
     return store().reports.page(before, limit, container=place, status=status)

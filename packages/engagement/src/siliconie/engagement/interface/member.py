@@ -236,6 +236,26 @@ def target_reports(ctx: Context, data: TargetReports) -> dict[str, Any]:
 
 
 @dataclass
+class ToDecide:
+    place: UUID
+    status: str = "open"  # open, under_review, resolved or dismissed; empty for every one
+    before: str | None = None
+    limit: int = 20
+
+
+@query("engagement.report.to_decide", permission=USE, audiences=MEMBER)
+def to_decide(ctx: Context, data: ToDecide) -> dict[str, Any]:
+    """The reports in a place that you may decide, such as on messages in conversations you run, each with what it
+    is about (``about``: title and link)."""
+    n = _limit(data.limit)
+    rows = moderation.to_decide(ctx, data.place, data.status, data.before, n)
+    items = shapes.reports(rows, moderator=True)
+    for item, row in zip(items, rows):
+        item["about"] = moderation.about(ctx, row)
+    return shapes.page(items, n)
+
+
+@dataclass
 class Decide:
     id: UUID
     status: str  # under_review, resolved or dismissed
@@ -261,4 +281,4 @@ def available(ctx: Context, data: Where) -> dict[str, Any]:
 
 
 OPERATIONS = [react, rate, unrate, bookmark, unbookmark, follow, unfollow, share, report, state, summary, reactions,
-              reviews, mine, collections, top, my_reports, target_reports, decide, available]
+              reviews, mine, collections, top, my_reports, target_reports, to_decide, decide, available]

@@ -232,6 +232,12 @@ class Reports(Base):
         self.assertEqual((mine[0]["status"], mine[0]["note"]), ("resolved", "Removed"))
         self.assertIn("Your report", self.inbox(self.asha_token))
         self.report(nid)  # once closed, it may be reported again
+        place = {"place": str(self.place)}
+        rows = self.act("engagement.report.to_decide", place, self.boss_token)["items"]
+        self.assertEqual(([r["status"] for r in rows], rows[0]["about"]["title"]), (["open"], "a note"))
+        self.assertEqual(self.act("engagement.report.to_decide", place, self.juma_token)["items"], [])
+        done = self.act("engagement.report.to_decide", {**place, "status": "resolved"}, self.boss_token)["items"]
+        self.assertEqual([r["note"] for r in done], ["Removed"])
         self.assertEqual(Counter.objects.get(target_type=NOTE, target_id=nid).reports_open, 1)
 
     def test_platform_moderators_see_and_decide_every_report(self):
