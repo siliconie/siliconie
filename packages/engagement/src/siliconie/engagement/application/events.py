@@ -95,6 +95,7 @@ class Shared:
     person: UUID
     destination_type: str = ""
     destination_id: str = ""
+    note: str = ""
 
 
 @event("engagement.mentioned")

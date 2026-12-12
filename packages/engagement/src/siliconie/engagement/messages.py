@@ -22,7 +22,7 @@ MESSAGES = {
     "report_not_found": _("There is no such report."),
     "report_closed": _("This report is closed."),
     "report_unchanged": _("The report already has this status."),
-    "not_a_moderator": _("Only this target's moderators may do this."),
+    "not_a_moderator": _("Only its moderators may do this."),
     "pack_not_found": _("There is no such sticker pack here."),
     "pack_code_taken": _("Another sticker pack here has this code."),
     "pack_full": _("This pack has as many stickers as it may."),

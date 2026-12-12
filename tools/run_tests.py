@@ -32,6 +32,7 @@ PACKAGES = {  # package -> its test settings
     "paylink": "testproject.paylink_settings",
     "subscriptions": "testproject.subscriptions_settings",
     "engagement": "testproject.engagement_settings",
+    "thread": "testproject.thread_settings",
     "http": "testproject.http_settings",
 }
 

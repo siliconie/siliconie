@@ -229,7 +229,7 @@ def share(ctx: Context, target_type: Any, target_id: Any, destination_type: Any 
     _save(counter)
     ctx.changed("share")
     ctx.emit(ev.Shared(share=item.id, target_type=seen.target.type, target_id=seen.target.id, container=seen.place,
-                       person=person, destination_type=dest_type, destination_id=dest_id))
+                       person=person, destination_type=dest_type, destination_id=dest_id, note=said))
     return item
 
 
