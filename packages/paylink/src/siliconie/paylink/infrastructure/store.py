@@ -64,6 +64,10 @@ class Payments:
     def save(self, p: e.LinkPayment) -> None:
         m.LinkPayment.objects.filter(id=p.id).update(**_values(p))
 
+    def by_response(self, response_id: UUID) -> e.LinkPayment | None:
+        row = m.LinkPayment.objects.filter(response_id=response_id).first()
+        return None if row is None else _record(e.LinkPayment, row)
+
     def page(self, container_id: UUID, before: str | None, limit: int, *,
              link_id: UUID | None = None) -> list[e.LinkPayment]:
         rows = m.LinkPayment.objects.filter(container_id=container_id)

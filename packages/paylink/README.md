@@ -12,6 +12,11 @@ uses (AzamPay, Selcom, M-Pesa, Flutterwave…).
   Expired and used up are never stored; they are worked out when asked.
 - **Paused** with `active` false, and changed at any time; its address and what was paid through it stay.
 - **Counted.** Each payment that succeeds adds a use and its amount to the link.
+- **Signed in, or not.** With `sign_in`, payers must be signed in, and each payment keeps who paid.
+- **With a form for payer details.** `form` names a published form of the link's place. Payers answer it
+  first (`form.fill.submit`) and pay with that answer as `details`; each answer pays once, and the payment
+  keeps it, so staff read it with the form's answers. The form may not ask for a payment itself, and a form
+  for signed-in people needs a link with `sign_in`.
 - **Shared** at the setting `paylink.public_url` followed by the link's 10-letter slug, which has no letters that
   are easily mixed up.
 
@@ -21,7 +26,7 @@ For a place's administrators (audience `manage`): `paylink.link.create`, `.updat
 `paylink.payment.list`. Roles: owner (all), manager (read).
 
 For payers, not signed in, limited per address: `paylink.public.show {slug}`, `paylink.public.pay {slug, phone,
-network?, amount?, name?}` (the payer confirms on their phone) and `paylink.public.status {slug, payment}`. A
+network?, amount?, name?, details?}` (the payer confirms on their phone) and `paylink.public.status {slug, payment}`. A
 payer sees only what the link asks for and how their own payment went.
 
 A link whose place is no longer licensed for PayLink is not found.

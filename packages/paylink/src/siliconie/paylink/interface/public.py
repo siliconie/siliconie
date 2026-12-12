@@ -37,15 +37,18 @@ class Pay:
     method: str = ""  # "card" to pay by card on the provider's page; empty: mobile money
     payer: dict = field(default_factory=dict)  # for a card: name, email, phone, address, city, region, country
     return_url: str = ""  # where the card page sends the payer back to
+    details: UUID | None = None  # when the link has a form: the payer's answer to it, from form.fill.submit
 
 
 @command("paylink.public.pay", permission=PAY, anonymous=True, limits=PAY_LIMIT)
 def public_pay(ctx: Context, data: Pay) -> dict[str, Any]:
     """Pay through a link: the payer is asked to confirm on their phone, or for a card (``phone`` is then their
-    email or phone) is sent to the answer's ``next_url`` to pay there. Keep the answer's id to see how it went."""
+    email or phone) is sent to the answer's ``next_url`` to pay there. Keep the answer's id to see how it went.
+    A link that signs in needs the payer signed in; a link with a form needs their answer to it first."""
+    person = ctx.actor.id if ctx.actor.kind == "person" else None
     return shapes.for_payer(*paying.pay(data.slug, data.phone, amount=data.amount, network=data.network,
                                         name=data.name, method=data.method, payer=data.payer,
-                                        return_url=data.return_url))
+                                        return_url=data.return_url, person=person, response=data.details))
 
 
 @dataclass

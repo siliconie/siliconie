@@ -19,6 +19,8 @@ class Link(models.Model):
     expires_at = models.DateTimeField(null=True, blank=True)
     use_count = models.PositiveIntegerField(default=0)
     collected = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    sign_in = models.BooleanField(default=False)
+    form_id = models.UUIDField(null=True, blank=True)
     created_by = models.UUIDField(null=True, blank=True)
     created_at = models.DateTimeField(null=True)
     updated_at = models.DateTimeField(null=True)
@@ -37,6 +39,8 @@ class LinkPayment(models.Model):
     status = models.CharField(max_length=10, default="pending")
     payment_id = models.UUIDField(null=True, blank=True)
     payer_name = models.CharField(max_length=100, blank=True, default="")
+    payer_id = models.UUIDField(null=True, blank=True)
+    response_id = models.UUIDField(null=True, blank=True, unique=True)  # an answer pays once
     detail = models.CharField(max_length=200, blank=True, default="")
     created_at = models.DateTimeField(null=True)
     settled_at = models.DateTimeField(null=True, blank=True)

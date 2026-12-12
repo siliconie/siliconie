@@ -1,8 +1,9 @@
 """Paying through a link, from its public page.
 
-The payer is not signed in. The link is found by its slug, and the payment is made in the link's place, as the
-system: the payments package asks the payer to confirm on their phone, with the purpose ``paylink.payment`` and
-the link payment's id as its reference. When the payment succeeds or fails, the link payment follows, and a
+The payer need not be signed in, unless the link says so. When the link has a form, the payer answers it first
+and pays with that answer, which then belongs to the payment. The link is found by its slug, and the payment is
+made in the link's place, as the system: the payments package asks the payer to confirm on their phone, with the
+purpose ``paylink.payment`` and the link payment's id as its reference. When the payment succeeds or fails, the link payment follows, and a
 success adds a use and its amount to the link.
 """
 from __future__ import annotations
@@ -10,7 +11,8 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Conflict, Context, NotFound, new_id, on, registry
+from siliconie.form.interface import api as forms
+from siliconie.kernel import Conflict, Context, NotFound, Unauthenticated, new_id, on, registry
 from siliconie.kernel.isolation import system_context
 from siliconie.payments.interface import api as payments
 from siliconie.payments.interface.providers import MOBILE_MONEY
@@ -39,18 +41,39 @@ def find(slug: str) -> Link:
     return link
 
 
+def _details(link: Link, response: UUID | None, person: UUID | None) -> UUID | None:
+    """The payer's answer to the link's form: given, theirs when they are signed in, and not paid with before."""
+    if link.form_id is None:
+        return None
+    if response is None:
+        raise Conflict(code="payer_details_expected")
+    with system_context(link.container_id):
+        found = forms.response(link.form_id, response)
+    if found is None or (person is not None and found["respondent"] not in (None, person)):
+        raise Conflict(code="payer_details_not_found")
+    if store().payments.by_response(response) is not None:
+        raise Conflict(code="payer_details_used")
+    return response
+
+
 def pay(slug: str, phone: str, *, amount: Any = None, network: str = "", name: str = "", method: str = "",
-        payer: dict[str, str] | None = None, return_url: str = "") -> tuple[LinkPayment, str]:
+        payer: dict[str, str] | None = None, return_url: str = "", person: UUID | None = None,
+        response: UUID | None = None) -> tuple[LinkPayment, str]:
     """Pay through a link. Answers the payment and, for a card, the provider's page the payer pays on.
-    ``phone`` is the number that pays mobile money, or for a card the payer's email or phone."""
+    ``phone`` is the number that pays mobile money, or for a card the payer's email or phone. ``person`` is the
+    signed-in payer, if any; ``response`` their answer to the link's form."""
     link = find(slug)
     why = rules.payable(link, now())
     if why:
         raise Conflict(code=f"link_{why}")
+    if link.sign_in and person is None:
+        raise Unauthenticated(code="sign_in_to_pay")
     with refusals():
         total = rules.to_pay(link, amount)
+    answer = _details(link, response, person)
     lp = LinkPayment(id=new_id(), container_id=link.container_id, link_id=link.id, amount=total,
-                     currency=link.currency, payer_name=" ".join((name or "").split())[:100], created_at=now())
+                     currency=link.currency, payer_name=" ".join((name or "").split())[:100], payer_id=person,
+                     response_id=answer, created_at=now())
     store().payments.add(lp)
     with system_context(link.container_id) as there:
         p = payments.collect(there, total, phone, purpose=PURPOSE, reference=str(lp.id), network=network,

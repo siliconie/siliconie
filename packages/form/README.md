@@ -29,9 +29,12 @@ business (domain-tier) package: it shows how a package uses the kernel, containe
   people signed in; the answer keeps the request's address). A form has at most one. The payment is asked for
   when the answer is sent, for the place that owns the form; the answer keeps only the amount, the currency, the
   method and how it went (`waiting`, `paid` or `failed`). A changed answer is never charged twice, and an answer
-  whose payment failed may be given again. Payers follow their payment with `form.fill.payment`; insights count what was paid. A package
-  that moves money plugs into the `form.collector` contract (`siliconie-paylink` does); without one, a form with a
-  pay question cannot be published.
+  whose payment failed may be given again. Payers follow their payment with `form.fill.payment`; insights count
+  what was paid. A package that moves money plugs into the `form.collector` contract (`siliconie-paylink` does);
+  without one, a form with a pay question cannot be published, nor one offering a way of paying the place cannot
+  take now, such as Pay For Me while it is turned off.
+- **Forms for other packages**: `form.interface.api.for_payers` and `response` let another package ask people to
+  answer a form first and keep their answer, as a payment link does for payer details.
 - **Application forms**: a container template that needs approval can require `form.application` with options
   `{"form": "<form id>"}`. Whoever builds it answers that form first; staff reviewing the build see the answers,
   and an applicant whose build was sent back changes their answer before resubmitting. Use a signed-in form with

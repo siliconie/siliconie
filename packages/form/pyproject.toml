@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-form"
-version = "0.1.4"
+version = "0.1.5"
 description = "Forms and surveys: build, publish, collect answers, and see what they say."
 readme = "README.md"
 license = "Apache-2.0"

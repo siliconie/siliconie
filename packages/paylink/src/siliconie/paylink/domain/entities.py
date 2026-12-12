@@ -34,6 +34,8 @@ class Link:
     expires_at: datetime | None = None
     use_count: int = 0
     collected: Decimal = Decimal("0")
+    sign_in: bool = False  # payers must be signed in
+    form_id: UUID | None = None  # a form, in the link's place, payers answer before paying
     created_by: UUID | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
@@ -49,6 +51,8 @@ class LinkPayment:
     status: str = PENDING
     payment_id: UUID | None = None
     payer_name: str = ""
+    payer_id: UUID | None = None  # the signed-in person who paid
+    response_id: UUID | None = None  # their answer to the link's form
     detail: str = ""
     created_at: datetime | None = None
     settled_at: datetime | None = None

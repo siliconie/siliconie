@@ -27,19 +27,24 @@ def link(item: Link, now: datetime, base: str = "") -> dict[str, Any]:
             "max_amount": _money(item.max_amount), "active": item.active, "max_uses": item.max_uses,
             "expires_at": item.expires_at, "use_count": item.use_count, "collected": _money(item.collected),
             "payable": not rules.payable(item, now), "not_payable_because": rules.payable(item, now) or None,
-            "created_by": item.created_by, "created_at": item.created_at, "updated_at": item.updated_at}
+            "sign_in": item.sign_in, "form": item.form_id, "created_by": item.created_by,
+            "created_at": item.created_at, "updated_at": item.updated_at}
 
 
 def public(item: Link, now: datetime) -> dict[str, Any]:
     why = rules.payable(item, now)
     return {"slug": item.slug, "title": item.title, "description": item.description, "currency": item.currency,
             "amount_type": item.amount_type, "amount": _money(item.amount), "min_amount": _money(item.min_amount),
-            "max_amount": _money(item.max_amount), "payable": not why, "not_payable_because": why or None}
+            "max_amount": _money(item.max_amount), "payable": not why, "not_payable_because": why or None,
+            "sign_in": item.sign_in,
+            # the payer answers this form, in this place, before paying (form.fill.show and form.fill.submit)
+            "form": {"id": item.form_id, "container": item.container_id} if item.form_id else None}
 
 
 def payment(p: LinkPayment) -> dict[str, Any]:
     return {"id": p.id, "link": p.link_id, "amount": str(p.amount), "currency": p.currency, "status": p.status,
-            "payment": p.payment_id, "payer_name": p.payer_name, "detail": p.detail, "created_at": p.created_at,
+            "payment": p.payment_id, "payer_name": p.payer_name, "payer": p.payer_id, "details": p.response_id,
+            "detail": p.detail, "created_at": p.created_at,
             "settled_at": p.settled_at}
 
 

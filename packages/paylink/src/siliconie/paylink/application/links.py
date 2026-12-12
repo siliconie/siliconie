@@ -5,10 +5,12 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from siliconie.form.interface import api as forms
 from siliconie.kernel import Context, NotFound, new_id
 
 from ..domain import rules
 from ..domain.entities import FIXED, Link
+from ..domain.errors import Rejected
 from .ports import now, refusals, store
 
 UNSET: Any = object()  # a field left out of a change
@@ -21,16 +23,35 @@ def get(ctx: Context, link_id: UUID) -> Link:
     return found
 
 
+def _payer_form(form_id: UUID | None, sign_in: bool) -> UUID | None:
+    """A form, in the link's place, that payers answer before paying. It must take answers, not ask for a
+    payment itself, and be open to the link's payers: a form for signed-in people needs a link that signs in."""
+    if form_id is None:
+        return None
+    found = forms.for_payers(form_id)
+    if found is None:
+        raise Rejected("form", "payer_form_missing")
+    if found["status"] != "published":
+        raise Rejected("form", "payer_form_not_taking")
+    if found["pay"]:
+        raise Rejected("form", "payer_form_asks_payment")
+    if found["audience"] != "public" and not sign_in:
+        raise Rejected("form", "payer_form_needs_sign_in")
+    return form_id
+
+
 def create(ctx: Context, title: str, *, amount_type: str = FIXED, amount: Any = None, min_amount: Any = None,
            max_amount: Any = None, currency: str = "", description: str = "", max_uses: int | None = None,
-           expires_at: datetime | None = None) -> Link:
+           expires_at: datetime | None = None, sign_in: bool = False, form_id: UUID | None = None) -> Link:
     with refusals():
+        form_id = _payer_form(form_id, bool(sign_in))
         fixed, low, high = rules.amounts(amount_type, amount, min_amount, max_amount)
         link = Link(id=new_id(), container_id=ctx.container.id, slug=rules.slug(), title=rules.title(title),
                     currency=rules.currency(currency or str(ctx.settings("payments.currency") or "TZS")),
                     amount_type=amount_type, amount=fixed, min_amount=low, max_amount=high,
                     description=rules.description(description), max_uses=rules.uses(max_uses),
-                    expires_at=expires_at, created_by=ctx.actor.id, created_at=now(), updated_at=now())
+                    expires_at=expires_at, sign_in=bool(sign_in), form_id=form_id, created_by=ctx.actor.id,
+                    created_at=now(), updated_at=now())
     while store().links.by_slug(link.slug) is not None:  # one in a trillion, but never two links on one address
         link.slug = rules.slug()
     store().links.add(link)
@@ -58,6 +79,9 @@ def change(ctx: Context, link_id: UUID, **changes: Any) -> Link:
             link.expires_at = given["expires_at"]
         if "active" in given:
             link.active = bool(given["active"])
+        if {"sign_in", "form_id"} & given.keys():
+            link.sign_in = bool(given.get("sign_in", link.sign_in))
+            link.form_id = _payer_form(given.get("form_id", link.form_id), link.sign_in)
     link.updated_at = now()
     store().links.save(link)
     return link

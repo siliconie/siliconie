@@ -35,6 +35,8 @@ class NewLink:
     description: str = ""
     max_uses: int | None = None  # empty: no limit; 1 for a one-time invoice
     expires_at: datetime | None = None
+    sign_in: bool = False  # payers must be signed in
+    form: UUID | None = None  # a published form, in this place, payers answer before paying
 
 
 @command("paylink.link.create", permission=MANAGE_PERMISSION, audiences=MANAGE)
@@ -43,7 +45,7 @@ def link_create(ctx: Context, data: NewLink) -> dict[str, Any]:
     return _shown(ctx, links.create(ctx, data.title, amount_type=data.amount_type, amount=data.amount,
                                     min_amount=data.min_amount, max_amount=data.max_amount, currency=data.currency,
                                     description=data.description, max_uses=data.max_uses,
-                                    expires_at=data.expires_at))
+                                    expires_at=data.expires_at, sign_in=data.sign_in, form_id=data.form))
 
 
 @dataclass
@@ -58,18 +60,23 @@ class Change:
     max_uses: int | None = None
     expires_at: datetime | None = None
     active: bool | None = None
-    clear: list[str] | None = None  # of max_uses, expires_at, min_amount, max_amount: set them back to none
+    sign_in: bool | None = None
+    form: UUID | None = None
+    clear: list[str] | None = None  # of max_uses, expires_at, min_amount, max_amount, form: set them back to none
 
 
 @command("paylink.link.update", permission=MANAGE_PERMISSION, audiences=MANAGE)
 def link_update(ctx: Context, data: Change) -> dict[str, Any]:
     """Change a link, or pause it (``active`` false). Its address and what was paid through it stay."""
     given = {k: getattr(data, k) for k in ("title", "description", "amount_type", "amount", "min_amount",
-                                           "max_amount", "max_uses", "expires_at", "active")}
+                                           "max_amount", "max_uses", "expires_at", "active", "sign_in")}
+    given["form_id"] = data.form
     changes = {k: (UNSET if v is None else v) for k, v in given.items()}
     for name in data.clear or []:
         if name in ("max_uses", "expires_at", "min_amount", "max_amount"):
             changes[name] = None
+        if name == "form":
+            changes["form_id"] = None
     return _shown(ctx, links.change(ctx, data.id, **changes))
 
 
