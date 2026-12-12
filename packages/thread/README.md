@@ -51,6 +51,9 @@ class BuildRequests(Subject):
     def title(self, ctx, subject_id): ...
 ```
 
+Build requests are plugged in already (`container.build`): each step of a review is posted as a note, and what
+the person who took it wrote as their message.
+
 `siliconie.thread.interface.api` posts notes in a subject's thread (`note`) and finds it (`of_subject`).
 
 ## Operations

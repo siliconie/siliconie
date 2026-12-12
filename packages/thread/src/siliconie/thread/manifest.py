@@ -8,7 +8,8 @@ from . import __version__
 from .application import personal
 from .application.events import ALL as EVENTS
 from .application.ports import Store, Subject
-from .infrastructure import engaging, notices
+from .infrastructure import builds, engaging, notices
+from .infrastructure.builds import BuildRequests
 from .infrastructure.engaging import Messages, Threads
 from .infrastructure.store import DjangoStore
 from .interface import member
@@ -28,15 +29,15 @@ manifest = Manifest(
     links={"source": "https://github.com/siliconie/siliconie",
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
-    requires={"kernel": ">=0.3,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2",
+    requires={"kernel": ">=0.3,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.5,<0.2",
               "storage": ">=0.1,<0.2", "notifications": ">=0.1,<0.2", "engagement": ">=0.1.1,<0.2"},
     commands=member.OPERATIONS,
     events=EVENTS,
-    listeners=[*engaging.LISTENERS, *notices.LISTENERS],
+    listeners=[*engaging.LISTENERS, *notices.LISTENERS, *builds.LISTENERS],
     permissions=member.PERMISSIONS,
     settings=settings,
     contracts=[Store, Subject],
-    plugins=[DjangoStore, Messages, Threads],
+    plugins=[DjangoStore, Messages, Threads, BuildRequests],
     roles=[Role("everyone", "member", member.PERMISSIONS, label="Everyone signed in")],
     personal_data=[PersonalData("thread.messages", personal.export, personal.erase,
                                 description="Messages sent and conversations taken part in")],

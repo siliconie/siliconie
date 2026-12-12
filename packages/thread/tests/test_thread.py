@@ -343,3 +343,42 @@ class PersonalData(Base):
         row = Message.objects.get(thread_id=t["id"])
         self.assertEqual((row.body, row.deleted_at is not None), ("", True))
         self.assertEqual([m["deleted"] for m in self.page(t, self.juma_token)], [True])
+
+
+class BuildRequests(Base):
+    def setUp(self):
+        super().setUp()
+        from siliconie.thread.infrastructure.builds import BuildRequests as Builds
+
+        stack = ExitStack()
+        stack.enter_context(registry.use("thread.subject", Builds()))
+        self.addCleanup(stack.close)
+
+    def test_a_build_requests_steps_and_words_are_its_thread(self):
+        staff, staff_token = self.person("Staff")
+        self.grant_command(staff, "super_admin")
+
+        def platform(op, data):
+            return self.call(op, data, token=staff_token, audience="platform")
+
+        platform("container.template.define", {"code": "club", "name": "Club", "kind": "organisation"})
+        platform("container.template.update", {"code": "club", "needs_approval": True})
+        out = self.as_(self.asha_token, "container.template.build",
+                       {"code": "club", "name": "Chess", "note": "Please"})
+        platform("container.build.return", {"id": out["build"], "note": "Add your members."})
+        t = self.as_(self.asha_token, "thread.subject.open", {"subject_type": "container.build",
+                                                              "subject_id": out["build"]})
+        self.assertEqual(t["title"], "Club")
+        said = [(m["kind"], m["sender"]["name"] if m["sender"] else None, m["body"]) for m in self.page(t)]
+        self.assertEqual(said, [("text", "Asha", "Please"), ("system", None, "Asked to build it."),
+                                ("text", "Staff", "Add your members."), ("system", None, "Sent back for changes.")])
+        self.send(t, "Which members?")
+        answer = self.send(t, "Everyone who plays.", token=staff_token)
+        self.assertEqual(answer["sender"]["name"], "Staff")
+        with self.assertRaises(NotFound):
+            self.as_(self.juma_token, "thread.subject.open", {"subject_type": "container.build",
+                                                              "subject_id": out["build"]})
+        self.as_(self.asha_token, "container.build.resubmit", {"id": out["build"], "note": "Added them."})
+        last = self.page(t)[-2:]
+        self.assertEqual([(m["kind"], m["body"]) for m in last], [("text", "Added them."), ("system", "Sent again.")])
+        self.assertIn(("Club", "Staff: Add your members."), self.inbox(self.asha_token))

@@ -116,6 +116,9 @@ class BuildReviewed:
     action: str
     status: str
     container: UUID | None = None
+    note: str = ""  # what the person who took the step wrote
+    by: UUID | None = None  # who took it
+    parent: UUID | None = None  # where the place is to be built
 
 
 ALL = [Created, Updated, Moved, StatusChanged, MemberJoined, MemberLeft, MemberSuspended, MemberRestored,

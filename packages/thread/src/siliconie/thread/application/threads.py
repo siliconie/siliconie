@@ -91,6 +91,11 @@ def _may_join(place: UUID, person: UUID) -> bool:
     return containers.is_member(person, place, through_ancestors=True)
 
 
+def join(ctx: Context, thread: e.Thread, person: UUID) -> e.Participant:
+    """Take someone into a thread, as its subject's package says (staff who answer a request, say)."""
+    return _join(ctx, thread, person, by=None, change="joined")
+
+
 def _join(ctx: Context, thread: e.Thread, person: UUID, *, by: UUID | None, change: str,
           role: str = e.MEMBER) -> e.Participant:
     s = store()
@@ -194,7 +199,8 @@ def open_subject(ctx: Context, subject_type: Any, subject_id: Any) -> e.Thread:
         return found
     title = str(subject.title(ctx, sid) or "")[: e.TITLE_MAX]
     thread = _new(ctx, as_uuid(place), e.SUBJECT, subject_type=subject_type, subject_id=sid, title=title)
-    for pid in dict.fromkeys(list(subject.people(ctx, sid)) + [person_of(ctx)]):
+    asker = [] if ctx.actor.system else [person_of(ctx)]
+    for pid in dict.fromkeys(list(subject.people(ctx, sid)) + asker):
         s.participants.add(e.Participant(id=new_id(), thread_id=thread.id, container_id=thread.container_id,
                                          person_id=as_uuid(pid), joined_at=now()))
     ctx.changed("thread")

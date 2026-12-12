@@ -225,7 +225,8 @@ def _history(ctx: Context, b: Build, action: str, note: str) -> None:
                                       note=note, created_at=now()))
     template = template_of(b)
     ctx.emit(BuildReviewed(build=b.id, template=template.code if template else "", person=b.person_id,
-                           action=action, status=b.status, container=b.container_id))
+                           action=action, status=b.status, container=b.container_id, note=note,
+                           by=ctx.actor.id, parent=b.parent_id))
 
 
 def template_of(b: Build) -> Template | None:

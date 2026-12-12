@@ -24,6 +24,19 @@ MAX_BATCH = 500
 
 
 @dataclass(frozen=True)
+class BuildSummary:
+    """A request to build a template: who asked, what, where, and how it stands."""
+
+    id: UUID
+    person: UUID
+    template: str  # the template's code
+    template_name: str
+    status: str
+    parent: UUID | None  # where the place is to be built
+    container: UUID | None  # the place, once built
+
+
+@dataclass(frozen=True)
 class ContainerSummary:
     id: UUID
     kind: str
@@ -131,3 +144,16 @@ def ensure_kind(code: str, name: str, *, package: str, **options: Any) -> bool:
         return False
     kinds.define(None, code=code, name=name, package=package, **options)
     return True
+
+
+def build_of(build_id: UUID) -> BuildSummary | None:
+    """A request to build a template, or None."""
+    from ..application import templates
+
+    found = store().builds.get(build_id)
+    if found is None:
+        return None
+    t = templates.template_of(found)
+    return BuildSummary(id=found.id, person=found.person_id, template=t.code if t else "",
+                        template_name=t.name if t else "", status=found.status, parent=found.parent_id,
+                        container=found.container_id)

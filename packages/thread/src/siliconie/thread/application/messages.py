@@ -355,6 +355,18 @@ def post_note(ctx: Context, thread: e.Thread, code: str, text: str, data: dict[s
     return msg
 
 
+def post_said(ctx: Context, thread: e.Thread, person: UUID, text: str) -> e.Message:
+    """A person's words in a subject's thread, said through the subject's package (the note staff wrote when they
+    sent a request back, say). They join the thread if they had not."""
+    from .threads import join
+
+    join(ctx, thread, person)
+    msg = _post(ctx, thread.id, e.TEXT, person, body=rules.text(text, "body", e.BODY_MAX))
+    ctx.emit(ev.MessageSent(thread=msg.thread_id, message=msg.id, container=msg.container_id, seq=msg.seq,
+                            kind=msg.kind, sender=person, preview=rules.preview(msg)))
+    return msg
+
+
 def post_shared(ctx: Context, thread_id: UUID, person: UUID, target_type: str, target_id: str,
                 note: str) -> e.Message | None:
     """Something shared into the thread through engagement: posted as the person's message pointing at it."""
