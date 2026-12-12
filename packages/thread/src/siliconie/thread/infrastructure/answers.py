@@ -61,7 +61,7 @@ class FormAnswers(Subject):
 
     def link(self, ctx: Any, subject_id: str) -> str:
         found = _answer(subject_id)
-        return "" if found is None else f"/forms/{found['form']}/answers/{found['id']}"
+        return "" if found is None else f"/answers/{found['id']}"  # the apps' page for an answer's thread
 
 
 PLUGINS = [FormAnswers]
