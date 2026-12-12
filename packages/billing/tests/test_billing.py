@@ -232,6 +232,30 @@ class Payments(Base):
         self.assertEqual((failed["status"], failed["failure"]), ("failed", "The Pay For Me request was called off."))
         self.assertEqual(shown["balance"], "100000.00")
 
+    def test_a_customer_keeps_an_invoice_made_out_to_their_proved_email(self):
+        from siliconie.identity.models import Identifier
+
+        email = Identifier.objects.get(person=self.asha).value
+        inv = self.manage("billing.invoice.issue", {"id": self.draft(customer=None, customer_name="Asha",
+                                                                         customer_email=email.upper())["id"]})
+        token = self.manage("billing.invoice.show", {"id": inv["id"]})["token"]
+        juma, juma_token = self.person("Juma")
+        for who, claimable in ((None, False), (juma_token, False), (self.asha_token, True)):
+            shown = self.call("billing.public.show", {"token": token}, token=who)
+            self.assertEqual((shown["yours"], shown["claimable"]), (False, claimable))
+        with self.assertRaises(Unauthenticated):
+            self.call("billing.public.claim", {"token": token})
+        with self.assertRaises(Conflict) as refused:
+            self.call("billing.public.claim", {"token": token}, token=juma_token)
+        self.assertEqual(refused.exception.code, "invoice_not_yours")
+        self.assertEqual(self.mine("billing.invoice.mine")["items"], [])
+        self.mine("billing.public.claim", {"token": token})
+        self.assertEqual([i["id"] for i in self.mine("billing.invoice.mine")["items"]], [inv["id"]])
+        shown = self.call("billing.public.show", {"token": token}, token=self.asha_token)
+        self.assertEqual((shown["yours"], shown["claimable"]), (True, False))
+        with self.assertRaises(Conflict):  # it is Asha's now
+            self.call("billing.public.claim", {"token": token}, token=juma_token)
+
     def _settle(self, payment_id):
         """The provider says the charge went through, as a callback would."""
         from uuid import UUID

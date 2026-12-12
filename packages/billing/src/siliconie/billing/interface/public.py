@@ -22,12 +22,30 @@ class ByToken:
     token: str
 
 
+def _person(ctx: Context) -> Any:
+    return ctx.actor.id if ctx.actor.kind == "person" else None
+
+
 @query("billing.public.show", permission=LOOK, anonymous=True, limits=LOOK_LIMIT)
 def show(ctx: Context, data: ByToken) -> dict[str, Any]:
-    """The invoice the link is for."""
+    """The invoice the link is for. ``yours``: it is among your invoices; ``claimable``: it is made out to your
+    proved email address, and ``billing.public.claim`` keeps it among them."""
     inv = invoices.by_token(data.token)
     s = store()
-    return shapes.invoice(inv, s.instalments.of(inv.id), s.payments.of(inv.id))
+    person = _person(ctx)
+    return {**shapes.invoice(inv, s.instalments.of(inv.id), s.payments.of(inv.id)),
+            "yours": person is not None and inv.customer_id == person,
+            "claimable": invoices.claimable(inv, person)}
+
+
+@command("billing.public.claim", permission=LOOK, anonymous=True, limits=PAY_LIMIT)
+def claim(ctx: Context, data: ByToken) -> dict[str, Any]:
+    """Keep the invoice among your invoices; it must be made out to an email address you proved."""
+    person = _person(ctx)
+    if person is None:
+        raise Unauthenticated(code="sign_in_to_claim")
+    inv = invoices.claim(data.token, person)
+    return {"id": inv.id, "yours": True}
 
 
 @dataclass
@@ -66,7 +84,7 @@ class Ask:
 def ask(ctx: Context, data: Ask) -> dict[str, Any]:
     """Ask others to pay the invoice, or part of it, with Pay For Me; you must be signed in. Share the request's
     ``url``; the invoice shows the payment waiting until the request is paid, or closes without its goal."""
-    if ctx.actor.kind != "person":
+    if _person(ctx) is None:
         raise Unauthenticated(code="sign_in_to_ask")
     p, req = paying.ask_others(data.token, ctx.actor.id, amount=data.amount, instalment=data.instalment,
                                message=data.message)
@@ -85,4 +103,4 @@ def payment(ctx: Context, data: Status) -> dict[str, Any]:
     return shapes.payment(paying.online_status(data.token, data.payment))
 
 
-OPERATIONS = [show, pay, ask, payment]
+OPERATIONS = [show, claim, pay, ask, payment]

@@ -227,3 +227,24 @@ def by_token(token: str) -> e.Invoice:
     if inv is None or inv.status == e.DRAFT:
         raise NotFound(code="invoice_not_found")
     return inv
+
+
+def claimable(inv: e.Invoice, person: UUID | None) -> bool:
+    """Whether a signed-in person may keep an invoice among theirs: it is made out to an address they proved, and
+    to nobody on the platform yet. Asking reveals nothing about anyone else's account."""
+    if person is None or inv.customer_id is not None or not inv.customer_email:
+        return False
+    return inv.customer_email in {m.lower() for m in identity.verified_emails(person)}
+
+
+def claim(token: str, person: UUID) -> e.Invoice:
+    """Keep an invoice from its link among your invoices, where it was made out to your proved email address."""
+    inv = by_token(token)
+    if inv.customer_id == person:
+        return inv
+    if not claimable(inv, person):
+        raise Conflict(code="invoice_not_yours")
+    inv = store().invoices.locked(inv.id)
+    inv.customer_id, inv.updated_at = person, now()
+    store().invoices.save(inv)
+    return inv

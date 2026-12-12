@@ -13,6 +13,8 @@ MESSAGES = {
     "payment_cannot_move": _("A payment cannot move to that status from where it is."),
     "online_is_paid_online": _("Online payments are made through the invoice's link."),
     "sign_in_to_ask": _("Sign in to ask others to pay this invoice."),
+    "sign_in_to_claim": _("Sign in to keep this invoice among yours."),
+    "invoice_not_yours": _("This invoice is not made out to an email address you have proved."),
     "payer_account_required": _("Give the mobile number, or for a card the email or phone, that pays."),
 }
 
