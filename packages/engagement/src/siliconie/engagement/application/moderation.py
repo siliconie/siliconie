@@ -99,5 +99,5 @@ def decide(ctx: Context, report_id: UUID, status: Any, note: Any = "") -> e.Repo
     ctx.changed("status")
     ctx.emit(ev.ReportDecided(report=found.id, target_type=found.target_type, target_id=found.target_id,
                               container=found.container_id, reporter=found.reporter_id, status=to,
-                              decided_by=ctx.actor.id))
+                              decided_by=ctx.actor.id, note=said))
     return found

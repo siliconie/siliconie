@@ -130,6 +130,7 @@ class ReportDecided:
     reporter: UUID
     status: str
     decided_by: UUID
+    note: str = ""  # what the moderator wrote for the reporter
 
 
 ALL = [ReactionAdded, ReactionRemoved, RatingSet, RatingRemoved, BookmarkAdded, BookmarkRemoved, FollowAdded,

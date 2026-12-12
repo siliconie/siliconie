@@ -231,6 +231,8 @@ class Reports(Base):
         mine = self.act("engagement.report.mine")["items"]
         self.assertEqual((mine[0]["status"], mine[0]["note"]), ("resolved", "Removed"))
         self.assertIn("Your report", self.inbox(self.asha_token))
+        told = self.call("notifications.inbox.list", token=self.asha_token)["items"]
+        self.assertTrue(any(n["body"].endswith("\n\nRemoved") for n in told))  # the moderator's note reaches them
         self.report(nid)  # once closed, it may be reported again
         place = {"place": str(self.place)}
         rows = self.act("engagement.report.to_decide", place, self.boss_token)["items"]

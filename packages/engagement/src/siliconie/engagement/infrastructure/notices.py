@@ -85,6 +85,9 @@ def decided(ctx: Context, event: Any) -> None:
         body = _("Your report was looked at, and something was done about it. Thank you.")
     else:
         body = _("Your report was looked at, and nothing needed to be done.")
+    note = str(getattr(event, "note", "") or "").strip()
+    if note:
+        body = f"{body}\n\n{note}"
     notifications.notify(ctx, [event.reporter], "engagement.report", _("Your report"), body=body,
                          container=event.container)
 
