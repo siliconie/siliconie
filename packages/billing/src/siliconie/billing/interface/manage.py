@@ -7,7 +7,7 @@ from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, command, query
+from siliconie.kernel import Context, Page, command, page_of, query
 
 from ..application import invoices, paying
 from ..application.invoices import FIELDS
@@ -28,22 +28,19 @@ def _invoice(inv: e.Invoice) -> dict[str, Any]:
 
 
 @dataclass
-class Listing:
+class Listing(Page):
     status: str = ""  # draft, issued, partially_paid, paid or void; empty for every one
     customer: UUID | None = None
     source_type: str = ""
     source_id: str = ""
-    before: str | None = None
-    limit: int = 50
 
 
 @query("billing.invoice.list", permission=READ, audiences=MANAGE)
 def invoice_list(ctx: Context, data: Listing) -> dict[str, Any]:
-    """The place's invoices, newest first. ``next`` is the ``before`` of the next page."""
-    n = max(1, min(data.limit, 100))
-    rows = store().invoices.page(ctx.container.id, data.before, n, status=data.status, customer=data.customer,
-                                 source_type=data.source_type, source_id=data.source_id)
-    return {"items": [shapes.brief(i) for i in rows], "next": str(rows[-1].id) if len(rows) >= n else None}
+    """The place's invoices, newest first."""
+    return page_of(ctx, lambda before, limit: store().invoices.page(
+        ctx.container.id, before, limit, status=data.status, customer=data.customer, source_type=data.source_type,
+        source_id=data.source_id), data, shapes.brief)
 
 
 @dataclass

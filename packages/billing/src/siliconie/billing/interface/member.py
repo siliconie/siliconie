@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, Limit, command, query
+from siliconie.kernel import Context, Limit, Page, command, page_of, query
 
 from ..application import invoices, paying
 from ..application.ports import store
@@ -18,19 +18,11 @@ PERMISSIONS = [MINE]
 REPORT_LIMIT = (Limit(10, 60, per="actor"), Limit(60, 3600, per="actor"))
 
 
-@dataclass
-class Page:
-    before: str | None = None
-    limit: int = 50
-
-
 @query("billing.invoice.mine", permission=MINE, audiences=MEMBER)
 def mine(ctx: Context, data: Page) -> dict[str, Any]:
     """Invoices issued to you, newest first."""
-    n = max(1, min(data.limit, 100))
-    rows = invoices.mine(ctx, data.before, n)
-    return {"items": [{**shapes.brief(i), "from": shapes._issuer(i)} for i in rows],
-            "next": str(rows[-1].id) if len(rows) >= n else None}
+    return page_of(ctx, lambda before, limit: invoices.mine(ctx, before, limit), data,
+                   lambda i: {**shapes.brief(i), "from": shapes.issued_by(i)})
 
 
 @dataclass

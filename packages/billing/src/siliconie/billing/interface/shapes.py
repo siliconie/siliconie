@@ -37,7 +37,7 @@ def brief(inv: e.Invoice) -> dict[str, Any]:
             "issue_date": inv.issue_date, "due_date": inv.due_date, "created_at": inv.created_at}
 
 
-def _issuer(inv: e.Invoice) -> dict[str, Any]:
+def issued_by(inv: e.Invoice) -> dict[str, Any]:
     from siliconie.container.interface import api as containers
 
     place = containers.container_of(inv.container_id)
@@ -49,7 +49,7 @@ def invoice(inv: e.Invoice, instalments: list[e.Instalment], payments: list[e.Pa
     """An invoice with its lines, schedule and payments. The place sees everything (``issuer``); a customer and
     anyone with its link see what it bills and what was paid."""
     shown = payments if issuer else [p for p in payments if p.status not in (e.CANCELLED,)]
-    out = {**brief(inv), "from": _issuer(inv), "lines": inv.lines, "subtotal": money(inv.subtotal),
+    out = {**brief(inv), "from": issued_by(inv), "lines": inv.lines, "subtotal": money(inv.subtotal),
            "tax_total": money(inv.tax_total), "waived": money(inv.waived), "customer_email": inv.customer_email,
            "customer_phone": inv.customer_phone, "notes": inv.notes, "terms": inv.terms,
            "instalments": [instalment(i) for i in instalments], "payments": [payment(p, issuer=issuer) for p in shown],
