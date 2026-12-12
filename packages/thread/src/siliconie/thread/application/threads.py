@@ -123,13 +123,24 @@ def _touch(thread: e.Thread) -> None:
 
 
 def _new(ctx: Context, place: UUID, kind: str, **values: Any) -> e.Thread:
+    thread, _ = _made(ctx, place, kind, **values)
+    return thread
+
+
+def _made(ctx: Context, place: UUID, kind: str, **values: Any) -> tuple[e.Thread, bool]:
+    """A new thread; a direct or subject thread someone made at the same moment is answered instead."""
     at = now()
     thread = e.Thread(id=new_id(), container_id=place, kind=kind, created_by=ctx.actor.id if kind != e.SUBJECT
                       else None, created_at=at, updated_at=at, last_message_at=at, **values)
-    store().threads.add(thread)
+    if kind == e.GROUP:
+        store().threads.add(thread)
+    else:
+        thread, made = store().threads.claim(thread)
+        if not made:
+            return thread, False
     ctx.emit(ev.ThreadCreated(thread=thread.id, container=place, kind=kind, created_by=thread.created_by,
                               subject_type=thread.subject_type, subject_id=thread.subject_id))
-    return thread
+    return thread, True
 
 
 def open_direct(ctx: Context, other: UUID, place: Any = None) -> e.Thread:
@@ -143,8 +154,10 @@ def open_direct(ctx: Context, other: UUID, place: Any = None) -> e.Thread:
     key = rules.direct_key(me, other)
     s = store()
     found = s.threads.direct(where, key)
+    made = False
     if found is None:
-        found = _new(ctx, where, e.DIRECT, direct_key=key)
+        found, made = _made(ctx, where, e.DIRECT, direct_key=key)
+    if made:
         for pid in (me, other):
             s.participants.add(e.Participant(id=new_id(), thread_id=found.id, container_id=where, person_id=pid,
                                              joined_at=now()))
@@ -198,7 +211,9 @@ def open_subject(ctx: Context, subject_type: Any, subject_id: Any) -> e.Thread:
     if found is not None:
         return found
     title = str(subject.title(ctx, sid) or "")[: e.TITLE_MAX]
-    thread = _new(ctx, as_uuid(place), e.SUBJECT, subject_type=subject_type, subject_id=sid, title=title)
+    thread, made = _made(ctx, as_uuid(place), e.SUBJECT, subject_type=subject_type, subject_id=sid, title=title)
+    if not made:
+        return thread
     asker = [] if ctx.actor.system else [person_of(ctx)]
     for pid in dict.fromkeys(list(subject.people(ctx, sid)) + asker):
         s.participants.add(e.Participant(id=new_id(), thread_id=thread.id, container_id=thread.container_id,

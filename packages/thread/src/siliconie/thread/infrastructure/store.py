@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 
 from siliconie.kernel import plugin
@@ -47,6 +48,18 @@ def _mine(person: UUID):
 
 class Threads(_Simple):
     model, entity = m.Thread, e.Thread
+
+    def claim(self, item: e.Thread) -> tuple[e.Thread, bool]:
+        try:
+            with transaction.atomic():
+                self.add(item)
+            return item, True
+        except IntegrityError:
+            found = (self.direct(item.container_id, item.direct_key) if item.direct_key
+                     else self.of_subject(item.subject_type, item.subject_id))
+            if found is None:
+                raise
+            return found, False
 
     def locked(self, thread_id: UUID) -> e.Thread | None:
         row = m.Thread.objects.select_for_update().filter(id=thread_id).first()
