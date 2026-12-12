@@ -1,0 +1,68 @@
+"""An invoice from its link, for anyone holding it, signed in or not: see it, and pay it by mobile money or card."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+from uuid import UUID
+
+from siliconie.kernel import Context, Limit, command, query
+
+from ..application import invoices, paying
+from ..application.ports import store
+from . import shapes
+
+LOOK = "billing.public"  # only these operations use it, so anyone may
+LOOK_LIMIT = (Limit(60, 60, per="address"),)
+PAY_LIMIT = (Limit(10, 60, per="address"), Limit(60, 3600, per="address"))
+
+
+@dataclass
+class ByToken:
+    token: str
+
+
+@query("billing.public.show", permission=LOOK, anonymous=True, limits=LOOK_LIMIT)
+def show(ctx: Context, data: ByToken) -> dict[str, Any]:
+    """The invoice the link is for."""
+    inv = invoices.by_token(data.token)
+    s = store()
+    return shapes.invoice(inv, s.instalments.of(inv.id), s.payments.of(inv.id))
+
+
+@dataclass
+class Pay:
+    token: str
+    phone: str  # the mobile number that pays, or for a card the payer's email or phone
+    amount: str | None = None  # empty: the whole balance
+    instalment: UUID | None = None
+    network: str = ""
+    method: str = ""  # "card", or empty for mobile money
+    name: str = ""
+    payer: dict[str, str] = field(default_factory=dict)  # for a card: name, email, phone
+    return_url: str = ""  # for a card: where the provider's page sends the payer back
+
+
+@command("billing.public.pay", permission=LOOK, anonymous=True, limits=PAY_LIMIT)
+def pay(ctx: Context, data: Pay) -> dict[str, Any]:
+    """Pay the invoice, or part of it. A mobile payer confirms on their phone; a card payer goes to ``next_url``.
+    Follow it with ``billing.public.payment``."""
+    person = ctx.actor.id if ctx.actor.kind == "person" else None
+    p, next_url = paying.pay_online(data.token, data.phone, amount=data.amount, instalment=data.instalment,
+                                    network=data.network, method=data.method, name=data.name, payer=data.payer,
+                                    return_url=data.return_url, person=person)
+    return {**shapes.payment(p), "next_url": next_url or None}
+
+
+@dataclass
+class Status:
+    token: str
+    payment: UUID
+
+
+@query("billing.public.payment", permission=LOOK, anonymous=True, limits=LOOK_LIMIT)
+def payment(ctx: Context, data: Status) -> dict[str, Any]:
+    """How a payment made through the link went."""
+    return shapes.payment(paying.online_status(data.token, data.payment))
+
+
+OPERATIONS = [show, pay, payment]

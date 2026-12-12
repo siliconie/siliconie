@@ -31,6 +31,7 @@ PACKAGES = {  # package -> its test settings
     "flutterwave": "testproject.flutterwave_settings",
     "paylink": "testproject.paylink_settings",
     "subscriptions": "testproject.subscriptions_settings",
+    "billing": "testproject.billing_settings",
     "engagement": "testproject.engagement_settings",
     "thread": "testproject.thread_settings",
     "realtime": "testproject.realtime_settings",

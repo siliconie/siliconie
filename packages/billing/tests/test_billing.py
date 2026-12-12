@@ -1,0 +1,246 @@
+from contextlib import ExitStack
+from datetime import date, timedelta
+
+from siliconie.kernel import Conflict, Invalid, NotFound, plugin, registry
+from siliconie.kernel.testing import LayerTests
+
+from siliconie.billing.application import personal
+from siliconie.billing.infrastructure.models import Instalment
+from siliconie.payments.interface.providers import Provider, Started
+from support import BillingTestCase
+
+REMIND, OVERDUE = "billing.instalment.remind", "billing.instalment.overdue"
+
+
+@plugin("till")
+class Till(Provider):
+    """A provider whose payer confirms at once, or whose answer comes later."""
+
+    label = "Till"
+    methods = ("mobile_money",)
+
+    def __init__(self):
+        self.answer, self.charges = "succeeded", []
+
+    def collect(self, ctx, charge):
+        self.charges.append(charge)
+        return Started(provider_ref=f"t-{charge.id[:8]}", status=self.answer)
+
+
+class Base(BillingTestCase):
+    def setUp(self):
+        super().setUp()
+        self.till = Till()
+        stack = ExitStack()
+        stack.enter_context(registry.use("payments.provider", self.till))
+        self.addCleanup(stack.close)
+        self.boss, self.boss_token, self.org = self.owner("Boss")
+        self.asha, self.asha_token = self.person("Asha")
+
+    def manage(self, operation, data=None):
+        return self.call(operation, data, token=self.boss_token, container=self.org["id"], audience="manage")
+
+    def mine(self, operation, data=None, token=None):
+        return self.call(operation, data, token=token or self.asha_token)
+
+    def draft(self, **extra):
+        data = {"currency": "TZS", "customer": str(self.asha.id),
+                "lines": [{"description": "Room, 2 nights", "quantity": "2", "unit_price": "50000",
+                           "tax_rate": "18"},
+                          {"description": "Breakfast", "quantity": "2", "unit_price": "7500"}], **extra}
+        return self.manage("billing.invoice.create", data)
+
+    def issued(self, **extra):
+        return self.manage("billing.invoice.issue", {"id": self.draft(**extra)["id"]})
+
+    def inbox(self, token):
+        return [n["title"] for n in self.call("notifications.inbox.list", token=token)["items"]]
+
+
+class Layers(LayerTests):
+    package = "siliconie.billing"
+
+
+class Invoices(Base):
+    def test_totals_come_from_the_lines_and_issuing_numbers_the_invoice(self):
+        inv = self.draft()
+        self.assertEqual((inv["status"], inv["number"], inv["subtotal"], inv["tax_total"], inv["total"]),
+                         ("draft", "", "115000.00", "18000.00", "133000.00"))
+        self.assertEqual(inv["lines"][0]["tax"], "18000.00")
+        self.assertEqual(self.mine("billing.invoice.mine")["items"], [])  # a draft is not the customer's yet
+        changed = self.manage("billing.invoice.update", {"id": inv["id"], "notes": "Thank you"})
+        self.assertEqual((changed["notes"], changed["total"]), ("Thank you", "133000.00"))
+        first = self.manage("billing.invoice.issue", {"id": inv["id"]})
+        year = date.today().year
+        self.assertEqual((first["status"], first["number"], first["balance"]),
+                         ("issued", f"INV-{year}-0001", "133000.00"))
+        self.assertEqual([i["label"] for i in first["instalments"]], ["Full payment"])
+        self.assertEqual(self.issued()["number"], f"INV-{year}-0002")
+        with self.assertRaises(Conflict) as refused:
+            self.manage("billing.invoice.update", {"id": inv["id"], "notes": "Too late"})
+        self.assertEqual(refused.exception.code, "invoice_not_draft")
+        self.assertIn(f"Invoice INV-{year}-0001", self.inbox(self.asha_token))
+        mine = self.mine("billing.invoice.mine")["items"]
+        self.assertEqual(len(mine), 2)
+        seen = self.mine("billing.invoice.view", {"id": inv["id"]})
+        self.assertEqual((seen["from"]["name"], seen["total"]), ("Boss Co", "133000.00"))
+
+    def test_bad_drafts_are_refused(self):
+        with self.assertRaises(Invalid) as refused:
+            self.draft(lines=[{"description": "", "quantity": "1", "unit_price": "10"}])
+        self.assertEqual(refused.exception.fields, {"lines.0.description": "required"})
+        with self.assertRaises(Invalid) as refused:
+            self.draft(lines=[{"description": "Tea", "quantity": "1", "unit_price": "10", "tax_rate": "120"}])
+        self.assertEqual(refused.exception.fields, {"lines.0.tax_rate": "invalid_tax_rate"})
+        with self.assertRaises(Invalid) as refused:
+            self.draft(schedule=[{"amount": "1000"}, {"amount": "1000"}])
+        self.assertEqual(refused.exception.fields, {"schedule": "schedule_not_total"})
+        empty = self.manage("billing.invoice.create", {"currency": "TZS"})
+        with self.assertRaises(Conflict) as refused:
+            self.manage("billing.invoice.issue", {"id": empty["id"]})
+        self.assertEqual(refused.exception.code, "invoice_empty")
+        self.manage("billing.invoice.delete", {"id": empty["id"]})
+        with self.assertRaises(NotFound):
+            self.manage("billing.invoice.show", {"id": empty["id"]})
+
+    def test_a_schedule_splits_the_total_and_payments_fill_it_in_order(self):
+        soon = date.today() + timedelta(days=10)
+        inv = self.issued(due_date=(soon + timedelta(days=20)).isoformat(), schedule=[
+            {"label": "Deposit", "percent": "30", "due_date": soon.isoformat()},
+            {"label": "Balance"}])
+        deposit, balance = inv["instalments"]
+        self.assertEqual((deposit["amount"], balance["amount"]), ("39900.00", "93100.00"))
+        paid = self.manage("billing.payment.record", {"invoice": inv["id"], "method": "cash", "amount": "50000"})
+        self.assertEqual((paid["status"], paid["amount_paid"], paid["balance"]),
+                         ("partially_paid", "50000.00", "83000.00"))
+        self.assertEqual([(i["status"], i["paid"]) for i in paid["instalments"]],
+                         [("paid", "39900.00"), ("partially_paid", "10100.00")])
+        with self.assertRaises(Invalid) as refused:
+            self.manage("billing.payment.record", {"invoice": inv["id"], "method": "cash", "amount": "90000"})
+        self.assertEqual(refused.exception.fields, {"amount": "more_than_balance"})
+        with self.assertRaises(Conflict) as refused:
+            self.manage("billing.invoice.void", {"id": inv["id"], "reason": "Mistake"})
+        self.assertEqual(refused.exception.code, "invoice_has_payments")
+        done = self.manage("billing.payment.record", {"invoice": inv["id"], "method": "bank_transfer",
+                                                      "reference": "TRX-1"})
+        self.assertEqual((done["status"], done["balance"]), ("paid", "0.00"))
+        self.assertIn("Payment received", self.inbox(self.asha_token))
+        cash = done["payments"][0]
+        back = self.manage("billing.payment.cancel", {"id": cash["id"], "reason": "Recorded twice"})
+        self.assertEqual((back["status"], back["balance"]), ("partially_paid", "50000.00"))
+
+    def test_voiding_tells_the_customer_and_closes_the_invoice(self):
+        inv = self.issued()
+        out = self.manage("billing.invoice.void", {"id": inv["id"], "reason": "Booked twice"})
+        self.assertEqual((out["status"], out["balance"], out["void_reason"]), ("void", "0.00", "Booked twice"))
+        self.assertTrue(any("cancelled" in t for t in self.inbox(self.asha_token)))
+        with self.assertRaises(Conflict) as refused:
+            self.manage("billing.payment.record", {"invoice": inv["id"], "method": "cash"})
+        self.assertEqual(refused.exception.code, "invoice_not_open")
+
+    def test_a_waived_instalment_counts_as_settled(self):
+        inv = self.issued(schedule=[{"label": "Now", "amount": "100000"}, {"label": "Later"}])
+        self.manage("billing.payment.record", {"invoice": inv["id"], "method": "cash", "amount": "100000"})
+        later = inv["instalments"][1]
+        out = self.manage("billing.instalment.waive", {"id": later["id"]})
+        self.assertEqual((out["status"], out["balance"], out["waived"]), ("paid", "0.00", "33000.00"))
+
+    def test_the_summary_says_what_is_owed_and_overdue(self):
+        past = date.today() - timedelta(days=3)
+        inv = self.issued(issue_date=(past - timedelta(days=5)).isoformat(), due_date=past.isoformat())
+        self.manage("billing.payment.record", {"invoice": inv["id"], "method": "cash", "amount": "33000"})
+        self.draft()
+        totals = self.manage("billing.summary")["currencies"]["TZS"]
+        self.assertEqual(totals, {"outstanding": "100000.00", "overdue": "100000.00", "open": 1,
+                                  "received_30_days": "33000.00"})
+
+
+class Payments(Base):
+    def test_a_reported_payment_counts_once_the_place_confirms_it(self):
+        inv = self.issued()
+        reported = self.mine("billing.payment.report", {"id": inv["id"], "method": "bank_transfer",
+                                                        "amount": "33000", "reference": "CRDB-77"})
+        self.assertEqual((reported["status"], reported["counted"]), ("reported", False))
+        self.assertIn("Payment to confirm", self.inbox(self.boss_token))
+        shown = self.manage("billing.invoice.show", {"id": inv["id"]})
+        self.assertEqual(shown["balance"], "133000.00")
+        out = self.manage("billing.payment.confirm", {"id": reported["id"]})
+        self.assertEqual((out["status"], out["balance"]), ("partially_paid", "100000.00"))
+        verified = self.manage("billing.payment.verify", {"id": reported["id"]})
+        self.assertEqual(verified["payments"][0]["status"], "verified")
+        with self.assertRaises(Conflict) as refused:
+            self.manage("billing.payment.confirm", {"id": reported["id"]})
+        self.assertEqual(refused.exception.code, "payment_cannot_move")
+        bob, bob_token = self.person("Bob")
+        with self.assertRaises(NotFound):
+            self.mine("billing.payment.report", {"id": inv["id"], "method": "cash"}, token=bob_token)
+
+    def test_anyone_with_the_link_pays_online(self):
+        inv = self.issued()
+        token = self.mine("billing.invoice.view", {"id": inv["id"]})["token"]
+        shown = self.call("billing.public.show", {"token": token})
+        self.assertEqual((shown["number"], shown["balance"]), (inv["number"], "133000.00"))
+        paid = self.call("billing.public.pay", {"token": token, "phone": "0754000111", "amount": "33000"})
+        self.assertEqual((paid["status"], paid["counted"]), ("verified", True))
+        self.assertEqual(str(self.till.charges[0].amount), "33000.00")
+        status = self.call("billing.public.payment", {"token": token, "payment": paid["id"]})
+        self.assertEqual(status["status"], "verified")
+        self.assertIn("Money in", self.inbox(self.boss_token))
+        self.till.answer = "failed"
+        failed = self.call("billing.public.pay", {"token": token, "phone": "0754000111"})
+        self.assertEqual(failed["status"], "failed")
+        shown = self.manage("billing.invoice.show", {"id": inv["id"]})
+        self.assertEqual((shown["status"], shown["balance"]), ("partially_paid", "100000.00"))
+        with self.assertRaises(NotFound):
+            self.call("billing.public.show", {"token": "nope"})
+
+    def test_an_answer_that_comes_later_settles_the_payment(self):
+        inv = self.issued()
+        token = self.mine("billing.invoice.view", {"id": inv["id"]})["token"]
+        self.till.answer = "pending"
+        started = self.call("billing.public.pay", {"token": token, "phone": "0754000111"})
+        self.assertEqual(started["status"], "initiated")
+        self._settle(self.till.charges[0].id)
+        self.assertEqual(self.manage("billing.invoice.show", {"id": inv["id"]})["status"], "paid")
+
+    def _settle(self, payment_id):
+        """The provider says the charge went through, as a callback would."""
+        from uuid import UUID
+
+        from siliconie.kernel.isolation import system_context
+        from siliconie.payments.application import payments
+        from siliconie.payments.interface.providers import Outcome
+
+        with self.captureOnCommitCallbacks(execute=True):
+            with system_context(self.org["id"]) as ctx:
+                payments.settle(ctx, UUID(str(payment_id)), Outcome(succeeded=True))
+        self.settle()
+
+
+class Reminders(Base):
+    def test_customers_are_reminded_before_and_told_after_an_instalment_is_due(self):
+        soon = date.today() + timedelta(days=10)
+        inv = self.issued(due_date=soon.isoformat())
+        i = inv["instalments"][0]["id"]
+        self.assertEqual(self.as_system(REMIND, {"id": i}, container=self.org["id"])["outcome"], "reminded")
+        self.assertEqual(self.as_system(REMIND, {"id": i}, container=self.org["id"])["outcome"], "done")
+        self.assertIn("Full payment due soon", self.inbox(self.asha_token))
+        self.assertEqual(self.as_system(OVERDUE, {"id": i}, container=self.org["id"])["outcome"], "not_due")
+        Instalment.objects.filter(id=i).update(due_date=date.today() - timedelta(days=1))
+        self.assertEqual(self.as_system(OVERDUE, {"id": i}, container=self.org["id"])["outcome"], "told")
+        self.assertIn("Payment overdue", self.inbox(self.asha_token))
+        self.assertTrue(any("is overdue" in t for t in self.inbox(self.boss_token)))
+        self.manage("billing.payment.record", {"invoice": inv["id"], "method": "cash"})
+        self.assertEqual(self.as_system(REMIND, {"id": i}, container=self.org["id"])["outcome"], "settled")
+
+
+class Personal(Base):
+    def test_erasing_takes_the_persons_details_off_their_invoices(self):
+        inv = self.issued(customer_email="asha@example.com")
+        self.mine("billing.payment.report", {"id": inv["id"], "method": "cash", "amount": "1000"})
+        mine = personal.export(None, self.asha.id)
+        self.assertEqual(([i["email"] for i in mine["invoices"]], len(mine["payments"])), (["asha@example.com"], 1))
+        self.assertEqual(personal.erase(None, self.asha.id), 2)
+        shown = self.manage("billing.invoice.show", {"id": inv["id"]})
+        self.assertEqual((shown["customer"], shown["customer_name"], shown["customer_email"]), (None, "", ""))
+        self.assertEqual(personal.export(None, self.asha.id), {"invoices": [], "payments": []})
