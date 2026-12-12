@@ -48,6 +48,24 @@ def open_direct(ctx: Context, data: Direct) -> dict[str, Any]:
 
 
 @dataclass
+class Here:
+    place: UUID
+    words: str = ""  # part of a name or handle
+    limit: int = 20
+
+
+@query("thread.people", permission=USE, audiences=MEMBER)
+def people_here(ctx: Context, data: Here) -> dict[str, Any]:
+    """The people of a place you belong to, to start a conversation or a group with; by name."""
+    words = data.words.strip().casefold()
+    found = shapes.people(threads.people_here(ctx, data.place))
+    items = sorted((p for p in found.values()
+                    if not words or words in p["name"].casefold() or words in (p["handle"] or "").casefold()),
+                   key=lambda p: p["name"].casefold())
+    return {"items": items[:max(1, min(data.limit, 50))]}
+
+
+@dataclass
 class Group:
     title: str
     people: list[UUID] = field(default_factory=list)
@@ -385,6 +403,6 @@ def link(ctx: Context, data: Link) -> dict[str, Any]:
     return messages.attachment_link(ctx, data.id, data.download)
 
 
-OPERATIONS = [open_direct, create_group, open_subject, listing, show, update, archive, add, remove, role, leave,
+OPERATIONS = [open_direct, people_here, create_group, open_subject, listing, show, update, archive, add, remove, role, leave,
               settle, read, clear, typing, wait, page, send, edit, delete, pin, forward, pinned, search, receipts,
               upload, finish, link]

@@ -217,6 +217,23 @@ class Groups(Base):
         self.send(g, token=boss_token)
         self.call("thread.group.create", {"title": "More", "place": org["id"]}, token=boss_token)
 
+    def test_people_of_a_place_can_be_found_to_talk_to(self):
+        boss, boss_token, org = self.owner("Boss")
+        from siliconie.container.interface import api as containers
+
+        with self.captureOnCommitCallbacks(execute=True):
+            with system_context(self.root.id) as ctx:
+                containers.admit(ctx, org["id"], self.juma.id)
+                containers.admit(ctx, org["id"], self.neema.id)
+        found = self.call("thread.people", {"place": org["id"]}, token=boss_token)["items"]
+        self.assertEqual([p["name"] for p in found], ["Juma", "Neema"])
+        found = self.call("thread.people", {"place": org["id"], "words": "nee"}, token=self.juma_token)["items"]
+        self.assertEqual([p["name"] for p in found], ["Neema"])
+        with self.assertRaises(NotFound):
+            self.as_(self.asha_token, "thread.people", {"place": org["id"]})
+        with self.assertRaises(Invalid):
+            self.as_(self.asha_token, "thread.people", {"place": str(self.root.id)})
+
     def test_moderators_pin_and_delete_others_messages(self):
         g = self.group()
         said = self.send(g, "Rules", token=self.juma_token)

@@ -420,3 +420,13 @@ def wait(ctx: Context, since: datetime | None, timeout: int, watching: Any = Non
     latest = max((t.updated_at for t in found if t.updated_at), default=None)
     return {"threads": _listed(found, me), "typing": typing_there,
             "now": max(latest, started) if latest else started - timedelta(seconds=0)}
+
+
+def people_here(ctx: Context, place: Any) -> list[UUID]:
+    """Everyone else in a place the person belongs to: who they may start a conversation with there. Not at the
+    platform's root, where everyone belongs."""
+    root = containers.root()
+    if place is None or place == "" or (root is not None and as_uuid(place) == root.id):
+        raise Invalid(fields={"place": "required"})
+    where = _place(ctx, place)
+    return [p for p in containers.member_ids(where) if p != ctx.actor.id]

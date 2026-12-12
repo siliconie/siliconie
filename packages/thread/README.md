@@ -58,7 +58,7 @@ the person who took it wrote as their message.
 
 ## Operations
 
-Everyone signed in (`thread.use`), on threads they take part in: `thread.direct.open`, `thread.group.create`,
+Everyone signed in (`thread.use`), on threads they take part in: `thread.direct.open`, `thread.people`, `thread.group.create`,
 `thread.subject.open`, `thread.list`, `thread.show`, `thread.update`, `thread.archive`, `thread.participant.add`,
 `.remove`, `.role`, `thread.leave`, `thread.settings`, `thread.read`, `thread.clear`, `thread.typing`,
 `thread.wait`, `thread.messages`, `thread.message.send`, `.edit`, `.delete`, `.pin`, `.forward`, `thread.pinned`,
