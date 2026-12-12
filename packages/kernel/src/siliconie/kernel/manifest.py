@@ -3,7 +3,7 @@ from . import __version__
 from .messages import FIELD_MESSAGES, MESSAGES
 from .audiences import MANAGE, MEMBER, PLATFORM, Role
 from .builtins import DatabaseAuditSink, DjangoCache, DatabaseEventBus, DatabaseIdempotencyStore, MemoryRateLimiter
-from .contracts import (AuditSink, Inbound, Transfer, Authentication, Cache, Authorizer, ContainerDirectory, Entitlements, EventBus,
+from .contracts import (AuditSink, Inbound, Push, Transfer, Authentication, Cache, Authorizer, ContainerDirectory, Entitlements, EventBus,
                         IdempotencyStore, RateLimiter)
 from .kernel_operations import (PersonalDataErased, SecretChanged, SettingChanged, delete_secret, describe_operations,
                                 dispatch, erase_personal_data, export_personal_data, list_secrets, set_secret,
@@ -31,7 +31,8 @@ manifest = Manifest(
     name="kernel",
     version=__version__,
     contracts=[Authentication, ContainerDirectory, Authorizer, Entitlements, AuditSink, EventBus, RateLimiter,
-               IdempotencyStore, Cache, SecretStore, SigningKeys, JobQueue, DeliveryChannel, Inbound, Transfer],
+               IdempotencyStore, Cache, SecretStore, SigningKeys, JobQueue, DeliveryChannel, Inbound, Transfer,
+               Push],
     plugins=[DatabaseAuditSink, DatabaseEventBus, DatabaseIdempotencyStore, MemoryRateLimiter, DjangoCache,
              DatabaseSecretStore, DatabaseSigningKeys, DatabaseJobQueue, DjangoEmail,
              Console],

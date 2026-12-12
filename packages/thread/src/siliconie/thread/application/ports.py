@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Conflict, Contract, Invalid, Mode, NotEntitled, NotFound, contract, registry
+from siliconie.kernel import Conflict, Contract, Invalid, Mode, NotEntitled, NotFound, contract, push, registry
 
 from siliconie.authority.interface import api as authority
 
@@ -92,3 +92,12 @@ def licensed(place: UUID) -> None:
     """Refuse new conversations and messages in a place whose licence does not include threads."""
     if not authority.licensed(place, "thread"):
         raise NotEntitled()
+
+
+def announce(thread_id: UUID, kind: str, data: dict[str, Any] | None = None, *, but: UUID | None = None,
+             also: tuple[UUID, ...] = ()) -> None:
+    """Push to everyone in a thread that it changed, once the change is kept: ``thread.message`` for a new
+    message, ``thread.changed`` for anything else they should read again, ``thread.typing`` for who types.
+    Apps that are not connected find the same through ``thread.wait``."""
+    people = [p.person_id for p in store().participants.of_thread(thread_id) if p.active and p.person_id != but]
+    push([*people, *also], kind, {"thread": str(thread_id), **(data or {})})

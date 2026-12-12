@@ -15,7 +15,7 @@ from siliconie.storage.interface import api as storage
 from ..domain import entities as e
 from ..domain import rules
 from . import events as ev
-from .ports import as_uuid, licensed, now, refusals, store
+from .ports import announce, as_uuid, licensed, now, refusals, store
 from .threads import Access, open_thread, people_of, person_of
 
 PURPOSE = "thread.attachment"
@@ -45,6 +45,7 @@ def _post(ctx: Context, thread_id: UUID, kind: str, sender: UUID | None, **value
         if me is not None and me.active:
             me.last_read_seq = thread.last_seq  # what you send, you have read
             store().participants.save(me)
+    announce(thread.id, "thread.message", {"seq": msg.seq})
     return msg
 
 
@@ -210,6 +211,7 @@ def _moved(thread_id: UUID) -> None:
     if thread is not None:
         thread.updated_at = now()
         store().threads.save(thread)
+        announce(thread.id, "thread.changed")
 
 
 def delete(ctx: Context, message_id: Any) -> e.Message:

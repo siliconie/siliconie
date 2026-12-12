@@ -7,7 +7,7 @@ from .audiences import Audience, Role
 from .client import Page, allowed, can, page_of, paginate
 from .context import Context, current
 from .contracts import (ALLOW, DENY, Contract, Credentials, Decision, Download, Inbound, Incoming, Mode, Transfer,
-                        Upload, contract, installed, plugin, registry)
+                        Upload, contract, installed, plugin, push, registry)
 from .delivery import Address, Template
 from .errors import (ConfigurationError, Conflict, Forbidden, Invalid, KernelError, Limited, NotEntitled, NotFound,
                      Unauthenticated, field_text, in_language, message_text)
@@ -21,12 +21,12 @@ from .relations import Relation
 from .refs import ANONYMOUS, SYSTEM, ActorRef, ContainerRef, ResourceRef
 from .settings import (CONTAINER, PLATFORM, Bool, Choice, Duration, Json, Many, Number, SecretRef, Settings, Text)
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 __all__ = [
     "ALLOW", "ANONYMOUS", "Address", "Template", "CONTAINER", "DENY", "PLATFORM", "SYSTEM", "ActorRef", "Bool", "Choice", "ConfigurationError",
     "Conflict", "ContainerRef", "Context", "Contract", "Credentials", "Decision", "Duration", "Forbidden", "Download", "Inbound", "Incoming", "Transfer", "Upload", "Invalid",
-    "Json", "KernelError", "Limit", "Limited", "Manifest", "Many", "Mode", "NotEntitled", "NotFound", "Number",
+    "Json", "KernelError", "push", "Limit", "Limited", "Manifest", "Many", "Mode", "NotEntitled", "NotFound", "Number",
     "Audience", "Page", "PersonalData", "Relation", "Role", "Request", "ResourceRef", "Response", "SecretRef", "Settings", "Text", "Unauthenticated", "authorize", "command",
     "contract", "current", "deliver", "event", "execute", "installed", "new_id", "on", "plugin", "query", "registry",
     "visible", "allowed", "can", "paginate", "page_of", "message_text", "field_text", "in_language",

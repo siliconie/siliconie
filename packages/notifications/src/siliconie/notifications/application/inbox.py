@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, Forbidden, NotFound, new_id
+from siliconie.kernel import Context, Forbidden, NotFound, new_id, push
 
 from ..domain import rules
 from ..domain.entities import Device, Notification, Preference
@@ -44,6 +44,7 @@ def mark(ctx: Context, notification_id: UUID, *, read: bool = True) -> Notificat
     n.read_at = (n.read_at or now()) if read else None
     store().notifications.save(n)
     ctx.changed("inbox", resource=n.recipient_id)
+    _read(n.recipient_id)
     return n
 
 
@@ -51,7 +52,13 @@ def mark_all(ctx: Context) -> int:
     person = me(ctx)
     count = store().notifications.read_all(person, now())
     ctx.changed("inbox", resource=person)
+    _read(person)
     return count
+
+
+def _read(person: UUID) -> None:
+    """The person's other screens show the new count at once."""
+    push([person], "notifications.read", {"unread": store().notifications.unread(person)})
 
 
 def wait(ctx: Context, since: datetime | None, timeout: int) -> dict[str, Any]:

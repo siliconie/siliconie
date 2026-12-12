@@ -11,7 +11,7 @@ from collections.abc import Iterable, Sequence
 from datetime import datetime
 from uuid import UUID
 
-from siliconie.kernel import ConfigurationError, Context, jobs, new_id
+from siliconie.kernel import ConfigurationError, Context, jobs, new_id, push
 from siliconie.kernel.delivery import render
 
 from siliconie.identity.interface import api as identity
@@ -69,6 +69,8 @@ def release(ctx: Context, items: Iterable[Notification]) -> int:
         s.notifications.save(n)
         ctx.changed("inbox", resource=n.recipient_id)
         ctx.emit(NotificationReleased(notification=n.id, recipient=n.recipient_id, type=n.type))
+        push([n.recipient_id], "notifications.new", {"notification": str(n.id), "type": n.type,
+                                                     "unread": s.notifications.unread(n.recipient_id)})
         count += 1
     return count
 

@@ -29,7 +29,7 @@ manifest = Manifest(
     links={"source": "https://github.com/siliconie/siliconie",
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
-    requires={"kernel": ">=0.3,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.5,<0.2",
+    requires={"kernel": ">=0.3.1,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.5,<0.2",
               "authority": ">=0.1.2,<0.2", "storage": ">=0.1,<0.2", "notifications": ">=0.1,<0.2",
               "engagement": ">=0.1.1,<0.2"},
     commands=member.OPERATIONS,

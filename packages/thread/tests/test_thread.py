@@ -419,3 +419,30 @@ class BuildRequests(Base):
         last = self.page(t)[-2:]
         self.assertEqual([(m["kind"], m["body"]) for m in last], [("text", "Added them."), ("system", "Sent again.")])
         self.assertIn(("Club", "Staff: Add your members."), self.inbox(self.asha_token))
+
+
+class Pushes(Base):
+    def test_people_in_a_thread_are_pushed_what_changes(self):
+        from siliconie.kernel.contracts import Push
+
+        class Recorder(Push):
+            def __init__(self):
+                self.sent = []
+
+            def push(self, people, kind, data):
+                self.sent.append((kind, sorted(str(p) for p in people), dict(data)))
+
+        heard = Recorder()
+        with registry.use("kernel.push", heard):
+            t = self.direct()
+            heard.sent.clear()
+            self.send(t, "Hi")
+            both = sorted([str(self.asha.id), str(self.juma.id)])
+            self.assertIn(("thread.message", both, {"thread": t["id"], "seq": 1}), heard.sent)
+            heard.sent.clear()
+            self.as_(self.asha_token, "thread.typing", {"id": t["id"]})
+            self.assertEqual(heard.sent, [("thread.typing", [str(self.juma.id)],
+                                           {"thread": t["id"], "person": str(self.asha.id)})])
+            heard.sent.clear()
+            self.as_(self.juma_token, "thread.read", {"id": t["id"]})
+            self.assertEqual([k for k, _, _ in heard.sent], ["thread.changed"])

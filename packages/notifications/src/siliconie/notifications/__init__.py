@@ -3,4 +3,4 @@ or SMS, with each person's choices about what reaches them how.
 
 Other packages call ``siliconie.notifications.interface.api``; nothing else here is public."""
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"

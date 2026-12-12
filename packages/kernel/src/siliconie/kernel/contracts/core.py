@@ -7,6 +7,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import logging
+from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any, Mapping
 from uuid import UUID
 
@@ -266,3 +268,42 @@ def transfer_for(name: str) -> Transfer | None:
         if impl.prefix and impl.prefix == name:
             return impl
     return None
+
+
+@contract
+class Push(Contract):
+    """Tells people something the moment it happens, such as a new message, over a live connection. Best effort:
+    whatever is pushed must also be readable another way, because a person may have no connection open. With no
+    push package installed, nothing is pushed."""
+
+    name = "kernel.push"
+    mode = Mode.ALL
+
+    def push(self, people: Iterable[UUID], kind: str, data: Mapping[str, Any]) -> None:
+        """Send ``kind`` and ``data`` (small, JSON-safe, nothing secret) to each of ``people``."""
+        raise NotImplementedError
+
+
+_log = logging.getLogger("siliconie.push")
+
+
+def push(people: Iterable[UUID], kind: str, data: Mapping[str, Any] | None = None) -> None:
+    """Push to people once the current transaction commits, through every push plug-in. A failure is logged and
+    never raised: pushing only hurries along what people can read anyway."""
+    from django.db import transaction
+
+    from .registry import registry
+
+    who = list(dict.fromkeys(people))
+    if not who:
+        return
+    body = dict(data or {})
+
+    def go() -> None:
+        for impl in registry.active("kernel.push"):
+            try:
+                impl.push(who, kind, body)
+            except Exception:  # noqa: BLE001 - a lost push must not undo or fail the change it reports
+                _log.exception("pushing %s failed", kind)
+
+    transaction.on_commit(go)

@@ -97,6 +97,25 @@ class Base(NotificationsTestCase):
 
 
 class Inbox(Base):
+    def test_the_recipient_is_pushed_new_notifications_and_read_counts(self):
+        from siliconie.kernel.contracts import Push
+
+        class Recorder(Push):
+            def __init__(self):
+                self.sent = []
+
+            def push(self, people, kind, data):
+                self.sent.append(([str(p) for p in people], kind, dict(data)))
+
+        heard = Recorder()
+        with registry.use("kernel.push", heard):
+            [nid] = self.notify([self.p])
+            self.assertEqual(heard.sent, [([str(self.p.id)], "notifications.new",
+                                           {"notification": str(nid), "type": heard.sent[0][2]["type"],
+                                            "unread": 1})])
+            self.call("notifications.inbox.read", {"id": str(nid)}, token=self.token)
+            self.assertEqual(heard.sent[-1], ([str(self.p.id)], "notifications.read", {"unread": 0}))
+
     def test_a_notification_reaches_the_inbox_and_is_read(self):
         [nid] = self.notify([self.p], body="Juma answered it.", link="/forms/1")
         out = self.inbox(self.token)

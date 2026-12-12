@@ -14,7 +14,7 @@ from siliconie.container.interface import api as containers
 from ..domain import entities as e
 from ..domain import rules
 from . import events as ev
-from .ports import Subject, as_uuid, licensed, now, refusals, store, subject_of
+from .ports import Subject, announce, as_uuid, licensed, now, refusals, store, subject_of
 
 MAX_WAIT = 25
 WAIT_STEP = 1.0
@@ -118,9 +118,10 @@ def _join(ctx: Context, thread: e.Thread, person: UUID, *, by: UUID | None, chan
     return there
 
 
-def _touch(thread: e.Thread) -> None:
+def _touch(thread: e.Thread, *, also: tuple[UUID, ...] = ()) -> None:
     thread.updated_at = now()
     store().threads.save(thread)
+    announce(thread.id, "thread.changed", also=also)
 
 
 def _new(ctx: Context, place: UUID, kind: str, **values: Any) -> e.Thread:
@@ -300,7 +301,7 @@ def _leave(ctx: Context, a: Access, who: e.Participant, status: str, change: str
         raise Conflict(code="last_admin")
     who.status, who.left_at = status, now()
     store().participants.save(who)
-    _touch(a.thread)
+    _touch(a.thread, also=(who.person_id,))  # the one who left or was removed hears it too
     ctx.emit(ev.ParticipantChanged(thread=a.thread.id, container=a.thread.container_id, person=who.person_id,
                                    change=change, by=person_of(ctx)))
 
@@ -395,6 +396,7 @@ def typing(ctx: Context, thread_id: Any) -> None:
     who = {k: v for k, v in (cache.get(key) or {}).items() if v > time.time()}
     who[str(person_of(ctx))] = time.time() + TYPING_FOR
     cache.set(key, who, TYPING_FOR)
+    announce(a.thread.id, "thread.typing", {"person": str(person_of(ctx))}, but=person_of(ctx))
 
 
 def typing_now(thread_id: UUID, me: UUID) -> list[UUID]:
