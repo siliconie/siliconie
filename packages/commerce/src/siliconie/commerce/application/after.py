@@ -1,0 +1,191 @@
+"""After a sale: returns (asked by the buyer within the place's days, approved or refused by the place, the goods
+received back onto the shelf or digital goods taken back), refunds the place records, and reviews of what was
+bought (one per line, with one reply from the place)."""
+from __future__ import annotations
+
+from datetime import timedelta
+from decimal import Decimal
+from typing import Any
+from uuid import uuid4
+
+from siliconie.kernel import Conflict, Context, Invalid, NotFound
+from siliconie.kernel.isolation import system_context
+
+from siliconie.inventory.interface import api as inventory
+
+from ..domain import entities as e
+from ..domain import rules
+from . import events as ev
+from .orders import find, line_reference
+from .ports import as_uuid, now, refusals, store
+
+
+# Refunds.
+
+def record_refund(ctx: Context, order: e.Order, amount: Any, method: str = "", ref: str = "",
+                  return_id: Any = None) -> e.Refund:
+    """The place gave money back (by mobile money, bank or cash): record it, at most what was paid."""
+    with refusals():
+        method = rules.text(method, "method", 60)
+        ref = rules.text(ref, "reference", 100)
+    try:
+        value = rules.money(Decimal(str(amount)))
+    except Exception:
+        raise Invalid(fields={"amount": "invalid_amount"}) from None
+    if order.status not in (e.PAID, e.FULFILLED, e.CANCELLED) or order.paid_at is None:
+        raise Conflict(code="order_not_paid")
+    if value <= 0 or value > order.total - order.refunded:
+        raise Invalid(fields={"amount": "more_than_paid" if value > 0 else "invalid_amount"})
+    s = store()
+    refund = e.Refund(id=uuid4(), order_id=order.id, container_id=order.container_id, amount=value, method=method,
+                      reference=ref, return_id=return_id, by=None if ctx.actor.system else ctx.actor.id, at=now())
+    s.refunds.add(refund)
+    order.refunded += value
+    order.refund_due = max(e.ZERO, order.refund_due - value)
+    order.updated_at = now()
+    s.orders.save(order)
+    ctx.emit(ev.RefundRecorded(refund=refund.id, order=order.id, container=order.container_id, buyer=order.buyer,
+                               number=order.number, amount=str(value), currency=order.currency))
+    return refund
+
+
+# Returns.
+
+def find_return(return_id: Any, place: Any) -> e.Return:
+    try:
+        found = store().returns.get(as_uuid(return_id))
+    except ValueError:
+        found = None
+    if found is None or found.container_id != place:
+        raise NotFound(code="return_not_found")
+    return found
+
+
+def ask_return(ctx: Context, line_id: Any, quantity: Any, reason: str) -> e.Return:
+    """The buyer asks to send something back, within the place's days (``commerce.return_days``)."""
+    s = store()
+    try:
+        line = s.lines.get(as_uuid(line_id))
+    except ValueError:
+        line = None
+    order = find(line.order_id, buyer=ctx.actor.id) if line is not None else None
+    if line is None or order is None:
+        raise NotFound(code="line_not_found")
+    with refusals():
+        q = rules.quantity(quantity)
+        reason = rules.text(reason, "reason", 1000, required=True)
+        open_q = sum((r.quantity for r in s.returns.of_order(order.id)
+                      if r.line_id == line.id and r.status in (e.REQUESTED, e.APPROVED)), Decimal(0))
+        rules.returnable(line, q + open_q)
+    with system_context(order.container_id) as there:
+        days = int(there.settings("commerce.return_days") or 0)
+    if not days or (line.completed_at and now() > line.completed_at + timedelta(days=days)):
+        raise Conflict(code="return_window_closed")
+    found = e.Return(id=uuid4(), order_id=order.id, line_id=line.id, container_id=order.container_id,
+                     person=ctx.actor.id, quantity=q, reason=reason, created_at=now())
+    s.returns.add(found)
+    ctx.emit(ev.ReturnRequested(return_id=found.id, order=order.id, container=order.container_id,
+                                buyer=order.buyer, number=order.number))
+    return found
+
+
+def _decided(ctx: Context, ret: e.Return, order: e.Order) -> None:
+    store().returns.save(ret)
+    ctx.emit(ev.ReturnDecided(return_id=ret.id, order=order.id, container=order.container_id, buyer=order.buyer,
+                              number=order.number, status=ret.status, note=ret.note))
+
+
+def decide_return(ctx: Context, ret: e.Return, approve: bool, note: str = "", amount: Any = None) -> e.Return:
+    """The place approves a return, with what it will refund (the line's price by default), or refuses it."""
+    if ret.status != e.REQUESTED:
+        raise Conflict(code="return_decided")
+    order = find(ret.order_id)
+    line = store().lines.get(ret.line_id)
+    with refusals():
+        ret.note = rules.text(note, "note", 1000, required=not approve)
+    if approve:
+        most = rules.money(line.unit_price * ret.quantity)
+        try:
+            value = most if amount in (None, "") else rules.money(Decimal(str(amount)))
+        except Exception:
+            raise Invalid(fields={"amount": "invalid_amount"}) from None
+        if value < 0 or value > min(most, order.total - order.refunded):
+            raise Invalid(fields={"amount": "more_than_paid"})
+        ret.amount = value
+    ret.status, ret.decided_at = (e.APPROVED if approve else e.REJECTED), now()
+    _decided(ctx, ret, order)
+    return ret
+
+
+def receive_return(ctx: Context, ret: e.Return) -> e.Return:
+    """What was returned came back: goods go back on the shelf; digital goods are taken back."""
+    if ret.status != e.APPROVED:
+        raise Conflict(code="return_not_approved")
+    s = store()
+    order, line = find(ret.order_id), s.lines.get(ret.line_id)
+    if line.fulfilment == e.DIGITAL:
+        inventory.revoke(ctx, line_reference(line))
+    else:
+        inventory.put_back(ctx, line.variant_id, str(ret.quantity), f"commerce.return:{ret.id}",
+                           note=f"Returned from {order.number}")
+    line.returned += ret.quantity
+    s.lines.save(line)
+    ret.status, ret.received_at = e.RECEIVED, now()
+    _decided(ctx, ret, order)
+    return ret
+
+
+def refund_return(ctx: Context, ret: e.Return, method: str = "", ref: str = "") -> e.Return:
+    """The place paid back what it approved for a return it received."""
+    if ret.status != e.RECEIVED:
+        raise Conflict(code="return_not_received")
+    order = find(ret.order_id)
+    if ret.amount > 0:
+        record_refund(ctx, order, ret.amount, method, ref, return_id=ret.id)
+    ret.status, ret.refunded_at = e.REFUNDED, now()
+    _decided(ctx, ret, find(ret.order_id))
+    return ret
+
+
+# Reviews.
+
+def review(ctx: Context, line_id: Any, rating: Any, comment: str = "") -> e.Review:
+    """The buyer reviews something they received, once."""
+    s = store()
+    try:
+        line = s.lines.get(as_uuid(line_id))
+    except ValueError:
+        line = None
+    order = find(line.order_id, buyer=ctx.actor.id) if line is not None else None
+    if line is None or order is None:
+        raise NotFound(code="line_not_found")
+    if line.status != e.COMPLETED:
+        raise Conflict(code="line_not_completed")
+    if s.reviews.of_line(line.id) is not None:
+        raise Conflict(code="already_reviewed")
+    with refusals():
+        value = rules.rating(rating)
+        comment = rules.text(comment, "comment", 2000)
+    found = e.Review(id=uuid4(), line_id=line.id, order_id=order.id, item_id=line.item_id,
+                     container_id=order.container_id, person=ctx.actor.id, rating=value, comment=comment,
+                     created_at=now())
+    s.reviews.add(found)
+    ctx.emit(ev.ReviewPosted(review=found.id, item=line.item_id, container=order.container_id, rating=value))
+    return found
+
+
+def reply(ctx: Context, review_id: Any, text: str) -> e.Review:
+    """The place answers a review of its item, once."""
+    try:
+        found = store().reviews.get(as_uuid(review_id))
+    except ValueError:
+        found = None
+    if found is None or found.container_id != ctx.container.id:
+        raise NotFound(code="review_not_found")
+    if found.reply:
+        raise Conflict(code="already_replied")
+    with refusals():
+        found.reply = rules.text(text, "reply", 2000, required=True)
+    found.replied_at = now()
+    store().reviews.save(found)
+    return found

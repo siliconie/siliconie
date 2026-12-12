@@ -91,6 +91,22 @@ def void(there: Context, reference: str) -> list[dict]:
     return [shapes.movement(m) for m in stock.void(there, reference)]
 
 
+def put_back(there: Context, variant_id: UUID, quantity: Any, reference: str, note: str = "") -> list[dict]:
+    """Stock a buyer returned comes back onto the shelf (a ``return``). Untracked items, and items kept in batches
+    (whose lot a person must say), answer nothing."""
+    from siliconie.kernel import Invalid
+
+    v = store().variants.get(variant_id)
+    item = store().items.get(v.item_id) if v is not None else None
+    if item is None or not item.tracked or item.batches:
+        return []
+    try:
+        return [shapes.movement(m) for m in stock.move(there, variant_id, e.RETURN, quantity, note=note,
+                                                       reference=reference)]
+    except Invalid:
+        return []
+
+
 def deliver(there: Context, variant_id: UUID, person: UUID, reference: str) -> list[dict[str, Any]]:
     """Hand a buyer the digital goods of a sold variant, once per ``reference``. Refused with ``keys_run_out``
     when a key pool is empty; try again once keys are added."""

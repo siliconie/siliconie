@@ -1,0 +1,389 @@
+import tempfile
+from datetime import timedelta
+from decimal import Decimal
+from pathlib import Path
+from unittest import mock
+
+from django.test import override_settings
+from django.utils import timezone
+
+from siliconie.kernel import Conflict, Forbidden, Invalid, NotFound, registry
+from siliconie.kernel.isolation import system_context
+from siliconie.kernel.testing import LayerTests
+
+from siliconie.commerce.application import personal
+from siliconie.commerce.application.ports import Shipping
+from siliconie.commerce.domain import rules
+from siliconie.commerce.interface import api as commerce
+from support import CommerceTestCase
+
+
+class Layers(LayerTests):
+    package = "siliconie.commerce"
+
+
+class Rules(CommerceTestCase):
+    def test_lines_and_orders_move_only_forward(self):
+        self.assertEqual(rules.move_order("placed", "pay"), "paid")
+        self.assertEqual(rules.move_line("ready", "complete"), "completed")
+        self.assertEqual(rules.move_line("failed", "retry"), "pending")
+        with self.assertRaises(Exception):
+            rules.move_order("fulfilled", "cancel")
+        with self.assertRaises(Exception):
+            rules.move_line("completed", "fail")
+
+    def test_an_address_needs_somewhere_to_go(self):
+        self.assertEqual(rules.address({"region": "Dar es Salaam", "lat": "-6.8", "x": 1}),
+                         {"region": "Dar es Salaam", "lat": -6.8})
+        with self.assertRaises(Exception):
+            rules.address({"notes": "by the tree"})
+
+
+class Courier(Shipping):
+    """A stand-in carrier: delivers anywhere but Mars, for 3,000."""
+
+    def __init__(self):
+        self.sent, self.cancelled = [], []
+
+    def quote(self, place, address, weight_grams, value, currency):
+        if address.get("region") == "Mars":
+            return None
+        return {"fee": Decimal("3000"), "eta_days": 2, "weight": weight_grams}
+
+    def ship(self, there, order):
+        self.sent.append(order)
+        return {"shipment": f"S{len(self.sent)}", "tracking_code": f"TRK{len(self.sent)}"}
+
+    def cancel(self, there, shipment_id):
+        self.cancelled.append(shipment_id)
+        return True
+
+
+class Base(CommerceTestCase):
+    def setUp(self):
+        super().setUp()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        settings = override_settings(SILICONIE_LOCAL_DISK={"root": Path(folder.name)})
+        settings.enable()
+        self.addCleanup(settings.disable)
+        self.boss, self.boss_token, self.org = self.owner("Boss")
+        self.asha, self.asha_token = self.person("Asha")
+
+    def manage(self, operation, data=None, token=None, org=None):
+        return self.call(operation, data, token=token or self.boss_token, container=(org or self.org)["id"],
+                         audience="manage")
+
+    def mine(self, operation, data=None, token=None):
+        return self.call(operation, data, token=token or self.asha_token)
+
+    def item(self, org=None, token=None, link="", **extra):
+        data = {"title": "Soda 500ml", "base_price": "1000", "tracked": True, "opening": "10", **extra}
+        made = self.manage("inventory.item.create", data, token=token, org=org)
+        if link:
+            self.manage("inventory.deliverable.create", {"item": made["id"], "kind": "link", "url": link,
+                                                         "label": "Guide"})
+        return self.manage("inventory.item.publish", {"id": made["id"]}, token=token, org=org)
+
+    def variant(self, item):
+        return item["variants"][0]["id"]
+
+    def on_hand(self, item):
+        shown = self.manage("inventory.item.show", {"id": item["id"]})["variants"][0]
+        return shown["on_hand"], shown["reserved"]
+
+    def buy(self, item, quantity="2", key="k1", **extra):
+        self.mine("commerce.cart.add", {"variant": self.variant(item), "quantity": quantity})
+        return self.mine("commerce.checkout", {"key": key, **extra})["orders"]
+
+    def pay(self, order):
+        return self.manage("billing.payment.record", {"invoice": order["invoice"], "method": "cash",
+                                                      "amount": order["total"]})
+
+    def order(self, order):
+        return self.mine("commerce.order.show", {"id": order["id"]})
+
+    def inbox(self, token):
+        return [n["title"] for n in self.call("notifications.inbox.list", token=token)["items"]]
+
+
+class Carts(Base):
+    def test_the_cart_groups_by_place_at_today_s_prices(self):
+        soda = self.item()
+        other_boss, other_token, other = self.owner("Juma")
+        bread = self.item(title="Bread", base_price="2500", tracked=False, org=other, token=other_token)
+        self.mine("commerce.cart.add", {"variant": self.variant(soda), "quantity": "2"})
+        cart = self.mine("commerce.cart.add", {"variant": self.variant(soda), "quantity": "1"})
+        self.assertEqual(cart["places"][0]["lines"][0]["quantity"], "3")
+        cart = self.mine("commerce.cart.add", {"variant": self.variant(bread)})
+        self.assertEqual(sorted(p["subtotal"] for p in cart["places"]), ["2500.00", "3000.00"])
+        self.manage("inventory.variant.update", {"id": self.variant(soda), "base_price": "1200"})
+        cart = self.mine("commerce.cart.show")
+        self.assertIn("3600.00", [p["subtotal"] for p in cart["places"]])
+        line = [p for p in cart["places"] if p["subtotal"] == "3600.00"][0]["lines"][0]
+        self.mine("commerce.cart.change", {"id": line["id"], "quantity": "1"})
+        self.mine("commerce.cart.remove", {"id": line["id"]})
+        self.assertEqual(len(self.mine("commerce.cart.show")["places"]), 1)
+        with self.assertRaises(NotFound):
+            self.call("commerce.cart.remove", {"id": line["id"]}, token=self.boss_token)
+
+    def test_only_what_is_for_sale_goes_in(self):
+        made = self.manage("inventory.item.create", {"title": "Draft", "base_price": "100"})
+        with self.assertRaises(NotFound) as caught:
+            self.mine("commerce.cart.add", {"variant": made["variants"][0]["id"]})
+        self.assertEqual(caught.exception.code, "variant_not_for_sale")
+        with self.assertRaises(Invalid):
+            self.mine("commerce.cart.add", {"variant": self.variant(self.item()), "quantity": "0"})
+        with self.assertRaises(Conflict) as caught:
+            self.mine("commerce.checkout", {"key": "empty"})
+        self.assertEqual(caught.exception.code, "cart_empty")
+
+
+class Selling(Base):
+    def test_a_checkout_makes_one_order_per_place_holding_stock_until_paid(self):
+        soda = self.item()
+        juma, juma_token, other = self.owner("Juma")
+        bread = self.item(title="Bread", base_price="2500", org=other, token=juma_token)
+        self.mine("commerce.cart.add", {"variant": self.variant(soda), "quantity": "2"})
+        self.mine("commerce.cart.add", {"variant": self.variant(bread), "quantity": "1"})
+        placed = self.mine("commerce.checkout", {"key": "k1"})["orders"]
+        self.assertEqual(sorted(o["total"] for o in placed), ["2000.00", "2500.00"])
+        self.assertEqual(self.mine("commerce.cart.show")["places"], [])
+        again = self.mine("commerce.checkout", {"key": "k1"})["orders"]
+        self.assertEqual({o["id"] for o in again}, {o["id"] for o in placed})
+        self.assertEqual(self.on_hand(soda), ("10", "2"))
+        mine = [o for o in placed if o["place"] == self.org["id"]][0]
+        self.assertEqual((mine["status"], mine["method"]), ("placed", "pickup"))
+        self.assertTrue(mine["invoice_token"] and mine["pickup_code"])
+        theirs = self.manage("commerce.order.get", {"id": mine["id"]})
+        self.assertNotIn("pickup_code", theirs)
+        with self.assertRaises(NotFound):
+            self.manage("commerce.order.get", {"id": mine["id"]}, token=juma_token, org=other)
+
+        self.pay(mine)
+        paid = self.order(mine)
+        self.assertEqual((paid["status"], paid["lines"][0]["status"]), ("paid", "pending"))
+        self.assertEqual(self.on_hand(soda), ("8", "0"))
+        self.assertIn(f"Paid: order {mine['number']}", self.inbox(self.asha_token))
+        self.assertIn(f"New order {mine['number']}", self.inbox(self.boss_token))
+
+    def test_goods_are_made_ready_then_handed_over_with_the_buyer_s_code(self):
+        order = self.buy(self.item())[0]
+        self.pay(order)
+        line = self.order(order)["lines"][0]["id"]
+        self.manage("commerce.line.step", {"id": line, "action": "ready"})
+        self.assertIn("Ready to collect: Soda 500ml", self.inbox(self.asha_token))
+        with self.assertRaises(Conflict) as caught:
+            self.manage("commerce.line.step", {"id": line, "action": "complete", "pickup_code": "000000x"})
+        self.assertEqual(caught.exception.code, "wrong_pickup_code")
+        self.manage("commerce.line.step", {"id": line, "action": "complete", "pickup_code": order["pickup_code"]})
+        done = self.order(order)
+        self.assertEqual((done["status"], done["lines"][0]["status"]), ("fulfilled", "completed"))
+        self.assertIn(f"Order {order['number']} is complete", self.inbox(self.asha_token))
+
+    def test_a_free_order_is_paid_at_once_and_digital_goods_are_handed_over(self):
+        item = self.item(title="Free guide", kind="digital", base_price="0", tracked=False,
+                         link="https://example.com/guide")
+        order = self.buy(item, quantity="1")[0]
+        self.assertEqual((order["status"], order["method"], order["invoice"]), ("fulfilled", "none", None))
+        self.assertEqual(order["lines"][0]["status"], "completed")
+        self.assertEqual(len(self.mine("inventory.grant.mine")["items"]), 1)
+
+    def test_a_service_is_booked_then_done(self):
+        item = self.item(title="Haircut", kind="service", base_price="8000", tracked=False)
+        order = self.buy(item, quantity="1")[0]
+        self.assertEqual(order["method"], "none")
+        self.pay(order)
+        line = self.order(order)["lines"][0]["id"]
+        with self.assertRaises(Conflict):
+            self.manage("commerce.line.step", {"id": line, "action": "ready"})
+        started = self.manage("commerce.line.step", {"id": line, "action": "start",
+                                                     "scheduled_at": "2026-12-20T10:00:00+03:00"})
+        self.assertEqual(started["detail"]["scheduled_at"], "2026-12-20T10:00:00+03:00")
+        self.manage("commerce.line.step", {"id": line, "action": "complete"})
+        self.assertEqual(self.order(order)["status"], "fulfilled")
+
+    def test_an_unpaid_order_runs_out_and_lets_its_stock_go(self):
+        soda = self.item()
+        order = self.buy(soda)[0]
+        later = timezone.now() + timedelta(minutes=31)
+        from siliconie.kernel import jobs
+
+        with mock.patch("django.utils.timezone.now", return_value=later), \
+                mock.patch("siliconie.commerce.application.orders.now", return_value=later):
+            with self.captureOnCommitCallbacks(execute=True):
+                jobs.run_due(100)
+        self.settle()
+        gone = self.order(order)
+        self.assertEqual((gone["status"], gone["cancel_reason"]), ("cancelled", "It was not paid in time."))
+        self.assertEqual(self.on_hand(soda), ("10", "0"))
+        invoice = self.manage("billing.invoice.show", {"id": order["invoice"]})
+        self.assertEqual(invoice["status"], "void")
+
+    def test_the_buyer_cancels_before_paying_and_the_place_after(self):
+        soda = self.item()
+        order = self.buy(soda)[0]
+        self.mine("commerce.order.cancel", {"id": order["id"]})
+        self.assertEqual(self.on_hand(soda), ("10", "0"))
+        order = self.buy(soda, key="k2")[0]
+        self.pay(order)
+        with self.assertRaises(Forbidden) as caught:
+            self.mine("commerce.order.cancel", {"id": order["id"]})
+        self.assertEqual(caught.exception.code, "ask_the_place")
+        with self.assertRaises(Invalid):
+            self.manage("commerce.order.call_off", {"id": order["id"], "reason": ""})
+        out = self.manage("commerce.order.call_off", {"id": order["id"], "reason": "Out of stock, sorry"})
+        self.assertEqual((out["status"], out["refund_due"]), ("cancelled", "2000.00"))
+        self.assertEqual(self.on_hand(soda), ("10", "0"))
+        self.assertIn(f"Order {order['number']} was cancelled", self.inbox(self.asha_token))
+        out = self.manage("commerce.refund.record", {"order": order["id"], "amount": "2000", "method": "cash"})
+        self.assertEqual((out["refunded"], out["refund_due"]), ("2000.00", "0.00"))
+        with self.assertRaises(Invalid):
+            self.manage("commerce.refund.record", {"order": order["id"], "amount": "1"})
+        self.assertIn(f"Refund on order {order['number']}", self.inbox(self.asha_token))
+
+    def test_a_place_without_pickup_or_delivery_refuses_what_it_cannot_do(self):
+        soda = self.item()
+        self.mine("commerce.cart.add", {"variant": self.variant(soda)})
+        with self.assertRaises(Conflict) as caught:
+            self.mine("commerce.checkout", {"key": "d", "deliveries": {
+                self.org["id"]: {"method": "delivery", "address": {"region": "Arusha"}, "phone": "0712"}}})
+        self.assertEqual(caught.exception.code, "no_delivery_here")
+        self.assertEqual(self.on_hand(soda), ("10", "0"))
+        self.assertEqual(len(self.mine("commerce.cart.show")["places"]), 1)
+
+
+class Delivering(Base):
+    def setUp(self):
+        super().setUp()
+        self.courier = Courier()
+        stack = registry.use("commerce.shipping", self.courier)
+        stack.__enter__()
+        self.addCleanup(stack.__exit__, None, None, None)
+
+    def deliver_to(self, region="Arusha"):
+        return {self.org["id"]: {"method": "delivery", "address": {"region": region, "street": "Moshi Rd"},
+                                 "phone": "0712 000 000"}}
+
+    def test_delivery_is_quoted_paid_for_and_followed_until_it_arrives(self):
+        soda = self.item(details={"weight_grams": 500})
+        self.mine("commerce.cart.add", {"variant": self.variant(soda), "quantity": "2"})
+        quote = self.mine("commerce.delivery.quote", {"place": self.org["id"], "address": {"region": "Arusha"}})
+        self.assertEqual((quote["fee"], quote["eta_days"]), ("3000.00", 2))
+        with self.assertRaises(Conflict):
+            self.mine("commerce.delivery.quote", {"place": self.org["id"], "address": {"region": "Mars"}})
+        order = self.mine("commerce.checkout", {"key": "d", "deliveries": self.deliver_to()})["orders"][0]
+        self.assertEqual((order["method"], order["shipping_fee"], order["total"]), ("delivery", "3000.00", "5000.00"))
+        invoice = self.manage("billing.invoice.show", {"id": order["invoice"]})
+        self.assertEqual([x["description"] for x in invoice["lines"]], ["Soda 500ml", "Delivery"])
+        self.pay(order)
+        self.assertEqual((self.courier.sent[0]["pickup_code"], self.courier.sent[0]["weight_grams"]),
+                         (order["pickup_code"], 1000))
+        shown = self.order(order)
+        self.assertEqual((shown["tracking_code"], shown["lines"][0]["status"]), ("TRK1", "in_progress"))
+        line = shown["lines"][0]["id"]
+        with self.assertRaises(Conflict) as caught:
+            self.manage("commerce.line.step", {"id": line, "action": "complete", "pickup_code": order["pickup_code"]})
+        self.assertEqual(caught.exception.code, "delivered_by_carrier")
+        self.assertFalse(commerce.shipment_moved(order["id"], "S9", "delivered"))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertTrue(commerce.shipment_moved(order["id"], "S1", "delivered"))
+        self.settle()
+        self.assertEqual(self.order(order)["status"], "fulfilled")
+
+    def test_a_failed_delivery_is_sent_again_and_a_paid_one_called_off_before_it_leaves(self):
+        order = self.buy(self.item(), deliveries=self.deliver_to())[0]
+        self.pay(order)
+        with self.captureOnCommitCallbacks(execute=True):
+            commerce.shipment_moved(order["id"], "S1", "failed", "Nobody home")
+        self.settle()
+        line = self.order(order)["lines"][0]
+        self.assertEqual((line["status"], line["detail"]["reason"]), ("failed", "Nobody home"))
+        self.assertIn("Needs attention: Soda 500ml", self.inbox(self.boss_token))
+        self.manage("commerce.line.step", {"id": line["id"], "action": "retry"})
+        self.assertEqual(self.order(order)["tracking_code"], "TRK2")
+        self.manage("commerce.order.call_off", {"id": order["id"], "reason": "Road closed"})
+        self.assertEqual(self.courier.cancelled, ["S2"])
+
+    def test_no_delivery_where_the_carrier_does_not_go(self):
+        self.mine("commerce.cart.add", {"variant": self.variant(self.item())})
+        with self.assertRaises(Conflict) as caught:
+            self.mine("commerce.checkout", {"key": "m", "deliveries": self.deliver_to("Mars")})
+        self.assertEqual(caught.exception.code, "no_delivery_here")
+        with self.assertRaises(Invalid):
+            self.mine("commerce.checkout", {"key": "m", "deliveries": {
+                self.org["id"]: {"method": "delivery", "address": {"region": "Arusha"}}}})
+
+
+class After(Base):
+    def received(self, quantity="2"):
+        soda = self.item()
+        order = self.buy(soda, quantity=quantity)[0]
+        self.pay(order)
+        line = self.order(order)["lines"][0]["id"]
+        self.manage("commerce.line.step", {"id": line, "action": "complete", "pickup_code": order["pickup_code"]})
+        return soda, order, line
+
+    def test_a_return_is_asked_approved_received_back_on_the_shelf_and_refunded(self):
+        soda, order, line = self.received()
+        self.assertEqual(self.on_hand(soda), ("8", "0"))
+        with self.assertRaises(Invalid):
+            self.mine("commerce.return.ask", {"line": line, "quantity": "3", "reason": "Too many"})
+        ret = self.mine("commerce.return.ask", {"line": line, "quantity": "1", "reason": "It was flat"})
+        self.assertIn(f"Return asked on order {order['number']}", self.inbox(self.boss_token))
+        with self.assertRaises(Invalid):
+            self.mine("commerce.return.ask", {"line": line, "quantity": "2", "reason": "Both flat"})
+        listed = self.manage("commerce.return.list", {"status": "requested"})["items"]
+        self.assertEqual([r["id"] for r in listed], [ret["id"]])
+        with self.assertRaises(Conflict):
+            self.manage("commerce.return.receive", {"id": ret["id"]})
+        approved = self.manage("commerce.return.decide", {"id": ret["id"], "approve": True})
+        self.assertEqual(approved["amount"], "1000.00")
+        self.assertIn(f"Your return on order {order['number']} was approved", self.inbox(self.asha_token))
+        self.manage("commerce.return.receive", {"id": ret["id"]})
+        self.assertEqual(self.on_hand(soda), ("9", "0"))
+        done = self.manage("commerce.return.refund", {"id": ret["id"], "method": "mobile money"})
+        self.assertEqual(done["status"], "refunded")
+        shown = self.order(order)
+        self.assertEqual((shown["refunded"], shown["lines"][0]["returned"]), ("1000.00", "1"))
+
+    def test_a_refused_return_says_why_and_the_window_closes(self):
+        soda, order, line = self.received()
+        ret = self.mine("commerce.return.ask", {"line": line, "quantity": "1", "reason": "Changed my mind"})
+        with self.assertRaises(Invalid):
+            self.manage("commerce.return.decide", {"id": ret["id"], "approve": False})
+        self.manage("commerce.return.decide", {"id": ret["id"], "approve": False, "note": "Opened bottles"})
+        self.assertIn(f"Your return on order {order['number']} was refused", self.inbox(self.asha_token))
+        later = timezone.now() + timedelta(days=8)
+        with mock.patch("siliconie.commerce.application.after.now", return_value=later):
+            with self.assertRaises(Conflict) as caught:
+                self.mine("commerce.return.ask", {"line": line, "quantity": "1", "reason": "Flat"})
+        self.assertEqual(caught.exception.code, "return_window_closed")
+
+    def test_buyers_review_what_they_received_once_and_the_place_replies_once(self):
+        soda, order, line = self.received()
+        with self.assertRaises(NotFound):
+            self.call("commerce.review.post", {"line": line, "rating": 5}, token=self.boss_token)
+        with self.assertRaises(Invalid):
+            self.mine("commerce.review.post", {"line": line, "rating": 6})
+        review = self.mine("commerce.review.post", {"line": line, "rating": 4, "comment": "Cold and fresh"})
+        with self.assertRaises(Conflict):
+            self.mine("commerce.review.post", {"line": line, "rating": 5})
+        self.manage("commerce.review.reply", {"id": review["id"], "text": "Thank you!"})
+        with self.assertRaises(Conflict):
+            self.manage("commerce.review.reply", {"id": review["id"], "text": "Again"})
+        shown = self.call("commerce.reviews", {"item": soda["id"]})
+        self.assertEqual((shown["count"], shown["average"]), (1, "4.00"))
+        self.assertEqual((shown["items"][0]["by"], shown["items"][0]["reply"]), ("Asha", "Thank you!"))
+
+    def test_a_person_s_orders_are_exported_and_forgotten(self):
+        soda, order, line = self.received()
+        self.mine("commerce.review.post", {"line": line, "rating": 5})
+        with system_context(self.root.id) as ctx:
+            data = personal.export(ctx, self.asha.id)
+            self.assertEqual(data["orders"][0]["number"], order["number"])
+            self.assertGreaterEqual(personal.erase(ctx, self.asha.id), 2)
+        shown = self.manage("commerce.order.get", {"id": order["id"]})
+        self.assertEqual((shown["buyer_name"], shown["total"]), ("", "2000.00"))
+        self.assertEqual(self.call("commerce.reviews", {"item": soda["id"]})["count"], 0)
+

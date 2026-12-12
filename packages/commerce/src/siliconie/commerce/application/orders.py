@@ -1,0 +1,409 @@
+"""Orders: a checkout turns the cart into one order per place, at today's prices, holding the stock while the
+buyer pays through a billing invoice (a free order is paid at once). Once paid, each line is fulfilled: digital
+goods are handed over, services are scheduled and done, goods are collected with the pickup code or delivered
+(through the ``Shipping`` plug-in). An order nobody paid in time is cancelled and its stock let go."""
+from __future__ import annotations
+
+from datetime import timedelta
+from decimal import Decimal
+from typing import Any
+from uuid import UUID, uuid4
+
+from siliconie.kernel import Conflict, Context, Forbidden, Invalid, NotFound, jobs
+from siliconie.kernel.isolation import system_context
+
+from siliconie.billing.interface import api as billing
+from siliconie.inventory.interface import api as inventory
+
+from ..domain import entities as e
+from ..domain import rules
+from . import events as ev
+from .carts import for_sale
+from .ports import as_uuid, now, refusals, require_entitled, shipping, store
+
+EXPIRE = "commerce.order.expire"
+
+
+def reference(order: e.Order) -> str:
+    """What the order's stock is held and sold under, in inventory."""
+    return f"{e.ORDER}:{order.id}"
+
+
+def line_reference(line: e.OrderLine) -> str:
+    return f"commerce.line:{line.id}"
+
+
+def find(order_id: Any, *, place: UUID | None = None, buyer: UUID | None = None) -> e.Order:
+    try:
+        found = store().orders.get(as_uuid(order_id))
+    except ValueError:
+        found = None
+    if found is None or (place is not None and found.container_id != place) or (
+            buyer is not None and found.buyer != buyer):
+        raise NotFound(code="order_not_found")
+    return found
+
+
+def find_line(line_id: Any, place: UUID) -> tuple[e.Order, e.OrderLine]:
+    try:
+        line = store().lines.get(as_uuid(line_id))
+    except ValueError:
+        line = None
+    if line is None or line.container_id != place:
+        raise NotFound(code="line_not_found")
+    return find(line.order_id), line
+
+
+def _emit_line(ctx: Context, order: e.Order, line: e.OrderLine, previous: str) -> None:
+    if line.status != previous:
+        ctx.emit(ev.LineChanged(line=line.id, order=order.id, container=order.container_id, buyer=order.buyer,
+                                title=line.title, status=line.status, previous=previous))
+
+
+# Checking out.
+
+def checkout(ctx: Context, key: str, deliveries: dict[str, Any] | None = None, note: str = "") -> list[e.Order]:
+    """Place the person's cart: one order per place, all or none. ``deliveries`` says, by place id, how its goods
+    reach the buyer: ``{"method": "pickup"}`` or ``{"method": "delivery", "address": {...}, "phone": "..."}``.
+    Placing the same ``key`` again answers the orders it already made."""
+    with refusals():
+        key = rules.text(key, "checkout", 64, required=True)
+        note = rules.text(note, "note", 500)
+    s = store()
+    done = s.orders.of_checkout(ctx.actor.id, key)
+    if done:
+        return done
+    cart = s.carts.of(ctx.actor.id)
+    if not cart:
+        raise Conflict(code="cart_empty")
+    groups: dict[UUID, list[e.CartLine]] = {}
+    for line in cart:
+        groups.setdefault(line.container_id, []).append(line)
+    deliveries = deliveries or {}
+    if not isinstance(deliveries, dict):
+        raise Invalid(fields={"deliveries": "invalid"})
+    placed = [_place(ctx, place, lines, key, deliveries.get(str(place)) or {}, note)
+              for place, lines in groups.items()]
+    s.carts.delete([x.id for x in cart])
+    return placed
+
+
+def _place(ctx: Context, place: UUID, cart: list[e.CartLine], key: str, choice: dict[str, Any],
+           note: str) -> e.Order:
+    from siliconie.identity.interface import api as identity
+
+    s = store()
+    with system_context(place) as there:
+        require_entitled(there)
+        at = now()
+        order = e.Order(id=uuid4(), number=f"ORD-{rules.code(8)}", container_id=place, buyer=ctx.actor.id,
+                        checkout=key, note=note, placed_at=at, updated_at=at)
+        person = identity.actor(ctx.actor.id)
+        order.buyer_name = person.display_name if person else ""
+        lines: list[e.OrderLine] = []
+        weight = 0
+        currencies = set()
+        for i, c in enumerate(cart):
+            info = for_sale(c.variant_id)
+            currencies.add(info["currency"])
+            price = Decimal(info["price"])
+            kind = rules.fulfilment(info["kind"])
+            if kind == e.PHYSICAL:
+                weight += _weight(info["item"], c.quantity)
+            lines.append(e.OrderLine(id=uuid4(), order_id=order.id, container_id=place, variant_id=c.variant_id,
+                                     item_id=info["item"], title=info["title"], kind=info["kind"], fulfilment=kind,
+                                     quantity=c.quantity, unit_price=price, total=rules.money(price * c.quantity),
+                                     options=dict(info["options"] or {}), position=i))
+        if len(currencies) > 1:
+            raise Conflict(code="mixed_currencies")
+        order.currency = currencies.pop()
+        order.subtotal = sum((x.total for x in lines), e.ZERO)
+        _how(there, order, choice, any(x.fulfilment == e.PHYSICAL for x in lines), weight)
+        order.total = order.subtotal + order.shipping_fee
+        order.expires_at = at + timedelta(minutes=int(there.settings("commerce.hold_minutes") or 30))
+        s.orders.add(order)
+        for x in lines:
+            s.lines.add(x)
+        inventory.reserve(there, [{"variant": x.variant_id, "quantity": str(x.quantity)} for x in lines],
+                          reference(order), minutes=int(there.settings("commerce.hold_minutes") or 30))
+        there.emit(ev.OrderPlaced(order=order.id, container=place, buyer=order.buyer, number=order.number,
+                                  total=str(order.total), currency=order.currency))
+        if order.total == 0:
+            pay(there, order.id)
+            return store().orders.get(order.id)
+        bill = [{"description": _described(x), "quantity": str(x.quantity), "unit_price": str(x.unit_price)}
+                for x in lines]
+        if order.shipping_fee:
+            bill.append({"description": "Delivery", "quantity": "1", "unit_price": str(order.shipping_fee)})
+        found = billing.bill(there, {"customer": order.buyer, "currency": order.currency, "lines": bill,
+                                     "notes": f"Order {order.number}", "source_type": e.ORDER,
+                                     "source_id": str(order.id)})
+        order.invoice_id, order.invoice_token = found["id"], found["token"]
+        s.orders.save(order)
+        jobs.schedule(EXPIRE, {"id": str(order.id)}, container=place, at=order.expires_at,
+                      key=f"{EXPIRE}:{order.id}")
+        return order
+
+
+def _weight(item_id: Any, quantity: Decimal) -> int:
+    """Grams, from the item's own details."""
+    item = inventory.describe(item_id) or {}
+    return int(Decimal(str((item.get("details") or {}).get("weight_grams") or 0)) * quantity)
+
+
+def _described(x: e.OrderLine) -> str:
+    extra = ", ".join(f"{k} {v}" for k, v in x.options.items())
+    return f"{x.title} ({extra})"[:300] if extra else x.title[:300]
+
+
+def _how(there: Context, order: e.Order, choice: dict[str, Any], physical: bool, weight: int) -> None:
+    """How the order reaches the buyer, and what delivery costs."""
+    if not physical:
+        order.method = e.NONE
+        return
+    order.pickup_code = rules.pickup_code()
+    method = choice.get("method") or e.PICKUP
+    if method not in (e.PICKUP, e.DELIVERY):
+        raise Invalid(fields={"method": "invalid"})
+    if method == e.PICKUP:
+        if not there.settings("commerce.pickup"):
+            raise Conflict(code="no_pickup_here")
+        order.method = e.PICKUP
+        return
+    ship = shipping()
+    if ship is None or not there.settings("commerce.delivery"):
+        raise Conflict(code="no_delivery_here")
+    with refusals():
+        order.address = rules.address(choice.get("address"))
+        order.phone = rules.text(choice.get("phone"), "phone", 30, required=True)
+    quote = ship.quote(order.container_id, order.address, weight, order.subtotal, order.currency or "")
+    if quote is None:
+        raise Conflict(code="no_delivery_here")
+    order.method = e.DELIVERY
+    order.shipping_fee = rules.money(Decimal(str(quote["fee"])))
+    order.eta_days = quote.get("eta_days")
+
+
+def quote(ctx: Context, place: Any, address: Any) -> dict[str, Any]:
+    """What delivering the person's cart from a place to an address costs, before checking out."""
+    ship = shipping()
+    place = as_uuid(place)
+    with system_context(place) as there:
+        if ship is None or not there.settings("commerce.delivery"):
+            raise Conflict(code="no_delivery_here")
+        with refusals():
+            where = rules.address(address)
+        weight, value, currency = 0, e.ZERO, ""
+        for c in store().carts.of(ctx.actor.id):
+            if c.container_id != place:
+                continue
+            info = for_sale(c.variant_id)
+            currency = info["currency"]
+            value += Decimal(info["price"]) * c.quantity
+            if rules.fulfilment(info["kind"]) == e.PHYSICAL:
+                weight += _weight(info["item"], c.quantity)
+        found = ship.quote(place, where, weight, rules.money(value), currency)
+    if found is None:
+        raise Conflict(code="no_delivery_here")
+    return {"fee": rules.money(Decimal(str(found["fee"]))), "eta_days": found.get("eta_days"),
+            "currency": currency}
+
+
+# Paying and fulfilling.
+
+def pay(there: Context, order_id: Any) -> e.Order | None:
+    """The order's invoice was paid (or it was free): sell the stock and start fulfilling each line."""
+    s = store()
+    order = s.orders.locked(as_uuid(order_id))
+    if order is None or order.status != e.PLACED:
+        return order
+    at = now()
+    order.status, order.paid_at, order.updated_at = rules.move_order(order.status, "pay"), at, at
+    s.orders.save(order)
+    lines = s.lines.of(order.id)
+    inventory.commit(there, reference(order),
+                     [{"variant": x.variant_id, "quantity": str(x.quantity)} for x in lines])
+    there.emit(ev.OrderPaid(order=order.id, container=order.container_id, buyer=order.buyer, number=order.number,
+                            total=str(order.total), currency=order.currency))
+    for line in lines:
+        if line.fulfilment == e.DIGITAL:
+            _hand_over(there, order, line)
+    if order.method == e.DELIVERY:
+        _ship(there, order, [x for x in lines if x.fulfilment == e.PHYSICAL])
+    _maybe_fulfilled(there, order)
+    return order
+
+
+def _hand_over(there: Context, order: e.Order, line: e.OrderLine) -> None:
+    previous = line.status
+    try:
+        grants = inventory.deliver(there, line.variant_id, order.buyer, line_reference(line))
+    except Conflict as exc:
+        line.status = e.FAILED
+        line.detail = {**line.detail, "reason": exc.code}
+    else:
+        line.status, line.completed_at = e.COMPLETED, now()
+        line.detail = {**line.detail, "grants": len(grants)}
+    store().lines.save(line)
+    _emit_line(there, order, line, previous)
+
+
+def _ship(there: Context, order: e.Order, lines: list[e.OrderLine]) -> None:
+    ship = shipping()
+    if not lines or ship is None:
+        return
+    try:
+        sent = ship.ship(there, {
+            "id": order.id, "number": order.number, "buyer": order.buyer, "buyer_name": order.buyer_name,
+            "address": order.address, "phone": order.phone, "currency": order.currency, "fee": order.shipping_fee,
+            "value": sum((x.total for x in lines), e.ZERO), "pickup_code": order.pickup_code,
+            "weight_grams": sum(_weight(x.item_id, x.quantity) for x in lines),
+            "lines": [{"title": _described(x), "quantity": str(x.quantity)} for x in lines]})
+    except (Conflict, Invalid) as exc:
+        for line in lines:
+            line.detail = {**line.detail, "reason": getattr(exc, "code", "") or "shipping_failed"}
+            store().lines.save(line)
+        return
+    order.shipment_id, order.tracking_code = str(sent["shipment"]), str(sent.get("tracking_code") or "")
+    store().orders.save(order)
+    for line in lines:
+        previous = line.status
+        line.status = rules.move_line(line.status, "start")
+        line.detail = {**line.detail, "shipment": order.shipment_id}
+        store().lines.save(line)
+        _emit_line(there, order, line, previous)
+
+
+def _maybe_fulfilled(ctx: Context, order: e.Order) -> None:
+    lines = store().lines.of(order.id)
+    if order.status == e.PAID and lines and all(x.status in (e.COMPLETED, e.CANCELLED) for x in lines) and any(
+            x.status == e.COMPLETED for x in lines):
+        order.status = rules.move_order(order.status, "fulfil")
+        order.fulfilled_at = order.updated_at = now()
+        store().orders.save(order)
+        ctx.emit(ev.OrderFulfilled(order=order.id, container=order.container_id, buyer=order.buyer,
+                                   number=order.number))
+
+
+def _paid_line(ctx: Context, line_id: Any) -> tuple[e.Order, e.OrderLine]:
+    order, line = find_line(line_id, ctx.container.id)
+    if order.status != e.PAID:
+        raise Conflict(code="order_not_paid")
+    return order, line
+
+
+def step(ctx: Context, line_id: Any, action: str, *, scheduled_at: Any = None, pickup_code: str = "",
+         reason: str = "") -> e.OrderLine:
+    """The place moves a line on: ``start`` (a service, with when it is booked), ``ready`` (goods waiting to be
+    collected), ``complete`` (collected, with the buyer's pickup code; or a service done), ``fail`` (saying why)
+    or ``retry`` (a failed line again)."""
+    order, line = _paid_line(ctx, line_id)
+    previous = line.status
+    if line.fulfilment == e.PHYSICAL and order.method == e.DELIVERY and action in ("start", "ready", "complete"):
+        raise Conflict(code="delivered_by_carrier")
+    if action == "ready" and line.fulfilment != e.PHYSICAL:
+        raise Conflict(code="line_cannot_ready")
+    if action == "complete" and line.fulfilment == e.PHYSICAL and pickup_code.strip() != order.pickup_code:
+        raise Conflict(code="wrong_pickup_code")
+    with refusals():
+        line.status = rules.move_line(line.status, action)
+        if action == "fail":
+            line.detail = {**line.detail, "reason": rules.text(reason, "reason", 300, required=True)}
+    if action == "start" and scheduled_at not in (None, ""):
+        line.detail = {**line.detail, "scheduled_at": str(scheduled_at)}
+    if line.status == e.COMPLETED:
+        line.completed_at = now()
+    store().lines.save(line)
+    _emit_line(ctx, order, line, previous)
+    if action == "retry":
+        if line.fulfilment == e.DIGITAL:
+            _hand_over(ctx, order, line)
+        elif line.fulfilment == e.PHYSICAL and order.method == e.DELIVERY:
+            _ship(ctx, order, [line])
+    _maybe_fulfilled(ctx, order)
+    return store().lines.get(line.id)
+
+
+def shipment_moved(order_id: Any, shipment_id: str, status: str, note: str = "") -> bool:
+    """The carrier moved the order's shipment: picked up and in transit start its lines, delivered completes
+    them, failed or cancelled fails them (the place may send them again)."""
+    s = store()
+    try:
+        order = s.orders.get(as_uuid(order_id))
+    except ValueError:
+        return False
+    if order is None or order.status != e.PAID or order.shipment_id != str(shipment_id):
+        return False
+    action = {"picked_up": "start", "in_transit": "start", "delivered": "complete", "failed": "fail",
+              "cancelled": "fail"}.get(status)
+    if action is None:
+        return False
+    with system_context(order.container_id) as there:
+        for line in s.lines.of(order.id):
+            if line.fulfilment != e.PHYSICAL or line.status in (e.COMPLETED, e.CANCELLED, e.FAILED):
+                continue
+            previous = line.status
+            line.status = rules.move_line(line.status, action)
+            if action == "fail":
+                line.detail = {**line.detail, "reason": note or status}
+            if line.status == e.COMPLETED:
+                line.completed_at = now()
+            s.lines.save(line)
+            _emit_line(there, order, line, previous)
+        if action == "fail":
+            order.shipment_id = ""  # sending it again makes a new shipment
+            s.orders.save(order)
+        _maybe_fulfilled(there, order)
+    return True
+
+
+# Cancelling.
+
+def cancel(ctx: Context, order: e.Order, reason: str, *, by_buyer: bool) -> e.Order:
+    """Call an order off. Before it is paid, its invoice is voided and its stock let go. Once paid only the place
+    may, before anything was handed over: the stock goes back, and what was paid is owed back to the buyer."""
+    with refusals():
+        reason = rules.text(reason, "reason", 300, required=not by_buyer) or "Cancelled by the buyer"
+    s = store()
+    order = s.orders.locked(order.id)
+    with system_context(order.container_id) as there:
+        if order.status == e.PLACED:
+            if order.invoice_id and not billing.void(there, order.invoice_id, reason):
+                raise Conflict(code="order_has_payments")
+            inventory.release(there, reference(order))
+        elif order.status == e.PAID:
+            if by_buyer:
+                raise Forbidden(code="ask_the_place")
+            lines = s.lines.of(order.id)
+            if any(x.status == e.COMPLETED for x in lines):
+                raise Conflict(code="order_partly_fulfilled")
+            ship = shipping()
+            if order.shipment_id and ship is not None and not ship.cancel(there, order.shipment_id):
+                raise Conflict(code="shipment_left")
+            inventory.void(there, reference(order))
+            order.refund_due = order.total - order.refunded
+        with refusals():
+            order.status = rules.move_order(order.status, "cancel")
+        order.cancel_reason, order.cancelled_at, order.updated_at = reason, now(), now()
+        s.orders.save(order)
+        for line in s.lines.of(order.id):
+            if line.status != e.COMPLETED:
+                line.status = e.CANCELLED
+                s.lines.save(line)
+        there.emit(ev.OrderCancelled(order=order.id, container=order.container_id, buyer=order.buyer,
+                                     number=order.number, reason=reason, refund_due=str(order.refund_due)))
+    return order
+
+
+def expire(ctx: Context, order_id: Any) -> str:
+    """An order's time to be paid ran out: cancel it if nobody paid."""
+    order = store().orders.get(as_uuid(order_id))
+    if order is None or order.status != e.PLACED:
+        return "done"
+    if order.expires_at and now() < order.expires_at:
+        return "early"
+    try:
+        cancel(ctx, order, "It was not paid in time.", by_buyer=False)
+    except Conflict:
+        return "paid_in_part"
+    return "cancelled"
