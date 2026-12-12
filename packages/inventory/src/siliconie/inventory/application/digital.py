@@ -92,10 +92,12 @@ def add_keys(ctx: Context, deliverable_id: UUID, values: Any) -> int:
         raise Invalid(fields={"keys": "too_many" if isinstance(values, list) and values else "invalid"})
     at = now()
     keys = []
-    for v in values:
+    for i, v in enumerate(values):
         with refusals():
             value = rules.text(v, "keys", 500, required=True)
-        keys.append(e.Key(id=new_id(), deliverable_id=d.id, container_id=d.container_id, value=value, created_at=at))
+        # each a moment apart, so keys go out in the order given
+        keys.append(e.Key(id=new_id(), deliverable_id=d.id, container_id=d.container_id, value=value,
+                          created_at=at + timedelta(microseconds=i)))
     return store().keys.add_many(keys)
 
 
