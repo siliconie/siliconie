@@ -36,6 +36,7 @@ PACKAGES = {  # package -> its test settings
     "thread": "testproject.thread_settings",
     "realtime": "testproject.realtime_settings",
     "inventory": "testproject.inventory_settings",
+    "surfacing": "testproject.surfacing_settings",
     "http": "testproject.http_settings",
 }
 

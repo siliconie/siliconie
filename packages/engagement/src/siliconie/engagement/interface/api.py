@@ -46,3 +46,17 @@ def sticker_usable(ctx: Context, sticker_id: Any, place: UUID) -> bool:
 def sticker_links(sticker_ids: list[UUID]) -> dict[UUID, str]:
     """Short-lived links to stickers' pictures, by sticker id; a sticker that is gone is left out."""
     return stickers.links(stickers.find(sticker_ids))
+
+
+def following(person: UUID, target_type: str, limit: int = 500) -> list[str]:
+    """The targets of a type a person follows, such as the shops they follow."""
+    from ..application.ports import store
+
+    return [f.target_id for f in store().follows.all_by(person) if f.target_type == target_type][:limit]
+
+
+def bookmarked(person: UUID, target_type: str, limit: int = 200) -> list[str]:
+    """The targets of a type a person saved, newest first."""
+    from ..application.ports import store
+
+    return [b.target_id for b in store().bookmarks.by_person(person, None, limit, target_type=target_type)]

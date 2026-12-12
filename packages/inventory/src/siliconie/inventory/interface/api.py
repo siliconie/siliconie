@@ -36,6 +36,16 @@ def describe(item_id: UUID) -> dict[str, Any] | None:
     out = shapes.item(item, [v for v in variants if v.active], [], stock=False)
     out["place"] = item.container_id
     out["available"] = available([v.id for v in variants if v.active]) if item.tracked else None
+    path: list[str] = []
+    category, seen = item.category_id, set()
+    while category is not None and category not in seen and len(path) < 8:
+        seen.add(category)
+        found = s.categories.get(category)
+        if found is None:
+            break
+        path.insert(0, found.name)
+        category = found.parent_id
+    out["category_path"] = path  # the category's names, top first
     return out
 
 
