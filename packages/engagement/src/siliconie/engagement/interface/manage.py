@@ -62,8 +62,9 @@ class Upload:
 
 @command("engagement.sticker.upload", permission=STICKERS, audiences=AUDIENCES)
 def upload(ctx: Context, data: Upload) -> dict[str, Any]:
-    """Start uploading a sticker's picture (an image of at most 512 KB). Send its bytes as ``upload`` says, finish
-    it with ``storage.file.finish``, then add it with ``engagement.sticker.add``."""
+    """Start uploading a sticker's picture (an image of at most half a megabyte, unless the place sets its own limit
+    for ``engagement.sticker``). Send its bytes as ``upload`` says, finish a direct upload with
+    ``storage.file.finish``, then add it with ``engagement.sticker.add``."""
     f, target = stickers.upload(ctx, data.pack, data.name, data.content_type, data.size)
     return {"file": f, "upload": target}
 
