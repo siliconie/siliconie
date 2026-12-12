@@ -22,7 +22,7 @@ from siliconie.payments.interface.providers import MOBILE_MONEY
 
 from ..domain import pfm as f
 from ..domain import rules
-from .events import RequestFunded
+from .events import RequestClosed, RequestFunded
 from .paying import _entitled, find
 from .ports import now, refusals, store
 
@@ -337,6 +337,9 @@ def _close(there: Context, req: f.Request, state: str, reason: str) -> None:
     _close_shares(there, req)
     if req.answer_id is not None and req.parent_id is None:
         forms.payment_settled(there, req.answer_id, req.id, False)  # the answer may be given again
+    if req.purpose and req.parent_id is None:
+        there.emit(RequestClosed(request=req.id, container=req.container_id, requester=req.requester, state=state,
+                                 reason=reason, purpose=req.purpose, reference=req.reference))
 
 
 def _close_shares(there: Context, req: f.Request) -> None:

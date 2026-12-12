@@ -1,11 +1,12 @@
-"""An invoice from its link, for anyone holding it, signed in or not: see it, and pay it by mobile money or card."""
+"""An invoice from its link, for anyone holding it, signed in or not: see it, pay it by mobile money or card, or (signed
+in) ask others to pay it with Pay For Me."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, Limit, command, query
+from siliconie.kernel import Context, Limit, Unauthenticated, command, query
 
 from ..application import invoices, paying
 from ..application.ports import store
@@ -54,6 +55,25 @@ def pay(ctx: Context, data: Pay) -> dict[str, Any]:
 
 
 @dataclass
+class Ask:
+    token: str
+    amount: str | None = None  # empty: the whole balance
+    instalment: UUID | None = None
+    message: str = ""  # for the people asked
+
+
+@command("billing.public.ask", permission=LOOK, anonymous=True, limits=PAY_LIMIT)
+def ask(ctx: Context, data: Ask) -> dict[str, Any]:
+    """Ask others to pay the invoice, or part of it, with Pay For Me; you must be signed in. Share the request's
+    ``url``; the invoice shows the payment waiting until the request is paid, or closes without its goal."""
+    if ctx.actor.kind != "person":
+        raise Unauthenticated(code="sign_in_to_ask")
+    p, req = paying.ask_others(data.token, ctx.actor.id, amount=data.amount, instalment=data.instalment,
+                               message=data.message)
+    return {**shapes.payment(p), "request": req}
+
+
+@dataclass
 class Status:
     token: str
     payment: UUID
@@ -65,4 +85,4 @@ def payment(ctx: Context, data: Status) -> dict[str, Any]:
     return shapes.payment(paying.online_status(data.token, data.payment))
 
 
-OPERATIONS = [show, pay, payment]
+OPERATIONS = [show, pay, ask, payment]

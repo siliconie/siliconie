@@ -37,7 +37,9 @@ PAYMENT_STATUSES = (REPORTED, INITIATED, RECEIVED, VERIFIED, RECONCILED, FAILED,
 COUNTED = (RECEIVED, VERIFIED, RECONCILED)
 
 ONLINE = "online"
-METHODS = (ONLINE, "bank_transfer", "cash", "mobile_money", "cheque", "card_terminal", "other")
+PAY_FOR_ME = "pay_for_me"  # others paid it through a Pay For Me request
+BY_LINK = (ONLINE, PAY_FOR_ME)  # paid through the invoice's link, never recorded or reported by hand
+METHODS = (ONLINE, PAY_FOR_ME, "bank_transfer", "cash", "mobile_money", "cheque", "card_terminal", "other")
 
 ZERO = Decimal("0.00")
 

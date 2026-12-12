@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-billing"
-version = "0.1.0"
+version = "0.1.1"
 description = "Invoices a place issues: lines and taxes, instalment schedules, payments, reminders, paying online."
 readme = "README.md"
 license = "Apache-2.0"
@@ -16,6 +16,7 @@ dependencies = [
     "siliconie-identity>=0.1,<0.2",
     "siliconie-container>=0.1.1,<0.2",
     "siliconie-payments>=0.1.5,<0.2",
+    "siliconie-paylink>=0.1.7,<0.2",
     "siliconie-notifications>=0.1,<0.2",
 ]
 classifiers = [

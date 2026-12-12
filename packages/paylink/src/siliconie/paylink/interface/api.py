@@ -10,6 +10,10 @@
     def funded(ctx, event):
         if event.purpose == "subscriptions.plan": ...
 
+    @on("paylink.request.closed")  # it expired or was called off; everyone is refunded
+    def closed(ctx, event):
+        if event.purpose == "subscriptions.plan": ...
+
 ``there`` is the place the money goes to, as the system. The request follows the place's Pay For Me settings; it
 is refused with ``pay_for_me_off`` where they are off. Once funded, what it collected is the place's.
 """

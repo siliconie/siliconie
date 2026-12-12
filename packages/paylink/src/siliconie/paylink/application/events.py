@@ -20,4 +20,18 @@ class RequestFunded:
     reference: str = ""
 
 
-ALL = [RequestFunded]
+@event("paylink.request.closed")
+class RequestClosed:
+    """A Pay For Me request closed without its goal: it expired or was called off, and what was paid towards it is
+    being given back. Only for requests another package started, which it names by ``purpose`` and ``reference``."""
+
+    request: UUID
+    container: UUID
+    requester: UUID
+    state: str  # "expired" or "cancelled"
+    reason: str
+    purpose: str
+    reference: str
+
+
+ALL = [RequestFunded, RequestClosed]

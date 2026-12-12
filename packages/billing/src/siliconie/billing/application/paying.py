@@ -3,7 +3,9 @@
 The place records money it received (``received``), or a customer reports a payment they made, such as a bank
 transfer (``reported``), which the place then confirms. Paying online asks the payments package to collect the
 amount in the invoice's place, with the purpose ``billing.payment`` and the billing payment's id as reference;
-it starts ``initiated`` and becomes ``verified`` or ``failed`` as the payment does. Only counted payments
+it starts ``initiated`` and becomes ``verified`` or ``failed`` as the payment does. Asking others to pay opens
+a Pay For Me request with PayLink, which works the same way: the payment waits until the request is paid or closes.
+Only counted payments
 (received, verified, reconciled) lower what is owed.
 """
 from __future__ import annotations
@@ -15,6 +17,7 @@ from uuid import UUID
 
 from siliconie.kernel import Conflict, Context, NotFound, new_id, on
 from siliconie.kernel.isolation import system_context
+from siliconie.paylink.interface import api as paylink
 from siliconie.payments.interface import api as payments
 from siliconie.payments.interface.providers import MOBILE_MONEY
 
@@ -26,6 +29,7 @@ from .ports import now, refusals, require_entitled, store
 
 PURPOSE = "billing.payment"
 PAY = "billing.public.pay"
+PFM = "billing.invoice"  # Pay For Me requests for invoices; the reference is the waiting payment's id
 
 
 def _instalment(inv: e.Invoice, instalment_id: UUID | None) -> UUID | None:
@@ -71,7 +75,7 @@ def record(ctx: Context, invoice_id: UUID, value: Any, method: str, *, instalmen
     inv = s.invoices.locked(invoice_id)
     if inv is None or inv.container_id != ctx.container.id:
         raise NotFound(code="invoice_not_found")
-    if method == e.ONLINE:
+    if method in e.BY_LINK:
         raise Conflict(code="online_is_paid_online")
     p = _new(inv, value, method, e.RECEIVED, instalment=instalment, reference=reference, note=note,
              payer_name=payer_name, recorded_by=ctx.actor.id, received_at=received_at or now())
@@ -84,7 +88,7 @@ def report(ctx: Context, invoice_id: UUID, value: Any, method: str, *, instalmen
            reference: str = "", note: str = "") -> e.Payment:
     """The customer says they paid, such as by bank transfer. It does not count until the place confirms it."""
     inv = invoices.of_mine(ctx, invoice_id)
-    if method == e.ONLINE:
+    if method in e.BY_LINK:
         raise Conflict(code="online_is_paid_online")
     with system_context(inv.container_id) as there:
         inv = store().invoices.locked(inv.id)
@@ -202,7 +206,59 @@ def payment_failed(ctx: Context, event: Any) -> None:
             _follow(there, p, "failed", found.get("detail") or "")
 
 
-LISTENERS = [payment_succeeded, payment_failed]
+# -- Pay For Me -----------------------------------------------------------------
+
+def ask_others(token: str, person: UUID, *, amount: Any = None, instalment: UUID | None = None,
+               message: str = "") -> tuple[e.Payment, dict[str, Any]]:
+    """Ask others to pay an invoice, or part of it, with a Pay For Me request. The invoice shows a waiting payment
+    until the request is paid, when it counts, or closes without its goal, when it fails. Answers the payment and
+    the request: its slug and the address to share."""
+    inv = invoices.by_token(token)
+    with system_context(inv.container_id) as there:
+        require_entitled(there, PAY)
+        inv = store().invoices.locked(inv.id)
+        p = _new(inv, amount, e.PAY_FOR_ME, e.INITIATED, instalment=instalment, payer_name=inv.customer_name,
+                 payer=person)
+        title = f"Invoice {inv.number}"[:120]
+        req = paylink.ask(there, person, PFM, str(p.id), title=title, amount=p.amount, currency=inv.currency,
+                          message=message)
+        p.reference = str(req["slug"])[:120]
+        store().payments.save(p)
+        _announce(there, inv, p, "")
+    return store().payments.get(p.id), req
+
+
+def _asked(event: Any) -> e.Payment | None:
+    if getattr(event, "purpose", "") != PFM:
+        return None
+    try:
+        p = store().payments.get(UUID(event.reference))
+    except ValueError:
+        return None
+    return p if p is not None and p.status == e.INITIATED else None
+
+
+@on("paylink.request.funded")
+def request_funded(ctx: Context, event: Any) -> None:
+    """What the request collected is the place's: it counts on the invoice, even past what was still owed."""
+    p = _asked(event)
+    if p is not None:
+        with system_context(p.container_id) as there:
+            _move(there, p.id, e.VERIFIED, amount=Decimal(event.amount), received_at=now(), verified_at=now())
+
+
+@on("paylink.request.closed")
+def request_closed(ctx: Context, event: Any) -> None:
+    """The request expired or was called off: its contributors are refunded, and the invoice is still owed."""
+    p = _asked(event)
+    if p is not None:
+        with system_context(p.container_id) as there:
+            why = "The Pay For Me request expired." if event.state == "expired" else \
+                "The Pay For Me request was called off."
+            _move(there, p.id, e.FAILED, failure=why)
+
+
+LISTENERS = [payment_succeeded, payment_failed, request_funded, request_closed]
 
 
 def summary(ctx: Context) -> dict[str, Any]:

@@ -1,7 +1,7 @@
 from contextlib import ExitStack
 from datetime import date, timedelta
 
-from siliconie.kernel import Conflict, Invalid, NotFound, plugin, registry
+from siliconie.kernel import Conflict, Invalid, NotFound, Unauthenticated, plugin, registry
 from siliconie.kernel.testing import LayerTests
 
 from siliconie.billing.application import personal
@@ -202,6 +202,35 @@ class Payments(Base):
         self.assertEqual(started["status"], "initiated")
         self._settle(self.till.charges[0].id)
         self.assertEqual(self.manage("billing.invoice.show", {"id": inv["id"]})["status"], "paid")
+
+    def test_others_pay_an_invoice_through_pay_for_me(self):
+        self.as_system("kernel.settings.set", {"key": "paylink.pfm_enabled", "value": True}, container=self.org["id"])
+        inv = self.issued()
+        token = self.mine("billing.invoice.view", {"id": inv["id"]})["token"]
+        with self.assertRaises(Unauthenticated):
+            self.call("billing.public.ask", {"token": token})
+        asked = self.mine("billing.public.ask", {"token": token, "amount": "33000", "message": "Help me"})
+        self.assertEqual((asked["status"], asked["method"], asked["amount"]), ("initiated", "pay_for_me", "33000.00"))
+        slug = asked["request"]["slug"]
+        self.assertEqual(asked["reference"], slug)
+        page = self.call("paylink.pfm.public.show", {"slug": slug})
+        self.assertEqual((page["title"], page["target"]), (f"Invoice {inv['number']}", "33000.00"))
+        with self.assertRaises(Conflict):  # paid through the link, never recorded by hand
+            self.manage("billing.payment.record", {"invoice": inv["id"], "method": "pay_for_me"})
+        self.call("paylink.pfm.public.contribute", {"slug": slug, "phone": "0754000111", "amount": "20000"})
+        self.assertEqual(self.manage("billing.invoice.show", {"id": inv["id"]})["balance"], "133000.00")
+        self.call("paylink.pfm.public.contribute", {"slug": slug, "phone": "0754000222", "amount": "13000"})
+        shown = self.manage("billing.invoice.show", {"id": inv["id"]})
+        self.assertEqual((shown["status"], shown["balance"]), ("partially_paid", "100000.00"))
+        self.assertEqual(shown["payments"][0]["status"], "verified")
+
+        again = self.mine("billing.public.ask", {"token": token})
+        self.assertEqual(again["amount"], "100000.00")
+        self.mine("paylink.pfm.cancel", {"slug": again["request"]["slug"]})
+        shown = self.manage("billing.invoice.show", {"id": inv["id"]})
+        failed = next(p for p in shown["payments"] if p["id"] == again["id"])
+        self.assertEqual((failed["status"], failed["failure"]), ("failed", "The Pay For Me request was called off."))
+        self.assertEqual(shown["balance"], "100000.00")
 
     def _settle(self, payment_id):
         """The provider says the charge went through, as a callback would."""
