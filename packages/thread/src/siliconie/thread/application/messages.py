@@ -15,7 +15,7 @@ from siliconie.storage.interface import api as storage
 from ..domain import entities as e
 from ..domain import rules
 from . import events as ev
-from .ports import as_uuid, now, refusals, store
+from .ports import as_uuid, licensed, now, refusals, store
 from .threads import Access, open_thread, people_of, person_of
 
 PURPOSE = "thread.attachment"
@@ -52,7 +52,7 @@ def upload(ctx: Context, thread_id: Any, name: str, content_type: str, size: int
     """Start uploading an attachment for a thread the person may write in."""
     a = open_thread(ctx, thread_id)
     with refusals():
-        rules.may_post(a.thread, a.join())
+        _may_post(a.thread, a.join())
     with system_context(a.thread.container_id) as there:
         return storage.start(there, name, content_type, size, purpose=PURPOSE, person=person_of(ctx))
 
@@ -118,7 +118,7 @@ def send(ctx: Context, thread_id: Any, body: Any = "", attachments: list[dict[st
     a = open_thread(ctx, thread_id)
     me = a.join()
     with refusals():
-        rules.may_post(a.thread, me)
+        _may_post(a.thread, me)
         cid = rules.text(client_id, "client_id", e.CLIENT_ID_MAX)
     s = store()
     if cid:
@@ -187,7 +187,7 @@ def edit(ctx: Context, message_id: Any, body: Any, mentions: list[Any] | None = 
     a, msg = _message(ctx, message_id)
     with refusals():
         rules.may_edit(msg, person_of(ctx))
-        rules.may_post(a.thread, a.join())
+        _may_post(a.thread, a.join())
         has_files = bool(store().attachments.of_messages([msg.id]))
         said = rules.text(body, "body", e.BODY_MAX, required=not has_files)
     if said == msg.body and mentions is None:
@@ -274,7 +274,7 @@ def forward(ctx: Context, message_id: Any, to: Any) -> e.Message:
     there = open_thread(ctx, to)
     me = there.join()
     with refusals():
-        rules.may_post(there.thread, me)
+        _may_post(there.thread, me)
     if there.thread.container_id != a.thread.container_id:
         raise Conflict(code="other_place")  # a file stays in its place
     s = store()
@@ -379,3 +379,8 @@ def post_shared(ctx: Context, thread_id: UUID, person: UUID, target_type: str, t
     ctx.emit(ev.MessageSent(thread=msg.thread_id, message=msg.id, container=msg.container_id, seq=msg.seq,
                             kind=msg.kind, sender=person, preview=rules.preview(msg)))
     return msg
+
+
+def _may_post(thread: e.Thread, me: e.Participant | None) -> None:
+    licensed(thread.container_id)
+    rules.may_post(thread, me)

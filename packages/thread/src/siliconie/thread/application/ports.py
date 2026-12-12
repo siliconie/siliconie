@@ -7,7 +7,9 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Conflict, Contract, Invalid, Mode, NotFound, contract, registry
+from siliconie.kernel import Conflict, Contract, Invalid, Mode, NotEntitled, NotFound, contract, registry
+
+from siliconie.authority.interface import api as authority
 
 from ..domain.errors import Refused, Rejected
 from ..domain.repositories import Attachments, Messages, Participants, Threads
@@ -84,3 +86,9 @@ def refusals() -> Iterator[None]:
         raise Invalid(fields={exc.field: exc.code}) from None
     except Refused as exc:
         raise Conflict(code=exc.code) from None
+
+
+def licensed(place: UUID) -> None:
+    """Refuse new conversations and messages in a place whose licence does not include threads."""
+    if not authority.licensed(place, "thread"):
+        raise NotEntitled()

@@ -60,7 +60,11 @@ def revoke(ctx: Context, container_id: UUID, unwanted: Iterable[str]) -> list[UU
 
 
 def entitled(ctx: Any, operation: str) -> bool | None:
-    where = ctx.container
+    return holds(ctx.container, operation)
+
+
+def holds(where: ContainerRef, operation: str) -> bool | None:
+    """Whether a place may use an operation or a whole package; None where licences are not enforced."""
     if not resolve("authority.entitlements.enforced", where):
         return None
     if at_platform(where) or operation.split(".")[0] in CORE:

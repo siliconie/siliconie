@@ -14,7 +14,7 @@ from siliconie.container.interface import api as containers
 from ..domain import entities as e
 from ..domain import rules
 from . import events as ev
-from .ports import Subject, as_uuid, now, refusals, store, subject_of
+from .ports import Subject, as_uuid, licensed, now, refusals, store, subject_of
 
 MAX_WAIT = 25
 WAIT_STEP = 1.0
@@ -81,6 +81,7 @@ def _place(ctx: Context, place: Any) -> UUID:
     pid = as_uuid(place)
     if containers.container_of(pid) is None or not containers.is_member(ctx.actor.id, pid, through_ancestors=True):
         raise NotFound(code="place_not_found")
+    licensed(pid)
     return pid
 
 

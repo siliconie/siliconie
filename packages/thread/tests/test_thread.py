@@ -197,6 +197,26 @@ class Groups(Base):
         g = self.call("thread.group.create", {"title": "Staff", "place": org["id"]}, token=boss_token)
         self.assertEqual(g["place"], org["id"])
 
+    def test_a_place_needs_the_thread_licence_where_licences_are_enforced(self):
+        from siliconie.authority.application import entitlements
+        from siliconie.kernel import NotEntitled
+
+        boss, boss_token, org = self.owner("Boss")
+        g = self.call("thread.group.create", {"title": "Staff", "place": org["id"]}, token=boss_token)
+        self.call("kernel.settings.set", {"key": "authority.entitlements.enforced", "value": True},
+                  token=boss_token, container=org["id"], audience="manage")
+        registry.one("kernel.cache").clear()
+        with self.assertRaises(NotEntitled):
+            self.call("thread.group.create", {"title": "More", "place": org["id"]}, token=boss_token)
+        with self.assertRaises(NotEntitled):
+            self.send(g, token=boss_token)
+        with self.captureOnCommitCallbacks(execute=True):
+            with system_context(self.root.id) as ctx:
+                entitlements.put(ctx, org["id"], ["thread"])
+        registry.one("kernel.cache").clear()
+        self.send(g, token=boss_token)
+        self.call("thread.group.create", {"title": "More", "place": org["id"]}, token=boss_token)
+
     def test_moderators_pin_and_delete_others_messages(self):
         g = self.group()
         said = self.send(g, "Rules", token=self.juma_token)

@@ -19,7 +19,7 @@ from uuid import UUID
 
 from siliconie.kernel import Context
 
-from ..application import access, ownership
+from ..application import access, entitlements, ownership
 from ..application.ports import ref, store, now
 
 
@@ -99,3 +99,9 @@ def owned_ids(ctx: Context, permission: str) -> dict[str, list[str]]:
 def roles_of(person_id: UUID, container_id: UUID) -> list[str]:
     """The codes of the roles a person holds in a container, counting those held above it within reach."""
     return list(access.access(person_id, ref(container_id), now()).inside.roles)
+
+
+def licensed(container_id: UUID, package: str) -> bool:
+    """Whether a place may use a package (or one operation of it): always where licences are not enforced, at the
+    platform's root and for the core packages; otherwise when the place or one above it holds its key."""
+    return entitlements.holds(ref(container_id), package) is not False

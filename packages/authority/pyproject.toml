@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-authority"
-version = "0.1.1"
+version = "0.1.2"
 description = "Who may do what, where: roles, assignments, ownership and entitlements."
 readme = "README.md"
 license = "Apache-2.0"
