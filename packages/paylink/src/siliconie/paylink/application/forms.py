@@ -57,3 +57,11 @@ def form_payment_failed(ctx: Context, event: Any) -> None:
 
 
 LISTENERS = [form_payment_succeeded, form_payment_failed]
+
+
+def methods(ctx: Context) -> set[str]:
+    """What a form's pay question may offer here: Pay For Me only while the place takes requests."""
+    taken = {"mobile_money", "card"}
+    if pfm.policy(ctx).enabled:
+        taken.add("pay_for_me")
+    return taken

@@ -4,7 +4,7 @@ from uuid import UUID
 
 from django.utils import timezone
 
-from siliconie.kernel import Conflict, registry
+from siliconie.kernel import Conflict, Invalid, registry
 from siliconie.paylink.application import pfm as app
 from siliconie.paylink.infrastructure.models import Request
 from siliconie.kernel.isolation import system_context
@@ -144,6 +144,16 @@ class OthersPay(PaylinkTestCase):
     def answer_of(self, response_id):
         rows = self.as_boss("form.response.list", {"id": self.form["id"]})["items"]
         return next(r for r in rows if r["id"] == response_id)
+
+    def test_a_place_without_pay_for_me_cannot_offer_it(self):
+        self.as_system("kernel.settings.set", {"key": "paylink.pfm_enabled", "value": False},
+                       container=self.org["id"])
+        copy = self.as_boss("form.form.create", {"title": "Fees"})
+        fee = {**QUESTIONS[1], "config": {"amount": "15000", "methods": ["mobile_money", "pay_for_me"]}}
+        self.as_boss("form.form.save", {"id": copy["id"], "revision": 0, "sections": [], "questions": [fee]})
+        with self.assertRaises(Invalid) as caught:
+            self.as_boss("form.form.publish", {"id": copy["id"]})
+        self.assertEqual(caught.exception.fields, {"questions.fee": "pay_method_unavailable"})
 
     def test_others_pay_and_the_answer_is_paid(self):
         out = self.ask()

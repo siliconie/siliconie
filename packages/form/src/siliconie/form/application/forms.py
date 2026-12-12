@@ -96,8 +96,12 @@ def publish(ctx: Context, form_id: UUID) -> Form:
         questions.check_publishable(form.questions)
         rules.check_settings(form)
         pay = questions.pay_question(questions.questions_of(form.questions))
-        if pay is not None and collector() is None:
-            raise Rejected(f"questions.{pay.id}", "pay_unavailable")
+        if pay is not None:
+            taker = collector()
+            if taker is None:
+                raise Rejected(f"questions.{pay.id}", "pay_unavailable")
+            if set(pay.config.get("methods") or []) - taker.methods(ctx):
+                raise Rejected(f"questions.{pay.id}", "pay_method_unavailable")
     current = store().versions.get(form.id, form.version) if form.version else None
     fresh = current is None or not rules.same_questions(current.sections, current.questions, form.sections,
                                                         form.questions)

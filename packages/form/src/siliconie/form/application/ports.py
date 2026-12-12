@@ -49,6 +49,11 @@ class Collector(Contract):
         ``payment_settled`` with the request's id."""
         raise NotImplementedError
 
+    def methods(self, ctx: Any) -> set[str]:
+        """The ways of paying the place (``ctx``) can take now, from ``mobile_money``, ``card`` and
+        ``pay_for_me``. A form whose pay question offers any other cannot be published."""
+        return {"mobile_money", "card", "pay_for_me"}
+
 
 def collector() -> Collector | None:
     return next(iter(registry.active("form.collector")), None)

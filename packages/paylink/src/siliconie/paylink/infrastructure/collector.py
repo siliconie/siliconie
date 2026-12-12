@@ -22,3 +22,6 @@ class PayQuestions(Collector):
                    ) -> dict[str, Any]:
         return forms.ask_others(ctx, response=response, amount=amount, currency=currency, title=title,
                                 message=message)
+
+    def methods(self, ctx: Any) -> set[str]:
+        return forms.methods(ctx)

@@ -79,6 +79,8 @@ FIELD_MESSAGES = {
     "pay_methods_invalid": _("Offer mobile money, card, Pay For Me, or any of them."),
     "pay_once": _("A form may ask for one payment."),
     "pay_unavailable": _("Nothing here can take payments, so this form cannot ask for one."),
+    "pay_method_unavailable": _("This place cannot take one of the ways of paying offered: Pay For Me must be "
+                                "turned on in its settings."),
     "answer_payment_expected": _("Please say how you will pay."),
     "answer_pay_method_not_offered": _("This way of paying is not offered."),
     "answer_amount_expected": _("Please give an amount to pay."),
