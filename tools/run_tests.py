@@ -35,6 +35,7 @@ PACKAGES = {  # package -> its test settings
     "engagement": "testproject.engagement_settings",
     "thread": "testproject.thread_settings",
     "realtime": "testproject.realtime_settings",
+    "inventory": "testproject.inventory_settings",
     "http": "testproject.http_settings",
 }
 
