@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-kernel"
-version = "0.3.1"
+version = "0.3.2"
 description = "The pipeline every operation runs through: contracts, settings, audit, events and jobs."
 readme = "README.md"
 license = "Apache-2.0"

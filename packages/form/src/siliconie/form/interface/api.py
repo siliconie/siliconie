@@ -38,6 +38,28 @@ def response(form_id: UUID, response_id: UUID) -> dict[str, Any] | None:
             "submitted_at": found.submitted_at}
 
 
+def answer(response_id: UUID) -> dict[str, Any] | None:
+    """Any answer, wherever it is: its form and the form's title, its place, and who gave it (None when anonymous).
+    None when there is no such answer."""
+    from siliconie.kernel.isolation import system_context
+
+    with system_context():
+        home = store().responses.home(response_id)
+    if home is None:
+        return None
+    form_id, place = home
+    with system_context(place):
+        found, form = store().responses.get(form_id, response_id), store().forms.get(form_id)
+    if found is None or form is None:
+        return None
+    return {"id": found.id, "form": form.id, "form_title": form.title, "container": place,
+            "respondent": found.respondent_id, "submitted_at": found.submitted_at}
+
+
+RESOURCE = forms.RESOURCE  # the resource answers are read on: form.response.read on ("form.form", form id)
+ANSWERS_READ = "form.response.read"
+
+
 PURPOSE = "form.answer"  # the purpose a collector gives the payments it asks for
 
 

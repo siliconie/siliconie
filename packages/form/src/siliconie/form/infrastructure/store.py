@@ -92,6 +92,10 @@ class Responses(_Repository):
     def by(self, form_id: UUID, respondent: UUID) -> e.Response | None:
         return self._one(m.Response.objects.filter(form_id=form_id, respondent_id=respondent).order_by("id"))
 
+    def home(self, response_id: UUID) -> tuple[UUID, UUID] | None:
+        found = m.Response.across.filter(id=response_id).values_list("form_id", "container_id").first()
+        return None if found is None else (found[0], found[1])
+
     def find(self, response_id: UUID) -> e.Response | None:
         return self._one(m.Response.objects.filter(id=response_id))
 

@@ -30,6 +30,17 @@ from .settings import Settings, declared
 _NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
+@dataclass(frozen=True)
+class Integration:
+    """Plugins and listeners a package adds only where another package is installed: ``module`` (a dotted path)
+    is imported then, and its ``PLUGINS`` and ``LISTENERS`` are registered. So a package can work with another
+    without needing it, such as thread carrying conversations about form answers."""
+
+    package: str
+    module: str
+    version: str = ""  # the other package's versions it works with, such as ">=0.1.5,<0.2"
+
+
 @dataclass
 class Manifest:
     name: str
@@ -58,6 +69,7 @@ class Manifest:
     field_messages: Mapping[str, Any] = field(default_factory=dict)
     # What each of its permissions lets people do, for people choosing what to give (gettext_lazy).
     permission_labels: Mapping[str, Any] = field(default_factory=dict)
+    integrations: Sequence[Integration] = ()  # what it adds where other packages are installed
 
 
 installed: dict[str, Manifest] = {}
@@ -198,6 +210,25 @@ def load_installed() -> None:
         if isinstance(manifest, Manifest):
             install(manifest)
     check_requirements()
+    integrate()
+
+
+def integrate() -> None:
+    """Register each installed package's integrations with the other packages that are installed too."""
+    from .versions import satisfies
+
+    for manifest in list(installed.values()):
+        for link in manifest.integrations:
+            if not link.module.startswith(f"siliconie.{manifest.name}."):
+                raise ConfigurationError(f"{manifest.name}: the integration {link.module!r} is not its own")
+            other = installed.get(link.package)
+            if other is None or (link.version and not satisfies(other.version, link.version)):
+                continue
+            module = import_module(link.module)
+            for cls in getattr(module, "PLUGINS", ()):
+                registry.register(cls)
+            for fn in getattr(module, "LISTENERS", ()):
+                events.listen(fn)
 
 
 def about(manifest: Manifest, *, version: bool = False) -> dict[str, Any]:

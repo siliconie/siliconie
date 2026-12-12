@@ -14,19 +14,19 @@ from .errors import (ConfigurationError, Conflict, Forbidden, Invalid, KernelErr
 from .events import deliver, event, on
 from .ids import new_id
 from .operations import Limit, command, query
-from .packages import Manifest
+from .packages import Integration, Manifest
 from .personal import PersonalData
 from .pipeline import Request, Response, authorize, execute, visible
 from .relations import Relation
 from .refs import ANONYMOUS, SYSTEM, ActorRef, ContainerRef, ResourceRef
 from .settings import (CONTAINER, PLATFORM, Bool, Choice, Duration, Json, Many, Number, SecretRef, Settings, Text)
 
-__version__ = "0.3.1"
+__version__ = "0.3.2"
 
 __all__ = [
     "ALLOW", "ANONYMOUS", "Address", "Template", "CONTAINER", "DENY", "PLATFORM", "SYSTEM", "ActorRef", "Bool", "Choice", "ConfigurationError",
     "Conflict", "ContainerRef", "Context", "Contract", "Credentials", "Decision", "Duration", "Forbidden", "Download", "Inbound", "Incoming", "Transfer", "Upload", "Invalid",
-    "Json", "KernelError", "push", "Limit", "Limited", "Manifest", "Many", "Mode", "NotEntitled", "NotFound", "Number",
+    "Json", "KernelError", "push", "Limit", "Limited", "Integration", "Manifest", "Many", "Mode", "NotEntitled", "NotFound", "Number",
     "Audience", "Page", "PersonalData", "Relation", "Role", "Request", "ResourceRef", "Response", "SecretRef", "Settings", "Text", "Unauthenticated", "authorize", "command",
     "contract", "current", "deliver", "event", "execute", "installed", "new_id", "on", "plugin", "query", "registry",
     "visible", "allowed", "can", "paginate", "page_of", "message_text", "field_text", "in_language",

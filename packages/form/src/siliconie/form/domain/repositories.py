@@ -30,6 +30,9 @@ class Versions(Protocol):
 class Responses(Protocol):
     def get(self, form_id: UUID, response_id: UUID) -> Response | None: ...
     def by(self, form_id: UUID, respondent: UUID) -> Response | None: ...
+    def home(self, response_id: UUID) -> tuple[UUID, UUID] | None:
+        """An answer's form and place, wherever it is (system only)."""
+
     def find(self, response_id: UUID) -> Response | None:
         """A response of this place, whatever its form."""
     def latest(self, form_id: UUID, respondent: UUID) -> Response | None:

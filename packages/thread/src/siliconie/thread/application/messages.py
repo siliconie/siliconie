@@ -398,5 +398,6 @@ def post_shared(ctx: Context, thread_id: UUID, person: UUID, target_type: str, t
 
 
 def _may_post(thread: e.Thread, me: e.Participant | None) -> None:
-    licensed(thread.container_id)
+    if thread.kind != e.SUBJECT:  # a subject's thread comes with its subject, which its own package licenses
+        licensed(thread.container_id)
     rules.may_post(thread, me)

@@ -2,7 +2,7 @@ from django.test import SimpleTestCase
 
 from siliconie.kernel import ConfigurationError, Limited, NotFound, Invalid
 from siliconie.kernel.models import AuditRecord
-from siliconie.kernel.packages import Manifest, check_requirements, installed
+from siliconie.kernel.packages import Integration, Manifest, check_requirements, installed, integrate
 from siliconie.kernel.testing import KernelTestCase
 from siliconie.kernel.versions import satisfies
 
@@ -25,6 +25,21 @@ class Versions(SimpleTestCase):
                 check_requirements()
         finally:
             del installed["needy"]
+
+
+    def test_an_integration_loads_only_with_the_other_package(self):
+        # A module that does not exist: importing it would fail, so it must not be imported.
+        installed["linked"] = Manifest(name="linked", version="1.0", integrations=[
+            Integration("absent", "siliconie.linked.with_absent"),
+            Integration("kernel", "siliconie.linked.with_new_kernel", ">=99")])
+        try:
+            integrate()
+            installed["linked"] = Manifest(name="linked", version="1.0",
+                                           integrations=[Integration("kernel", "siliconie.other.module")])
+            with self.assertRaises(ConfigurationError):  # only its own modules
+                integrate()
+        finally:
+            del installed["linked"]
 
 
 class PerContainer(KernelTestCase):

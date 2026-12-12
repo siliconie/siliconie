@@ -13,7 +13,7 @@ requires-python = ">=3.12"
 keywords = ["siliconie", "supporting", "communication.chat", "conversations", "messages", "groups", "attachments", "voice",
             "read-receipts"]
 dependencies = [
-    "siliconie-kernel>=0.3.1,<0.4",
+    "siliconie-kernel>=0.3.2,<0.4",
     "siliconie-identity>=0.1,<0.2",
     "siliconie-container>=0.1.5,<0.2",
     "siliconie-authority>=0.1.2,<0.2",

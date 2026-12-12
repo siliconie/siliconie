@@ -476,3 +476,41 @@ class AttachmentLimits(Base):
         self.assertEqual(caught.exception.fields, {"attachments": "wrong_kind"})
         sent = self.send(t, "", attachments=[{"file": doc}])
         self.assertEqual(sent["attachments"][0]["kind"], "document")
+
+
+class FormAnswers(Base):
+    def setUp(self):
+        super().setUp()
+        from siliconie.thread.infrastructure.answers import FormAnswers as Answers
+
+        stack = ExitStack()
+        stack.enter_context(registry.use("thread.subject", Answers()))
+        self.addCleanup(stack.close)
+        self.boss, self.boss_token, self.org = self.owner("Boss")
+        form = self.as_boss("form.form.create", {"title": "Registration"})
+        self.as_boss("form.form.save", {"id": form["id"], "revision": 0, "questions": [
+            {"id": "name", "type": "short_text", "label": "Your name", "required": True}]})
+        self.form = self.as_boss("form.form.publish", {"id": form["id"]})
+
+    def as_boss(self, operation, data=None):
+        return self.call(operation, data, token=self.boss_token, container=self.org["id"])
+
+    def answer(self, token):
+        return self.call("form.fill.submit", {"id": self.form["id"], "version": self.form["version"],
+                                              "answers": {"name": "Asha"}}, token=token, container=self.org["id"])
+
+    def test_the_form_owner_and_whoever_answered_talk_about_the_answer(self):
+        answer = self.answer(self.asha_token)
+        rid = answer["id"] if "id" in answer else answer["response"]["id"]
+        opened = self.as_(self.boss_token, "thread.subject.open", {"subject_type": "form.response", "subject_id": rid})
+        self.assertEqual(opened["title"], "Registration")
+        self.send(opened, "Thanks! Can you bring your ID?", token=self.boss_token)
+        mine = self.as_(self.asha_token, "thread.subject.open", {"subject_type": "form.response", "subject_id": rid})
+        self.assertEqual(mine["id"], opened["id"])
+        self.send(mine, "Yes, I will.")
+        said = self.as_(self.asha_token, "thread.messages", {"id": opened["id"]})
+        self.assertEqual([m["body"] for m in said["items"]][-2:], ["Thanks! Can you bring your ID?", "Yes, I will."])
+        with self.assertRaises(NotFound):  # neither answered nor reads the answers
+            self.as_(self.juma_token, "thread.subject.open", {"subject_type": "form.response", "subject_id": rid})
+        with self.assertRaises(NotFound):
+            self.as_(self.juma_token, "thread.show", {"id": opened["id"]})
