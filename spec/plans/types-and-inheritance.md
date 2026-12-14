@@ -1,6 +1,6 @@
 # Types and inheritance: packages as classes
 
-Status: proposal, nothing built. Written 2026-12-14.
+Status: step 1 (kernel) built in kernel 0.3.3; the rest is proposed. Written 2026-12-14.
 
 ## Why
 
@@ -56,7 +56,8 @@ TYPES = {
 }
 ```
 
-- A type's name is unique across the platform. A subtype's name is its own; its full path (`actor/person`) is derived.
+- A type's name is unique across the platform. A dotted name starts with its package's name (`device.tracker`); a
+  name with no dot (`person`) is free to any package but still unique.
 - `ACTOR_KINDS` and any other fixed list of kinds go away: the valid kinds are the installed subtypes. Kinds that
   need no package (`anonymous`, `system`) stay built in.
 - `siliconie_check` (and CI's `check_metadata`) fail when a declared parent is missing, when a cycle appears, or when a
@@ -120,7 +121,8 @@ additive changes inside a major version.
 
 ## Rules that keep it healthy
 
-1. **Two levels at most**: a base and its subtypes. No subtype of a subtype without a written reason.
+1. **Any depth.** A type may extend a subtype, to any depth (`actor` > `device` > `device.tracker`). Hooks resolve
+   up the whole line, nearest first; traits, events and permissions are inherited along it.
 2. **Prefer traits to extending.** Extend only when the thing truly *is a* kind of the base: a vessel is an asset; a
    shipment is not a kind of document, it *has* documents.
 3. **Keep bases small.** A base holds only what every subtype needs. When in doubt, it belongs in a subtype or a trait.
@@ -211,13 +213,24 @@ Engagement targets, thread subjects and surfacing sources already work this way 
    inventory directly).
 5. `agent` and `device`, when the AI and tracking work needs them.
 
-## Questions
+## Decisions
 
-1. **Package names.** Should the actor subtypes be separate packages (`person`, `service`, `agent`, `device`,
-   `organisation`) or subtypes inside one `actor` package with optional ones split out? Recommendation: `person` and
-   `organisation` inside `actor` at first (every platform needs them), `service`, `agent` and `device` as their own
-   packages.
-2. **Handles.** Keep one handle namespace across every actor kind (as today), or one per kind? Recommendation: one
-   across all, so `@name` always means one actor.
-3. **Container.** Recast `container` as a base now (step 3), or leave it until a second kind needs its own data?
-   Recommendation: declare the kinds now, add subtype tables only when a kind needs them.
+1. **Packages.** `person` and `organisation` are subtypes inside the `actor` package (every platform needs them);
+   `service`, `agent` and `device` are their own packages.
+2. **Handles.** One handle namespace across every actor kind, so `@name` always means one actor.
+3. **Container.** Declare the existing kinds as types now; add a subtype table only when a kind needs its own data.
+4. **Depth.** No limit on depth (rule 1).
+
+## What the kernel has (step 1)
+
+- `siliconie.kernel.hierarchy`: `TypeSpec` and the `types` registry (`lineage`, `is_a`, `kinds`, `descendants`,
+  `hooks`, `resolve`, `traits`, `implementers`, `covering`, `actor_kinds`).
+- `Manifest.types`, `Manifest.implements`, `Manifest.permission_parents`, checked once every package and integration
+  is loaded: parents exist and are required, no circles, parent versions match, concrete types supply their hooks,
+  declared traits have plug-ins.
+- `@event(..., extends=...)`: an event that is a kind of another subclasses it, and the base's listeners hear it.
+- `authorize` and `visible` try a permission and then those it falls under.
+- `ActorRef` accepts the kernel's own kinds and the concrete subtypes of `actor`; the old fixed kinds while no
+  package declares `actor`.
+- `TypeConformance` in `siliconie.kernel.conformance` for bases to extend and subtypes to run.
+- `about()` lists a package's types and traits.

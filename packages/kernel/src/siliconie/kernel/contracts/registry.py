@@ -128,6 +128,10 @@ class Registry:
     def one(self, name: str) -> Any:
         return self.active(name)[0]
 
+    def instance(self, name: str, plugin_name: str) -> Contract:
+        """One plug-in of a contract by name, made once."""
+        return self._instance(name, plugin_name)
+
     def _instance(self, name: str, plugin_name: str) -> Contract:
         key = (name, plugin_name)
         if key not in self._instances:

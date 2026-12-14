@@ -239,3 +239,50 @@ class AuthorizerConformance(Conformance):
     def test_it_never_allows_what_it_does_not_know(self) -> None:
         decision = self.subject.decide(_ctx(), "conformance.unknown.permission", None)
         self.assertTrue(decision is None or not decision.allowed)
+
+
+class TypeConformance:
+    """The checks every subtype passes, at any depth. A base package subclasses it with its own behaviour tests
+    (``ActorConformance``); a subtype package mixes that into a test case and names itself:
+
+        class PersonConforms(ActorConformance, TestCase):
+            base = "actor"
+            subtype = "person"
+
+    It checks the subtype is declared under the base, is something that can be made, supplies a plug-in for every
+    hook on its way up (its own or an ancestor's), and has a plug-in for every trait it says it implements.
+    ``hook(contract)`` gives the subtype's plug-in for a hook, for the base's own tests to call."""
+
+    base: str = ""
+    subtype: str = ""
+
+    def hook(self, contract: str) -> Any:
+        from .hierarchy import types
+
+        found = types.resolve(contract, self.subtype)
+        if found is None:
+            raise AssertionError(f"no plug-in of {contract} serves {self.subtype!r} or a type it extends")
+        return found
+
+    def test_type_is_declared_under_its_base(self) -> None:
+        from .hierarchy import types
+
+        found = types.get(self.subtype)
+        self.assertIsNotNone(found, f"no installed package declares the type {self.subtype!r}")  # type: ignore
+        self.assertTrue(types.is_a(self.subtype, self.base),  # type: ignore[attr-defined]
+                        f"{self.subtype!r} does not extend {self.base!r}")
+        self.assertIn(self.subtype, types.kinds(self.base),  # type: ignore[attr-defined]
+                      f"{self.subtype!r} is abstract: nothing can be made of it")
+
+    def test_type_supplies_every_hook(self) -> None:
+        from .hierarchy import types
+
+        for contract in types.hooks(self.subtype):
+            self.hook(contract)
+
+    def test_type_serves_every_trait(self) -> None:
+        from .hierarchy import types
+
+        for trait in types.traits(self.subtype):
+            self.assertIsNotNone(types.resolve(trait, self.subtype),  # type: ignore[attr-defined]
+                                 f"{self.subtype!r} implements {trait!r}, but no plug-in serves it")

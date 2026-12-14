@@ -16,7 +16,8 @@ class Describe(KernelTestCase):
         create = self.ops()["sample.note.create"]
         self.assertEqual(create["input"], {
             "type": "object", "additionalProperties": False, "required": ["title"],
-            "properties": {"title": {"type": "string"}, "fail": {"type": "boolean", "default": False}},
+            "properties": {"title": {"type": "string"}, "fail": {"type": "boolean", "default": False},
+                       "pinned": {"type": "boolean", "default": False}},
         })
         self.assertEqual(create["kind"], "command")
         self.assertEqual(create["permission"], "sample.note.create")

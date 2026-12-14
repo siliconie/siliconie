@@ -70,6 +70,12 @@ class Manifest:
     # What each of its permissions lets people do, for people choosing what to give (gettext_lazy).
     permission_labels: Mapping[str, Any] = field(default_factory=dict)
     integrations: Sequence[Integration] = ()  # what it adds where other packages are installed
+    # Types (siliconie.kernel.hierarchy): the types it owns, which may extend other packages' types; the traits
+    # (contracts) its types implement; and which of its permissions fall under another's, so whoever holds the
+    # other holds its too (a subtype's permission under its base's).
+    types: Sequence[Any] = ()  # hierarchy.TypeSpec
+    implements: Mapping[str, Sequence[str]] = field(default_factory=dict)  # type -> trait contract names
+    permission_parents: Mapping[str, str] = field(default_factory=dict)  # own permission -> the one it falls under
 
 
 installed: dict[str, Manifest] = {}
@@ -121,6 +127,15 @@ def install(manifest: Manifest) -> None:
         for p in role.permissions:
             if p not in permissions:
                 raise ConfigurationError(f"{manifest.name}: the role {role.name!r} names {p!r}, which it does not declare")
+    for p in manifest.permission_parents:
+        if p not in permissions:
+            raise ConfigurationError(f"{manifest.name}: it puts {p!r} under another permission, "
+                                     f"but does not declare it")
+    owned_types = {spec.name for spec in manifest.types}
+    for type_name in manifest.implements:
+        if type_name not in owned_types:
+            raise ConfigurationError(f"{manifest.name}: it says {type_name!r} implements traits, but {type_name!r} "
+                                     f"is not one of its types")
     for rel in manifest.relations:
         _owned(manifest, rel.resource, "resource")
         for p in rel.permissions:
@@ -166,6 +181,10 @@ def install(manifest: Manifest) -> None:
 
         for item in manifest.personal_data:
             personal_data.declare(item)
+    if manifest.types or manifest.implements or manifest.permission_parents:
+        from .hierarchy import declare_all
+
+        declare_all(manifest.name, manifest.types, manifest.implements, manifest.permission_parents)
     installed[manifest.name] = manifest
 
 
@@ -211,6 +230,15 @@ def load_installed() -> None:
             install(manifest)
     check_requirements()
     integrate()
+    check_types()
+
+
+def check_types() -> None:
+    """Check the type tree and inherited events once every package and integration is in."""
+    from .hierarchy import types
+
+    types.check({m.name: m.requires for m in installed.values()})
+    events.check()
 
 
 def integrate() -> None:
@@ -241,6 +269,10 @@ def about(manifest: Manifest, *, version: bool = False) -> dict[str, Any]:
                            "tags": list(manifest.tags), "links": dict(manifest.links),
                            # a container can be licensed for it: it has operations, and is not always on
                            "licensable": manifest.tier not in ("kernel", "core") and bool(manifest.commands)}
+    if manifest.types:
+        out["types"] = [{"name": s.name, "extends": s.extends or None, "abstract": s.abstract,
+                         "implements": sorted(manifest.implements.get(s.name, ())), "summary": s.summary}
+                        for s in manifest.types]
     if version:
         out["version"] = manifest.version
     return out

@@ -17,14 +17,19 @@ from .errors import ConfigurationError
 from .schema import dump
 
 
-def event(name: str, *, version: int = 1):
-    """Declare an event class. The class becomes a frozen dataclass."""
+def event(name: str, *, version: int = 1, extends: str = ""):
+    """Declare an event class. The class becomes a frozen dataclass.
+
+    ``extends`` names a base event this one is a kind of, such as ``person.created`` extending ``actor.created``.
+    The class must subclass the base's class, so it carries every base field, and listeners of the base hear it
+    too, as an instance of the base."""
 
     def mark(cls: type) -> type:
-        if not dataclasses.is_dataclass(cls):
+        if not dataclasses.is_dataclass(cls) or "__dataclass_fields__" not in cls.__dict__:
             cls = dataclasses.dataclass(frozen=True, kw_only=True)(cls)
         cls.event_name = name  # type: ignore[attr-defined]
         cls.event_version = version  # type: ignore[attr-defined]
+        cls.event_extends = extends  # type: ignore[attr-defined]
         return cls
 
     return mark
@@ -69,8 +74,41 @@ class Events:
     def type(self, name: str) -> type | None:
         return self._types.get(name)
 
+    def lineage(self, name: str) -> list[str]:
+        """The event and the events it extends, nearest first."""
+        out: list[str] = []
+        current = name
+        while current and current not in out:
+            out.append(current)
+            cls = self._types.get(current)
+            current = getattr(cls, "event_extends", "") if cls is not None else ""
+        return out
+
     def listeners(self, name: str) -> list[Callable[..., Any]]:
-        return list(self._listeners.get(name, []))
+        """Who hears the event: its own listeners, then those of every event it extends."""
+        out: list[Callable[..., Any]] = []
+        for n in self.lineage(name):
+            for fn in self._listeners.get(n, []):
+                if fn not in out:
+                    out.append(fn)
+        return out
+
+    def check(self) -> None:
+        """Every event that extends another names one that is declared, and subclasses its class."""
+        for name, cls in self._types.items():
+            base = getattr(cls, "event_extends", "")
+            if not base:
+                continue
+            parent = self._types.get(base)
+            if parent is None:
+                raise ConfigurationError(f"the event {name!r} extends {base!r}, which no installed package declares")
+            if not issubclass(cls, parent):
+                raise ConfigurationError(f"the event {name!r} extends {base!r}, so its class must subclass "
+                                         f"{parent.__qualname__}")
+            line = self.lineage(name)
+            last = self._types.get(line[-1])
+            if getattr(last, "event_extends", "") in line:
+                raise ConfigurationError(f"the events {' > '.join(line)} extend one another in a circle")
 
     def names(self) -> list[str]:
         return sorted(self._types)

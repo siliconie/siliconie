@@ -201,7 +201,25 @@ def _limit(ctx: Context, op: Operation, request: Request) -> None:
 
 
 def authorize(ctx: Context, permission: str, resource: ResourceRef | None = None) -> Decision:
-    """Ask every active authorizer. Any refusal wins; if nobody allows, the answer is no."""
+    """Ask every active authorizer. Any refusal wins; if nobody allows, the answer is no.
+
+    A permission that falls under another (a subtype's under its base's: the manifest's ``permission_parents``)
+    is also granted to whoever holds the one above it: each is tried in turn, nearest first, and the first one
+    allowed wins. If none is, the refusal for the permission itself is raised."""
+    from .hierarchy import types
+
+    chain = types.covering(permission)
+    first: Forbidden | None = None
+    for p in chain:
+        try:
+            return _authorize_one(ctx, p, resource)
+        except Forbidden as exc:
+            first = first or exc
+    assert first is not None
+    raise first
+
+
+def _authorize_one(ctx: Context, permission: str, resource: ResourceRef | None) -> Decision:
     allowed: Decision | None = None
     for authorizer in registry.active("kernel.authorizer"):
         decision = authorizer.decide(ctx, permission, resource)
@@ -222,7 +240,19 @@ def authorize(ctx: Context, permission: str, resource: ResourceRef | None = None
 
 
 def visible(ctx: Context, permission: str, rows: Any) -> Any:
-    """Narrow a query's rows to those every active authorizer lets this actor see."""
+    """Narrow a query's rows to those every active authorizer lets this actor see. For a permission under
+    another, the nearest one the actor holds decides."""
+    from .hierarchy import types
+
+    chain = types.covering(permission)
+    if len(chain) > 1:
+        for p in chain:
+            try:
+                _authorize_one(ctx, p, None)
+            except Forbidden:
+                continue
+            permission = p
+            break
     for authorizer in registry.active("kernel.authorizer"):
         rows = authorizer.filter(ctx, permission, rows)
     return rows

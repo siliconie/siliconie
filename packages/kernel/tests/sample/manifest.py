@@ -2,8 +2,11 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from siliconie.kernel import (CONTAINER, Audience, Role, Template, PLATFORM, Bool, Conflict, Context, Duration, Limit, Manifest, Number,
-                              Page, PersonalData, ResourceRef, Settings, Text, can, command, event, on, paginate, query, visible)
+from typing import ClassVar
+
+from siliconie.kernel import (CONTAINER, Audience, Role, Template, PLATFORM, Bool, Conflict, Context, Contract, Duration, Limit,
+                              Manifest, Mode, Number, Page, PersonalData, ResourceRef, Settings, Text, TypeSpec, can,
+                              command, contract, event, on, paginate, plugin, query, visible)
 
 from .models import Note, Seen
 
@@ -14,10 +17,59 @@ class NoteCreated:
     title: str
 
 
+@event("sample.note.pinned", extends="sample.note.created")
+class NotePinned(NoteCreated):
+    """A kind of note created: listeners of sample.note.created hear it too."""
+
+    pinned_by: UUID
+
+
+# Types: shape (abstract) > polygon (abstract) > square, and shape > circle. Shapes supply sample.shape_kind;
+# polygon's plug-in serves square too, as a method is inherited. Every shape is drawable.
+
+@contract
+class ShapeKind(Contract):
+    name = "sample.shape_kind"
+    mode = Mode.ALL
+    type: ClassVar[str] = ""
+
+    def corners(self) -> int:
+        raise NotImplementedError
+
+
+@plugin("polygon")
+class PolygonKind(ShapeKind):
+    type = "sample.polygon"
+
+    def corners(self) -> int:
+        return 4
+
+
+@plugin("circle")
+class CircleKind(ShapeKind):
+    type = "sample.circle"
+
+    def corners(self) -> int:
+        return 0
+
+
+@contract
+class Drawable(Contract):
+    name = "sample.drawable"
+    mode = Mode.ALL
+    type: ClassVar[str] = ""
+
+
+@plugin("shape")
+class DrawShape(Drawable):
+    type = "sample.shape"
+
+
 @dataclass
 class NewNote:
     title: str
     fail: bool = False
+    pinned: bool = False
 
 
 @dataclass
@@ -29,7 +81,10 @@ class NoteId:
 def create_note(ctx: Context, data: NewNote) -> dict:
     note = Note.objects.create(title=data.title, created_by=ctx.actor.id)
     ctx.changed("title", resource=note.id)
-    ctx.emit(NoteCreated(note=note.id, title=note.title))
+    if data.pinned:
+        ctx.emit(NotePinned(note=note.id, title=note.title, pinned_by=ctx.actor.id))
+    else:
+        ctx.emit(NoteCreated(note=note.id, title=note.title))
     if data.fail:
         raise Conflict(code="sample_failure")
     return {"id": note.id, "title": note.title}
@@ -39,6 +94,12 @@ def create_note(ctx: Context, data: NewNote) -> dict:
          audiences=["member", "manage"])
 def delete_note(ctx: Context, data: NoteId) -> None:
     Note.objects.get(id=data.id).delete()
+
+
+@command("sample.note.archive", permission="sample.note.archive", resource="sample.note", audiences=["member"])
+def archive_note(ctx: Context, data: NoteId) -> dict:
+    """Falls under sample.note.delete: whoever may delete a note may archive it."""
+    return {"archived": Note.objects.filter(id=data.id).exists()}
 
 
 @command("sample.boom", permission="sample.boom")
@@ -92,10 +153,19 @@ manifest = Manifest(
     name="sample",
     version="0.0.1",
     requires={"kernel": ">=0.1"},
-    commands=[create_note, delete_note, list_notes, ping, boom],
-    events=[NoteCreated],
+    commands=[create_note, delete_note, archive_note, list_notes, ping, boom],
+    events=[NoteCreated, NotePinned],
     listeners=[remember],
-    permissions=["sample.note.create", "sample.note.delete", "sample.note.read", "sample.ping", "sample.boom"],
+    permissions=["sample.note.create", "sample.note.delete", "sample.note.archive", "sample.note.read",
+                 "sample.ping", "sample.boom"],
+    permission_parents={"sample.note.archive": "sample.note.delete"},
+    contracts=[ShapeKind, Drawable],
+    plugins=[PolygonKind, CircleKind, DrawShape],
+    types=[TypeSpec("sample.shape", abstract=True, hooks="sample.shape_kind", summary="Something with an outline"),
+           TypeSpec("sample.polygon", extends="sample.shape", abstract=True),
+           TypeSpec("sample.square", extends="sample.polygon", parent_version=1),
+           TypeSpec("sample.circle", extends="sample.shape")],
+    implements={"sample.shape": ["sample.drawable"]},
     settings=settings,
     audiences=[Audience("partner", "Partners", description="Outside organisations a container works with.")],
     roles=[Role("member", "member", ["sample.note.create", "sample.note.read"]),
