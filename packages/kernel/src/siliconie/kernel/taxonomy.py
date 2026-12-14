@@ -25,7 +25,7 @@ TIERS = {
     INTEGRATION: "Connects an outside service",
 }
 # Only the framework's own packages may call themselves kernel or core.
-FOUNDATION = {"kernel": KERNEL, "identity": CORE, "container": CORE, "authority": CORE}
+FOUNDATION = {"kernel": KERNEL, "actor": CORE, "identity": CORE, "container": CORE, "authority": CORE}
 
 CATEGORIES: dict[str, tuple[str, dict[str, str]]] = {
     "foundation": ("Foundation", {"runtime": "Runtime", "identity": "Identity", "structure": "Structure",

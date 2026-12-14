@@ -7,7 +7,7 @@ to do next, so you can start without reading the whole codebase. Written 2026-12
 
 | Folder (all under `D:\apps\siliconie`) | What | Git |
 | --- | --- | --- |
-| `framework` | The Siliconie Framework: 29 Python/Django packages under `packages/` | GitHub `siliconie/siliconie`, `main`, CI on push |
+| `framework` | The Siliconie Framework: 30 Python/Django packages under `packages/` | GitHub `siliconie/siliconie`, `main`, CI on push |
 | `alpha` | Alpha: the platform backend (`backend/`) and its staff web app (`web/`) | local only |
 | `form` | Siliconie Form: form builder app, own backend + web, same database as Alpha | local only |
 | `alphapay` | AlphaPay: payment links, Pay For Me, subscriptions, invoices; own small backend + web, same database | local only |
@@ -27,14 +27,15 @@ Plans live in `framework/spec/plans/`:
 
 | Group | Packages |
 | --- | --- |
-| Core | `kernel` (0.3.3), `identity`, `container`, `authority`, `http`, `realtime` |
+| Core | `kernel` (0.3.4), `actor` (0.1.0), `identity`, `container`, `authority`, `http`, `realtime` |
 | Files and messages | `storage` (+ `local_disk`, `s3_store`), `notifications` (+ `firebase_push`, `smtp_mail`) |
 | Money | `payments` (+ providers `azampay`, `selcom`, `vodacom`, `flutterwave`, `gateway`), `finance`, `paylink`, `subscriptions`, `billing` |
 | People and content | `form`, `engagement`, `thread` |
 | Market | `inventory`, `surfacing`, `commerce`, `logistics` |
 
 Every package has the same shape: `src/siliconie/<name>/{domain,application,infrastructure,interface}`,
-`manifest.py`, `messages.py` (Swahili + English texts), `migrations/`, `tests/`. To learn the pattern, read one
+`manifest.py`, `messages.py` (English texts for error codes; the only Swahili catalogue is the kernel's
+`locale/sw`, and manifest templates carry their own Swahili), `migrations/`, `tests/`. To learn the pattern, read one
 small recent package end to end: `billing` or `logistics`.
 
 ### Apps
@@ -68,7 +69,7 @@ sys.exit(subprocess.run(sys.argv[1:], env=env).returncode)
 ```bash
 cd /d/apps/siliconie/framework
 PY="$(pwd -W)/.venv/Scripts/python.exe"; W=<path to your with_pg.py>
-"$PY" $W "$PY" tools/run_tests.py kernel        # one package; no argument = all 29 (~4 min)
+"$PY" $W "$PY" tools/run_tests.py kernel        # one package; no argument = all 30 (~4 min)
 "$PY" tools/check_metadata.py                    # manifests: summaries, categories, tags
 "$PY" tools/compile_messages.py --check          # message texts compile and agree across packages
 "$PY" -m pyflakes packages/<name>/src packages/<name>/tests
@@ -141,7 +142,8 @@ Everything below is committed. The framework is pushed and CI passed on 06dfc29.
 | Engagement (reactions, ratings, follows, bookmarks, mentions, reports, stickers), thread (direct, group, subject threads, attachments), realtime (WebSocket over Channels) | Done; tried with two people |
 | Storage limits for each kind of upload | Done |
 | Inventory, surfacing (search, feeds, storefronts), commerce (cart, orders, returns, reviews), logistics (carriers, zones, riders, shipments, tracking) | Done; Alpha Market tried end to end, payments recorded by hand |
-| Kernel types and inheritance (`siliconie.kernel.hierarchy`) | Done in 0.3.3; no real package declares types yet |
+| Kernel types and inheritance (`siliconie.kernel.hierarchy`) | Done in 0.3.3 |
+| `actor` base package (step 1 of section 5) | Done; nothing installs it yet but its own tests and `all_settings` |
 
 ### The kernel's type system, in short
 
@@ -180,7 +182,18 @@ Where things are today, in `packages/identity/src/siliconie/identity/`:
 
 Suggested steps, each one committed with all tests passing:
 
-1. **New package `packages/actor`**, requires `kernel >=0.3.3`. Declares:
+1. **Done.** New package `packages/actor` (0.1.0, kernel 0.3.4 so `actor` may be in the core tier). What
+   differs from the sketch below: events must start with the package's name, so the kind events are
+   `actor.person.created` and `actor.organisation.created` (both extend `actor.created`); `service` is declared
+   in `actor` for now, because once `actor` is declared the legacy kinds stop being accepted and identity's
+   service accounts act as `service`; `agent` is not declared (nothing makes agent actors). The handle table is
+   `actor_handle` (actor id, no owner kind), new and empty: identity still uses `identity_handle` until step 3.
+   Hooks: `can_sign_in`, `on_create`, `created` (the event to emit), `describe`, `on_archive`, `on_erase`,
+   `personal_data`. An organisation keeps `represents_kind` and `represents` in `actor_organisation`; its
+   `ActorSummary.kind` is `organisation`, where identity's said `container`, so step 3 maps it.
+   Operations: `actor.show`, `actor.search` (members), `actor.list`, `actor.archive`, `actor.restore` (platform).
+   The original sketch:
+   **New package `packages/actor`**, requires `kernel >=0.3.3`. Declares:
    - `TypeSpec("actor", abstract=True, hooks="actor.kind")`, `TypeSpec("person", extends="actor")`,
      `TypeSpec("organisation", extends="actor")`;
    - contract `actor.kind` (Mode.ALL, `type: ClassVar[str]`) with hooks `can_sign_in()`, `describe(ids)`,
