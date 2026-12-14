@@ -22,7 +22,7 @@ from .signin import set_password
 
 
 def me(ctx: Context) -> Person:
-    person = store().people.get(ctx.actor.id) if ctx.actor.kind == "person" else None
+    person = store().people.get(ctx.actor.id) if ctx.actor.is_a("person") else None
     if person is None:
         raise Forbidden(code="person_required")
     return person

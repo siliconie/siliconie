@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-storage"
-version = "0.1.1"
+version = "0.1.2"
 description = "Files kept for people and places, in whichever storage providers are installed: disk, S3 and more."
 readme = "README.md"
 license = "Apache-2.0"
@@ -12,7 +12,7 @@ license-files = ["LICENSE"]
 requires-python = ">=3.12"
 keywords = ["siliconie", "supporting", "content.files", "uploads"]
 dependencies = [
-    "siliconie-kernel>=0.3,<0.4",
+    "siliconie-kernel>=0.3.5,<0.4",
     "siliconie-identity>=0.1,<0.2",
     "siliconie-container>=0.1.1,<0.2",
 ]

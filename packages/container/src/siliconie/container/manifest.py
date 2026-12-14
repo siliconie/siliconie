@@ -42,7 +42,7 @@ manifest = Manifest(
     tags=["workspaces", "organisations", "membership", "invitations", "templates"],
     links=LINKS,
     version=__version__,
-    requires={"kernel": ">=0.3,<0.4", "identity": ">=0.1,<0.2"},
+    requires={"kernel": ">=0.3.5,<0.4", "identity": ">=0.1,<0.2"},
     contracts=[Store, TemplateRequirement, MemberGuard, RoleGuard],
     plugins=[DjangoStore, StoredDirectory],
     commands=[*member.OPERATIONS, *manage.OPERATIONS, *platform.OPERATIONS],

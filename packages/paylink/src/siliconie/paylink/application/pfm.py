@@ -61,7 +61,7 @@ def _policy_of(there: Context, req: f.Request) -> f.Policy:
 
 
 def _person(ctx: Context) -> UUID:
-    if ctx.actor.kind != "person":
+    if not ctx.actor.is_a("person"):
         raise Conflict(code="sign_in_to_contribute")
     return ctx.actor.id
 

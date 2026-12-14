@@ -164,7 +164,11 @@ manifest = Manifest(
     types=[TypeSpec("sample.shape", abstract=True, hooks="sample.shape_kind", summary="Something with an outline"),
            TypeSpec("sample.polygon", extends="sample.shape", abstract=True),
            TypeSpec("sample.square", extends="sample.polygon", parent_version=1),
-           TypeSpec("sample.circle", extends="sample.shape")],
+           TypeSpec("sample.circle", extends="sample.shape"),
+           # Actors: the kernel accepts only the kinds installed packages declare below ``actor``. A platform
+           # gets them from the actor package; the kernel's own tests declare the least they need here.
+           TypeSpec("actor", abstract=True, summary="Anyone or anything that acts"),
+           TypeSpec("person", extends="actor", summary="A human")],
     implements={"sample.shape": ["sample.drawable"]},
     settings=settings,
     audiences=[Audience("partner", "Partners", description="Outside organisations a container works with.")],

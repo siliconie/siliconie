@@ -106,7 +106,7 @@ def _log(ctx: Context, sub: e.Subscription, action: str, detail: dict | None = N
     with refusals():
         text = rules.note(note, "note", 1000)
     store().actions.add(e.Action(id=new_id(), container_id=sub.container_id, subscription_id=sub.id,
-                                 actor=ctx.actor.id if ctx.actor.kind == "person" else None, action=action,
+                                 actor=ctx.actor.id if ctx.actor.is_a("person") else None, action=action,
                                  detail=detail or {}, note=text, created_at=now()))
 
 
@@ -117,7 +117,7 @@ def cancel(ctx: Context, subscription_id: UUID, *, reason: str = "", at_period_e
         if at_period_end:
             subscribing.at_period_end(sub, True)
         else:
-            subscribing.cancel(ctx, sub, "by_manager", ctx.actor.id if ctx.actor.kind == "person" else None)
+            subscribing.cancel(ctx, sub, "by_manager", ctx.actor.id if ctx.actor.is_a("person") else None)
     _log(ctx, sub, "cancel_at_period_end" if at_period_end else "cancel", note=reason)
     return sub
 

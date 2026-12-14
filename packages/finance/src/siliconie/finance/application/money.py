@@ -50,7 +50,7 @@ def _request(ctx: Context, kind: str, account_id: UUID, memo: str) -> Request:
         memo = rules.clean_memo(memo)
     books.ensure(ctx)
     r = Request(id=new_id(), container_id=ctx.container.id, kind=kind, account_id=account_id, memo=memo,
-                created_by=ctx.actor.id if ctx.actor.kind == "person" else None, created_at=now())
+                created_by=ctx.actor.id if ctx.actor.is_a("person") else None, created_at=now())
     store().requests.add(r)
     return r
 

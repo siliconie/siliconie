@@ -42,7 +42,7 @@ class Pay:
 
 
 def person_of(ctx: Context) -> UUID:
-    if ctx.actor.kind != "person":
+    if not ctx.actor.is_a("person"):
         raise Conflict(code="sign_in_to_subscribe")
     return ctx.actor.id
 

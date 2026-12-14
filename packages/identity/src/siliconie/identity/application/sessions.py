@@ -52,7 +52,7 @@ def end_sessions(person_id: UUID, *, keep: UUID | None = None) -> int:
 
 
 def session_of(actor: ActorRef) -> UUID | None:
-    if actor.kind == "person" and actor.proof.startswith("session:"):
+    if actor.is_a("person") and actor.proof.startswith("session:"):
         return UUID(actor.proof.removeprefix("session:"))
     return None
 
@@ -137,10 +137,10 @@ class AssuranceAuthorizer(Authorizer):
 
     def decide(self, ctx: Any, permission: str, resource: Any) -> Decision | None:
         actor, s = ctx.actor, store()
-        if actor.kind == "person" and ctx.audience and permission not in STEP_UP:
+        if actor.is_a("person") and ctx.audience and permission not in STEP_UP:
             if actor.assurance < needed_assurance(ctx):
                 return SECOND_FACTOR_REQUIRED
-        if actor.kind == "service":
+        if actor.is_a("service"):
             home = s.service_accounts.get(actor.id)
             if home is None or home.container_id not in ctx.container.path:
                 return OUTSIDE_CONTAINER
@@ -148,7 +148,7 @@ class AssuranceAuthorizer(Authorizer):
             key = s.api_keys.get(key_id) if key_id else None
             if key is not None and not in_scope(permission, key.scopes):
                 return OUTSIDE_SCOPE
-        token_id = _proved_by(actor, "token") if actor.kind == "person" else None
+        token_id = _proved_by(actor, "token") if actor.is_a("person") else None
         if token_id is not None:
             if permission in NEVER_WITH_A_TOKEN:
                 return NOT_WITH_A_TOKEN

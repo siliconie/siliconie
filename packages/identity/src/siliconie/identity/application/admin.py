@@ -100,7 +100,7 @@ def find_person(ctx: Context, identifier: str) -> UUID | None:
 
 def not_yourself(ctx: Context, person_id: UUID) -> None:
     """Staff do not act on their own account through staff tools: they use their own account's operations."""
-    if ctx.actor.kind == "person" and ctx.actor.id == person_id:
+    if ctx.actor.is_a("person") and ctx.actor.id == person_id:
         raise Forbidden(code="not_on_yourself")
 
 

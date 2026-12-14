@@ -126,7 +126,7 @@ def create_plan(ctx: Context, code: str, name: str, price: Any, *, currency: str
     with refusals():
         p = e.Plan(id=new_id(), container_id=_place(ctx), code=rules.code(code), name="", price=rules.price(price),
                    currency=rules.currency(currency or ctx.settings("payments.currency") or "TZS"),
-                   created_by=ctx.actor.id if ctx.actor.kind == "person" else None, created_at=at, updated_at=at)
+                   created_by=ctx.actor.id if ctx.actor.is_a("person") else None, created_at=at, updated_at=at)
         p = _shape(ctx, p, {"name": name, **fields})
     if store().plans.by_code(p.container_id, p.code) is not None:
         raise Conflict(code="plan_code_taken")

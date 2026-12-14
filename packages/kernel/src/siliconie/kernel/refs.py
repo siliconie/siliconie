@@ -5,11 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from uuid import UUID
 
-# The kinds the kernel accepted before actor kinds became types. Kept for code that imports it; the kinds a
-# platform accepts now come from siliconie.kernel.hierarchy: the kernel's own and the installed subtypes of
-# ``actor`` (these, while no package declares ``actor``).
-ACTOR_KINDS = frozenset({"person", "service", "agent", "system", "anonymous"})
-
 
 @dataclass(frozen=True, slots=True)
 class ActorRef:
@@ -28,6 +23,12 @@ class ActorRef:
             raise ValueError(f"unknown actor kind {self.kind!r}")
         if (self.id is None) != (self.kind == "anonymous"):
             raise ValueError("only the anonymous actor has no id")
+
+    def is_a(self, base: str) -> bool:
+        """Whether this actor's kind is ``base`` or a kind below it, such as ``actor.is_a("person")``."""
+        from .hierarchy import types
+
+        return types.is_a(self.kind, base)
 
     @property
     def anonymous(self) -> bool:

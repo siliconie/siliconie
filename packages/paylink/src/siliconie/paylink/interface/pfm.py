@@ -126,7 +126,7 @@ def contribute(ctx: Context, data: Contribute) -> dict[str, Any]:
     """Pay towards a request as yourself, also where guests may not."""
     return shapes.for_contributor(*pfm.contribute(
         data.slug, data.phone, data.amount, network=data.network, name=data.name, message=data.message,
-        anonymous=data.anonymous, person=ctx.actor.id if ctx.actor.kind == "person" else None,
+        anonymous=data.anonymous, person=ctx.actor.id if ctx.actor.is_a("person") else None,
         method=data.method, payer=data.payer, return_url=data.return_url))
 
 

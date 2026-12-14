@@ -16,7 +16,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Conflict, Context, Invalid, NotFound, jobs, new_id
+from siliconie.kernel import Conflict, Context, Invalid, NotFound, jobs, new_id, types
 
 from ..domain import entities as e
 from ..domain import rules
@@ -30,7 +30,7 @@ MAX_MINUTES = 7 * 24 * 60
 
 def _actor(ctx: Context) -> UUID | None:
     actor = getattr(ctx, "actor", None)
-    return actor.id if actor is not None and getattr(actor, "kind", "person") == "person" else None
+    return actor.id if actor is not None and types.is_a(getattr(actor, "kind", "person"), "person") else None
 
 
 def _tracked(ctx: Context, variant_id: UUID) -> tuple[e.Item, e.Variant]:

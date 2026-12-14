@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-payments"
-version = "0.1.6"
+version = "0.1.7"
 description = "Money taken in, paid out and refunded through the installed providers, with a ledger of money held."
 readme = "README.md"
 license = "Apache-2.0"
@@ -12,7 +12,7 @@ license-files = ["LICENSE"]
 requires-python = ">=3.12"
 keywords = ["siliconie", "supporting", "payments", "payments.mobile_money", "payments.payouts", "webhooks", "ledger"]
 dependencies = [
-    "siliconie-kernel>=0.3,<0.4",
+    "siliconie-kernel>=0.3.5,<0.4",
     "siliconie-identity>=0.1,<0.2",
     "siliconie-container>=0.1.1,<0.2",
 ]

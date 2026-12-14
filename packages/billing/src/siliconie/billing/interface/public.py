@@ -23,7 +23,7 @@ class ByToken:
 
 
 def _person(ctx: Context) -> Any:
-    return ctx.actor.id if ctx.actor.kind == "person" else None
+    return ctx.actor.id if ctx.actor.is_a("person") else None
 
 
 @query("billing.public.show", permission=LOOK, anonymous=True, limits=LOOK_LIMIT)
@@ -65,7 +65,7 @@ class Pay:
 def pay(ctx: Context, data: Pay) -> dict[str, Any]:
     """Pay the invoice, or part of it. A mobile payer confirms on their phone; a card payer goes to ``next_url``.
     Follow it with ``billing.public.payment``."""
-    person = ctx.actor.id if ctx.actor.kind == "person" else None
+    person = ctx.actor.id if ctx.actor.is_a("person") else None
     p, next_url = paying.pay_online(data.token, data.phone, amount=data.amount, instalment=data.instalment,
                                     network=data.network, method=data.method, name=data.name, payer=data.payer,
                                     return_url=data.return_url, person=person)

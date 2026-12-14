@@ -40,7 +40,7 @@ def post(ctx: Context, lines: list[Line], memo: str = "", on: date | None = None
         memo = rules.clean_memo(memo)
     e = Entry(id=new_id(), container_id=ctx.container.id, number=book.next_number, date=on or ctx.now.date(),
               memo=memo, lines=lines, source=source, source_ref=source_ref, reverses=reverses,
-              created_by=ctx.actor.id if ctx.actor.kind == "person" else None, created_at=now())
+              created_by=ctx.actor.id if ctx.actor.is_a("person") else None, created_at=now())
     s.entries.add(e)
     book.next_number += 1
     s.books.save(book)

@@ -16,7 +16,7 @@ PERMISSIONS = [OWN]
 
 
 def me(ctx: Context) -> UUID:
-    if ctx.actor.kind != "person":
+    if not ctx.actor.is_a("person"):
         raise Forbidden(code="person_required")
     return ctx.actor.id
 

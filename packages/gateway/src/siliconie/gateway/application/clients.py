@@ -26,7 +26,7 @@ def put(ctx: Context, account_id: UUID, permissions: list[str] | None = None) ->
     if "gateway.read" not in chosen:
         chosen.insert(0, "gateway.read")  # a client always sees what it did
     c = Client(container_id=ctx.container.id, account_id=account_id, name=account["name"], permissions=chosen,
-               added_by=ctx.actor.id if ctx.actor.kind == "person" else None, created_at=now())
+               added_by=ctx.actor.id if ctx.actor.is_a("person") else None, created_at=now())
     store().clients.put(c)
     return c
 
@@ -45,7 +45,7 @@ class ClientAuthorizer(Authorizer):
     """Allows a listed client system its gateway permissions in its place. No opinion otherwise."""
 
     def decide(self, ctx: Any, permission: str, resource: Any):
-        if ctx.actor.kind != "service" or permission not in CLIENT_PERMISSIONS:
+        if not ctx.actor.is_a("service") or permission not in CLIENT_PERMISSIONS:
             return None
         found = store().clients.get(ctx.container.id, ctx.actor.id)
         if found is None or permission not in found.permissions:

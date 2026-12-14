@@ -153,10 +153,11 @@ class Tree(SimpleTestCase):
 
 
 class ActorKinds(SimpleTestCase):
-    def test_legacy_kinds_until_actor_is_declared(self):
+    def test_only_the_kernels_own_kinds_until_actor_is_declared(self):
         t = Types(Registry())
-        self.assertTrue(t.is_actor_kind("person"))
+        self.assertEqual(t.actor_kinds(), frozenset({"anonymous", "system"}))
         self.assertTrue(t.is_actor_kind("system"))
+        self.assertFalse(t.is_actor_kind("person"))
         self.assertFalse(t.is_actor_kind("device"))
 
     def test_actor_subtypes_become_the_kinds(self):
@@ -169,10 +170,12 @@ class ActorKinds(SimpleTestCase):
         self.assertEqual(t.actor_kinds(), frozenset({"anonymous", "system", "person", "device", "device.tracker"}))
         self.assertTrue(t.is_actor_kind("device.tracker"))
         self.assertFalse(t.is_actor_kind("actor"))  # abstract
-        self.assertFalse(t.is_actor_kind("service"))  # no longer, once actor is declared
+        self.assertFalse(t.is_actor_kind("service"))  # no package declares it here
 
     def test_actor_ref_uses_the_installed_kinds(self):
-        self.assertEqual(ActorRef(new_id(), "person").kind, "person")  # no actor package here: the old kinds
+        person = ActorRef(new_id(), "person")  # the sample package declares actor > person
+        self.assertTrue(person.is_a("person") and person.is_a("actor"))
+        self.assertFalse(ActorRef(new_id(), "system").is_a("person"))
         with self.assertRaises(ValueError):
             ActorRef(new_id(), "device")
 
@@ -186,7 +189,7 @@ class Installed(SimpleTestCase):
         self.assertTrue(installed_types.implements("sample.square", "sample.drawable"))
         out = about(installed["sample"])
         self.assertEqual([t["name"] for t in out["types"]],
-                         ["sample.shape", "sample.polygon", "sample.square", "sample.circle"])
+                         ["sample.shape", "sample.polygon", "sample.square", "sample.circle", "actor", "person"])
         self.assertEqual(out["types"][0]["implements"], ["sample.drawable"])
 
     def test_an_event_hears_the_events_that_extend_it(self):

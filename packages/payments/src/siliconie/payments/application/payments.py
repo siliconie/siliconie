@@ -46,7 +46,7 @@ def currency_of(ctx: Context, given: str = "") -> str:
 
 
 def _person(ctx: Context) -> UUID | None:
-    return ctx.actor.id if ctx.actor.kind == "person" else None
+    return ctx.actor.id if ctx.actor.is_a("person") else None
 
 
 def _record(ctx: Context, kind: str, amount: Any, currency: str, method: str, account: str, network: str, *,

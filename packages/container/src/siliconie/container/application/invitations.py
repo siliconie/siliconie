@@ -8,7 +8,7 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Address, Conflict, Context, NotFound, new_id
+from siliconie.kernel import Address, Conflict, Context, NotFound, new_id, types
 from siliconie.kernel.delivery import send
 
 from siliconie.identity.interface import api as identity
@@ -39,7 +39,7 @@ def create(ctx: Context, container: Container, *, type: str, email: str = "", in
     with refusals():
         if type == ACTOR and invitee is None and handle.strip():
             held = identity.holder_of(handle.strip().lstrip("@").lower())
-            if held is None or held.kind != "person":
+            if held is None or held.kind not in types.kinds("person"):
                 raise Rejected("handle", "unknown")
             invitee = held.id
         if type not in INVITATION_TYPES:
@@ -55,7 +55,7 @@ def create(ctx: Context, container: Container, *, type: str, email: str = "", in
             email = ""
         if type == ACTOR:
             found = identity.actor(invitee) if invitee else None
-            if found is None or found.kind != "person":
+            if found is None or found.kind not in types.kinds("person"):
                 raise Rejected("invitee", "unknown")
             m = s.memberships.get(container.id, invitee)
             if m is not None and m.active:

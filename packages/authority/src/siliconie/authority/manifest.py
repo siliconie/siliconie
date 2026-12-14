@@ -38,7 +38,7 @@ manifest = Manifest(
     tags=["rbac", "rebac", "roles", "ownership", "entitlements"],
     links=LINKS,
     version=__version__,
-    requires={"kernel": ">=0.3,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2"},
+    requires={"kernel": ">=0.3.5,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2"},
     commands=[*member.OPERATIONS, *manage.OPERATIONS, *platform.OPERATIONS],
     events=events.ALL,
     listeners=LISTENERS,

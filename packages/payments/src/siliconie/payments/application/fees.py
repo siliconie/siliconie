@@ -39,7 +39,7 @@ def put(ctx: Context, direction: str, *, provider: str = "", method: str = "", c
     with refusals():
         rule = f.clean(f.FeeRule(id=new_id(), direction=direction, provider=provider, method=method,
                                  currency=rules.clean_currency(currency) if currency else "", container_id=place,
-                                 updated_by=ctx.actor.id if ctx.actor.kind == "person" else None,
+                                 updated_by=ctx.actor.id if ctx.actor.is_a("person") else None,
                                  updated_at=now()), percent, flat, least, most)
     return store().fees.put(rule)
 

@@ -33,9 +33,6 @@ _NAME = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$")
 
 # Actor kinds the kernel knows without any package: nobody, and the kernel itself.
 BUILT_IN_ACTORS = frozenset({"anonymous", "system"})
-# Actor kinds accepted while no package declares the ``actor`` type, so platforms keep working while identity
-# moves onto it. Once ``actor`` is declared, every other kind must be one of its installed subtypes.
-LEGACY_ACTORS = frozenset({"person", "service", "agent"})
 ACTOR = "actor"
 
 
@@ -201,17 +198,13 @@ class Types:
     # Actors ------------------------------------------------------------------------------------------------
 
     def actor_kinds(self) -> frozenset[str]:
-        """The actor kinds this platform accepts: the kernel's own, and the concrete subtypes of ``actor`` (or, while
-        no package declares ``actor``, the kinds the kernel used to fix)."""
-        if ACTOR not in self._types:
-            return BUILT_IN_ACTORS | LEGACY_ACTORS
+        """The actor kinds this platform accepts: the kernel's own, and the concrete types below ``actor`` that
+        installed packages declare (the actor package declares the base, person and organisation)."""
         return BUILT_IN_ACTORS | frozenset(self.kinds(ACTOR))
 
     def is_actor_kind(self, kind: str) -> bool:
         if kind in BUILT_IN_ACTORS:
             return True
-        if ACTOR not in self._types:
-            return kind in LEGACY_ACTORS
         found = self._types.get(kind)
         return found is not None and not found.spec.abstract and self.is_a(kind, ACTOR)
 

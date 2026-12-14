@@ -79,7 +79,7 @@ def post(ctx: Context, key: str, kind: str, currency: str, lines: list[tuple[g.A
             written.append(g.Line(a.id, amount, balances[a.id]))
     posting = g.Posting(id=new_id(), key=key, kind=kind, currency=currency, lines=written, container_id=place,
                         payment_id=payment, reverses=reverses, reference=reference[:100], memo=memo[:200],
-                        created_by=ctx.actor.id if ctx.actor.kind in ("person", "service") else None,
+                        created_by=ctx.actor.id if (ctx.actor.is_a("person") or ctx.actor.is_a("service")) else None,
                         created_at=now())
     ledger.write(posting, balances)
     return posting
@@ -126,7 +126,7 @@ def in_custody(place: UUID) -> bool:
 
 
 def set_custody(ctx: Context, place: UUID, held_: bool) -> None:
-    store().ledger.set_custody(place, held_, ctx.actor.id if ctx.actor.kind == "person" else None)
+    store().ledger.set_custody(place, held_, ctx.actor.id if ctx.actor.is_a("person") else None)
 
 
 def took(ctx: Context, p: Payment) -> g.Posting | None:

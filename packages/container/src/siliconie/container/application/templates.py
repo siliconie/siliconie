@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, KernelError, NotFound, field_text, message_text, new_id
+from siliconie.kernel import Context, KernelError, NotFound, field_text, message_text, new_id, types
 
 from siliconie.identity.interface import api as identity
 
@@ -260,7 +260,7 @@ def build_for(ctx: Context, code: str, *, owner: UUID | None, name: str = "", sl
     t = get(code)
     if owner is not None:
         found = identity.actor(owner)
-        if found is None or found.kind != "person":
+        if found is None or found.kind not in types.kinds("person"):
             with refusals():
                 raise Rejected("owner", "unknown")
     nodes = _check(ctx, t, None)

@@ -5,7 +5,7 @@ from collections.abc import Iterable
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, NotFound, new_id, on
+from siliconie.kernel import Context, NotFound, new_id, on, types
 
 from siliconie.identity.interface import api as identity
 
@@ -59,7 +59,7 @@ def join(ctx: Context, container: Container) -> Membership:
 def add(ctx: Context, container: Container, person_id: UUID, roles: Iterable[str]) -> Membership:
     """An administrator adds a person directly."""
     found = identity.actor(person_id)
-    if found is None or found.kind != "person" or not found.active:
+    if found is None or found.kind not in types.kinds("person") or not found.active:
         raise NotFound(code="person_not_found")
     with refusals():
         roles = rules.check_roles(roles)

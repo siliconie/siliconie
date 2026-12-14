@@ -40,7 +40,7 @@ def create(ctx: Context, code: str, plan_id: UUID, ends_on: date, *, starts_on: 
         raise Conflict(code="code_taken")
     c = e.Code(id=new_id(), container_id=p.container_id, code=found, plan_id=p.id, ends_on=ends_on,
                starts_on=starts_on, max_uses=uses, note=text,
-               created_by=ctx.actor.id if ctx.actor.kind == "person" else None, created_at=now())
+               created_by=ctx.actor.id if ctx.actor.is_a("person") else None, created_at=now())
     store().codes.add(c)
     return c
 
