@@ -93,6 +93,29 @@ def _claim(actor_id: UUID, text: str) -> str | None:
     return handle
 
 
+def claim_handle(actor_id: UUID, text: str) -> bool:
+    """Give an actor a handle (an empty one takes it away). False when another actor holds it."""
+    with refusals():
+        try:
+            _claim(actor_id, text)
+        except Conflict:
+            return False
+    return True
+
+
+def release_handle(actor_id: UUID) -> None:
+    store().handles.release(actor_id)
+
+
+def matching(*, kinds: list[str] | None = None, status: str = "", text: str = "") -> list[UUID]:
+    """Ids of actors of any status that match, for a kind's package to narrow its own lists by."""
+    with refusals():
+        if status:
+            rules.check_status(status)
+    text = (text or "").strip().removeprefix("@")
+    return store().actors.ids(kinds=kinds, status=status, text=text)
+
+
 def available(text: str) -> bool:
     with refusals():
         return store().handles.owner(rules.check_handle(text)) is None
@@ -118,6 +141,32 @@ def update(ctx: Any, actor_id: UUID, *, display_name: str | None = None, handle:
         fields.append("avatar")
     s.actors.save(actor)
     if fields:
+        ctx.changed(*fields, resource=actor.id)
+        ctx.emit(ActorChanged(actor=actor.id, kind=actor.kind, fields=tuple(fields)))
+    return actor
+
+
+def sync(ctx: Any, actor_id: UUID, *, display_name: str | None = None, avatar: UUID | None = _UNSET,
+         status: str | None = None) -> Actor:
+    """Bring the base record in step with a kind's package, which keeps its own rules for these fields (such
+    as identity locking or closing a person). Says ``actor.changed`` for what differs; changes nothing else."""
+    s = store()
+    actor = s.actors.locked(actor_id)
+    if actor is None:
+        raise NotFound(code="actor_not_found")
+    fields: list[str] = []
+    with refusals():
+        if display_name is not None and rules.check_name(display_name) != actor.display_name:
+            actor.display_name = rules.check_name(display_name)
+            fields.append("display_name")
+        if status is not None and rules.check_status(status) != actor.status:
+            actor.status = status
+            fields.append("status")
+    if avatar is not _UNSET and avatar != actor.avatar_file_id:
+        actor.avatar_file_id = avatar
+        fields.append("avatar")
+    if fields:
+        s.actors.save(actor)
         ctx.changed(*fields, resource=actor.id)
         ctx.emit(ActorChanged(actor=actor.id, kind=actor.kind, fields=tuple(fields)))
     return actor

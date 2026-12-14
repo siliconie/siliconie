@@ -1,7 +1,7 @@
 """Identity's tables, in Django. The application never sees them: ``store.py`` maps them to the domain's
 records.
 
-People, identifiers, credentials, challenges, sessions, service accounts and API keys are
+People's own fields, identifiers, credentials, challenges, sessions, service accounts and API keys are
 platform-wide: authentication happens before the container is known, and one person spans many containers. They
 are reached only through identity's operations and plug-ins. Service accounts and API keys carry the container
 they belong to, and identity's authorizer keeps them inside it.
@@ -13,48 +13,19 @@ from django.db import models
 
 from siliconie.kernel.ids import new_id
 
-from ..domain.entities import ACTIVE
 
 
 class Person(models.Model):
+    """A person's own fields. Their name, picture and status are on the actor base, under the same id."""
+
     id = models.UUIDField(primary_key=True, default=new_id, editable=False)
-    status = models.CharField(max_length=10, default=ACTIVE)
-    display_name = models.CharField(max_length=200, blank=True)
     locale = models.CharField(max_length=20, default="en")
     time_zone = models.CharField(max_length=60, default="UTC")
-    avatar_file_id = models.UUIDField(null=True)
     created_at = models.DateTimeField()
     closed_at = models.DateTimeField(null=True)
 
     class Meta:
         db_table = "identity_person"
-
-
-class RepresentedActor(models.Model):
-    id = models.UUIDField(primary_key=True, default=new_id, editable=False)
-    kind = models.CharField(max_length=40)
-    represents = models.CharField(max_length=64)
-    display_name = models.CharField(max_length=200)
-    avatar_file_id = models.UUIDField(null=True)
-    status = models.CharField(max_length=10, default=ACTIVE)
-    created_at = models.DateTimeField()
-
-    class Meta:
-        db_table = "identity_represented_actor"
-        constraints = [models.UniqueConstraint(fields=["kind", "represents"], name="identity_represented_once")]
-
-
-class Handle(models.Model):
-    """Handles of people and represented actors, kept in one table so they share one namespace."""
-
-    value = models.CharField(max_length=30, primary_key=True)
-    owner_kind = models.CharField(max_length=20)
-    owner_id = models.UUIDField()
-    created_at = models.DateTimeField()
-
-    class Meta:
-        db_table = "identity_handle"
-        constraints = [models.UniqueConstraint(fields=["owner_kind", "owner_id"], name="identity_handle_owner")]
 
 
 class Identifier(models.Model):

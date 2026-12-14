@@ -27,7 +27,7 @@ class OrganisationCreated(ActorCreated):
 
 @event("actor.changed")
 class ActorChanged:
-    """How an actor is shown changed: ``fields`` names what, from display_name, handle and avatar."""
+    """How an actor is shown changed: ``fields`` names what, from display_name, handle, avatar and status."""
 
     actor: UUID
     kind: str

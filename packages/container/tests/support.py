@@ -12,7 +12,8 @@ from siliconie.kernel.testing import GrantAuthorizer, TokenAuthentication
 
 from siliconie.container.application.ports import store
 from siliconie.container.interface import manage, member, platform
-from siliconie.identity.models import Identifier, Person
+from siliconie.identity.models import Identifier
+from siliconie.identity.testing import make_person
 
 MEMBER, MANAGE, PLATFORM = member.PERMISSIONS, manage.PERMISSIONS, platform.PERMISSIONS
 
@@ -45,7 +46,7 @@ class ContainerTestCase(TestCase):
 
     def person(self, email="asha@example.com", name="Asha"):
         now = timezone.now()
-        p = Person.objects.create(display_name=name, created_at=now)
+        p = make_person(name, created_at=now)
         Identifier.objects.create(person=p, kind="email", value=email, verified_at=now, created_at=now)
         token = f"token-{p.id}"
         self.tokens.tokens[token] = ActorRef(p.id, "person", proof="token")

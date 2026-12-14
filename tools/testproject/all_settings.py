@@ -1,6 +1,6 @@
 """Every framework package installed together: for tools that look at the whole framework."""
 from .form_settings import *  # noqa: F401,F403
 
-INSTALLED_APPS = [*INSTALLED_APPS, "siliconie.actor", "siliconie.notifications", "siliconie.firebase_push",
+INSTALLED_APPS = [*INSTALLED_APPS, "siliconie.notifications", "siliconie.firebase_push",
                   "siliconie.smtp_mail", "siliconie.local_disk",
                   "siliconie.s3_store", "siliconie.payments", "siliconie.azampay", "siliconie.finance", "siliconie.gateway", "siliconie.selcom", "siliconie.vodacom", "siliconie.flutterwave", "siliconie.paylink", "siliconie.subscriptions", "siliconie.billing", "siliconie.engagement", "siliconie.thread", "siliconie.http", "siliconie.realtime", "siliconie.inventory", "siliconie.surfacing", "siliconie.commerce", "siliconie.logistics"]  # noqa: F405

@@ -9,6 +9,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 
 from siliconie.kernel import plugin
 
@@ -68,6 +69,16 @@ class Actors:
         by_name = list(rows.filter(display_name__icontains=text).exclude(id__in=seen)
                        .order_by("display_name", "id")[:limit - len(by_handle)])
         return [_actor(r) for r in by_handle + by_name]
+
+    def ids(self, *, kinds: list[str] | None = None, status: str = "", text: str = "") -> list[UUID]:
+        rows = m.Actor.objects.all()
+        if kinds:
+            rows = rows.filter(kind__in=kinds)
+        if status:
+            rows = rows.filter(status=status)
+        if text:
+            rows = rows.filter(Q(display_name__icontains=text) | Q(handle__value__startswith=text.lower()))
+        return list(rows.values_list("id", flat=True))
 
 
 class Handles:

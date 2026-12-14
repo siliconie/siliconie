@@ -5,7 +5,7 @@ from siliconie.kernel.isolation import system_context
 from siliconie.kernel.models import OutboxEvent
 
 from siliconie.identity.interface import api as identity
-from siliconie.identity.models import Handle
+from siliconie.actor.interface import api as actors
 from support import IdentityTestCase
 
 
@@ -19,9 +19,9 @@ class Handles(IdentityTestCase):
         me = self.call("identity.me.update", {"handle": "@Asha.K"}, token=self.token)
         self.assertEqual(me["handle"], "asha.k")
         self.assertEqual(self.call("identity.me.update", {"handle": "asha_k"}, token=self.token)["handle"], "asha_k")
-        self.assertEqual(Handle.objects.count(), 1)
+        self.assertEqual(len(actors.handles([self.p.id])), 1)
         self.assertIsNone(self.call("identity.me.update", {"handle": ""}, token=self.token)["handle"])
-        self.assertFalse(Handle.objects.exists())
+        self.assertEqual(actors.handles([self.p.id]), {})
         self.assertTrue(OutboxEvent.objects.filter(name="identity.profile.changed").exists())
 
     def test_one_namespace_for_everyone(self):
@@ -49,9 +49,8 @@ class Handles(IdentityTestCase):
         self.call("identity.me.update", {"handle": "asha"}, token=self.token)
         self.assertEqual(self.call("identity.me.avatar", {"file": avatar}, token=self.token)["avatar"], avatar)
         self.call("identity.account.close", token=self.token)
-        self.p.refresh_from_db()
-        self.assertIsNone(self.p.avatar_file_id)
-        self.assertFalse(Handle.objects.exists())
+        self.assertIsNone(actors.actor(self.p.id).avatar)
+        self.assertEqual(actors.handles([self.p.id]), {})
 
     def test_platform_staff_find_a_handle(self):
         self.call("identity.me.update", {"handle": "asha"}, token=self.token)

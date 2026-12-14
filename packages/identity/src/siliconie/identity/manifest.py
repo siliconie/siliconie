@@ -76,7 +76,7 @@ manifest = Manifest(
     tags=["authentication", "sessions", "mfa", "oidc", "api-keys"],
     links=LINKS,
     version=__version__,
-    requires={"kernel": ">=0.3,<0.4"},
+    requires={"kernel": ">=0.3,<0.4", "actor": ">=0.1.1,<0.2"},
     contracts=[Store, PasswordHasher, Authenticator, BreachedPasswords, OidcClient],
     plugins=[DjangoStore, Argon2Hasher, *AUTHENTICATORS, PwnedPasswordsRange, HttpOidcClient, *ACTORS],
     commands=[*SIGN_IN, *ACCOUNT, *ADMIN],

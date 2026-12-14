@@ -25,6 +25,7 @@ from ..application.ports import store
 from ..domain.entities import ACTIVE, Actor
 
 MAX_BATCH = 500
+PERSON, ORGANISATION, SERVICE = "person", "organisation", "service"
 
 
 @dataclass(frozen=True)
@@ -41,17 +42,19 @@ class ActorSummary:
     active: bool
     represents: str | None = None
     represents_kind: str | None = None
+    status: str = ACTIVE  # active, locked, closed or archived
+    created_at: datetime | None = None
 
 
 def _summaries(found: list[Actor]) -> dict[UUID, ActorSummary]:
     handles = store().handles.of_many([a.id for a in found])
-    orgs = {o.id: o for o in store().organisations.many([a.id for a in found if a.kind == "organisation"])}
+    orgs = {o.id: o for o in store().organisations.many([a.id for a in found if a.kind == ORGANISATION])}
     out = {}
     for a in found:
         org = orgs.get(a.id)
         out[a.id] = ActorSummary(a.id, a.kind, a.display_name, handles.get(a.id), a.avatar_file_id, a.active,
                                  (org.represents or None) if org else None,
-                                 (org.represents_kind or None) if org else None)
+                                 (org.represents_kind or None) if org else None, a.status, a.created_at)
     return out
 
 
@@ -103,6 +106,33 @@ def update(actor_id: UUID, **changes: Any) -> ActorSummary:
     """Change an actor's ``display_name``, ``handle`` (empty: none) or ``avatar`` (None: none)."""
     found = _actors.update(current(), actor_id, **changes)
     return _summaries([found])[found.id]
+
+
+def sync(actor_id: UUID, **fields: Any) -> ActorSummary:
+    """For the package that keeps a kind: bring the base record's ``display_name``, ``avatar`` and ``status`` in
+    step with its own record, under its own rules."""
+    found = _actors.sync(current(), actor_id, **fields)
+    return _summaries([found])[found.id]
+
+
+def claim_handle(actor_id: UUID, handle: str) -> bool:
+    """Give an actor a handle (empty: none). False when another actor holds it; Invalid when it is not one."""
+    return _actors.claim_handle(actor_id, handle)
+
+
+def release_handle(actor_id: UUID) -> None:
+    _actors.release_handle(actor_id)
+
+
+def handles(actor_ids: Iterable[UUID]) -> dict[UUID, str]:
+    """The handles of those actors that have one."""
+    return store().handles.of_many(list(actor_ids))
+
+
+def matching(kind: str = BASE, *, status: str = "", text: str = "") -> list[UUID]:
+    """Ids of every actor of a kind (and the kinds below it) in a status, or whose name contains ``text`` or
+    whose handle starts with it, whatever their status. For a kind's package to narrow its own lists."""
+    return _actors.matching(kinds=kinds(kind), status=status, text=text)
 
 
 def archive(actor_id: UUID, archived: bool = True) -> ActorSummary:

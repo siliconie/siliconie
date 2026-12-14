@@ -11,7 +11,8 @@ from siliconie.kernel.testing import GrantAuthorizer, LayerTests, StaticDirector
 from siliconie.http.domain.protocol import language
 from siliconie.identity.application.passwords import hash_password
 from siliconie.identity.manifest import ANONYMOUS as ANONYMOUS_PERMISSIONS, ME
-from siliconie.identity.models import Credential, Identifier, Person
+from siliconie.identity.models import Credential, Identifier
+from siliconie.identity.testing import make_person
 
 PASSWORD = "correct horse battery staple"
 
@@ -42,7 +43,7 @@ class HttpTestCase(TestCase):
 
     def person(self, email="asha@example.com"):
         now = timezone.now()
-        person = Person.objects.create(display_name="Asha", created_at=now)
+        person = make_person("Asha", created_at=now)
         Identifier.objects.create(person=person, kind="email", value=email, verified_at=now, created_at=now)
         Credential.objects.create(person=person, method="password", data={"hash": hash_password(PASSWORD)},
                                   created_at=now)

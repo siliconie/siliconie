@@ -170,3 +170,39 @@ class Operations(KernelTestCase):
         self.assertEqual(out["status"], "active")
         with self.assertRaises(Invalid):
             self.call("actor.list", {"kind": "robot"}, token=self.token, container=self.org)
+
+
+class ForKindPackages(TestCase):
+    """What the package that keeps a kind (identity, for people) uses to keep the base in step."""
+
+    def test_sync_changes_only_what_differs(self):
+        from siliconie.kernel.models import OutboxEvent
+
+        a = made("person", "Asha")
+        with system_context():
+            api.sync(a.id, display_name="Asha", status="active")
+            self.assertFalse(OutboxEvent.objects.filter(name="actor.changed").exists())
+            out = api.sync(a.id, display_name="Asha K", status="locked")
+        self.assertEqual((out.display_name, out.status, out.active), ("Asha K", "locked", False))
+        self.assertEqual(OutboxEvent.objects.filter(name="actor.changed").count(), 1)
+        with system_context(), self.assertRaises(Invalid):
+            api.sync(a.id, status="sleeping")
+
+    def test_handles_are_claimed_and_released(self):
+        a, b = made("person", "A"), made("service", "B")
+        with system_context():
+            self.assertTrue(api.claim_handle(a.id, "same"))
+            self.assertFalse(api.claim_handle(b.id, "same"))
+            self.assertTrue(api.claim_handle(a.id, "same"))
+            with self.assertRaises(Invalid):
+                api.claim_handle(b.id, "x")
+            api.release_handle(a.id)
+        self.assertEqual(api.handles([a.id, b.id]), {})
+
+    def test_matching_finds_ids_in_any_status(self):
+        a = made("person", "Asha Juma", handle="asha", status="closed")
+        made("organisation", "Juma Traders")
+        self.assertEqual(api.matching("person", text="juma"), [a.id])
+        self.assertEqual(api.matching("person", text="@ash"), [a.id])
+        self.assertEqual(api.matching("person", status="closed"), [a.id])
+        self.assertEqual(len(api.matching(text="juma")), 2)

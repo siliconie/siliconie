@@ -1,4 +1,5 @@
 import io
+from uuid import UUID
 
 from django.core.management import call_command
 from django.utils import timezone
@@ -9,10 +10,10 @@ from siliconie.kernel.models import OutboxEvent, SettingValue
 from siliconie.kernel.settings import changed
 from siliconie.kernel.testing import AttackTests, LayerTests
 
+from siliconie.actor.interface import api as actors
 from siliconie.container.application.directory import StoredDirectory
 from siliconie.container.application.ports import store
 from siliconie.container.models import Container, Kind, Membership, Template
-from siliconie.identity.models import RepresentedActor
 from support import MANAGE, MEMBER, PLATFORM, ContainerTestCase
 
 
@@ -48,7 +49,7 @@ class Workspaces(ContainerTestCase):
         self.grant(p, MEMBER, self.root)
         org = self.workspace(token, visibility="public")
         self.assertEqual((org["kind"], org["slug"], org["parent"]), ("organisation", "acme", None))
-        self.assertTrue(RepresentedActor.objects.filter(id=org["actor"], represents=org["id"]).exists())
+        self.assertEqual(actors.actor(UUID(org["actor"])).represents, str(org["id"]))
         mine = self.call("container.mine", token=token)
         self.assertEqual([m["container"]["id"] for m in mine["items"]], [org["id"]])
         joined = OutboxEvent.objects.filter(name="container.member.joined").last()
@@ -172,8 +173,7 @@ class Children(ContainerTestCase):
             self.call("container.update", {"name": "Stale", "version": self.org["version"]}, token=self.token,
                       container=self.org["id"], audience="manage")
         self.assertEqual(caught.exception.code, "stale_version")
-        actor = RepresentedActor.objects.get(id=self.org["actor"])
-        self.assertEqual(actor.display_name, "Acme Ltd")
+        self.assertEqual(actors.actor(UUID(str(self.org["actor"]))).display_name, "Acme Ltd")
 
     def test_moving_a_child_between_containers_you_manage(self):
         team = self.child()

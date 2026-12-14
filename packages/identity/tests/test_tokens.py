@@ -7,6 +7,8 @@ from siliconie.kernel import ActorRef, Forbidden, Invalid, Unauthenticated
 
 from siliconie.identity.domain.rules import in_scope
 from siliconie.identity.models import ApiKey, PersonalToken, ServiceAccount
+from siliconie.actor.interface import api as actors
+from siliconie.kernel.isolation import system_context
 from support import PASSWORD, IdentityTestCase
 
 
@@ -76,8 +78,8 @@ class PersonalTokens(IdentityTestCase):
         with self.assertRaises(Unauthenticated):
             self.call("identity.me.show", key=out["token"])
         out = self.issue(["identity.me.read"])
-        self.p.status = "locked"
-        self.p.save()
+        with system_context():
+            actors.sync(self.p.id, status="locked")
         with self.assertRaises(Unauthenticated):
             self.call("identity.me.show", key=out["token"])
 

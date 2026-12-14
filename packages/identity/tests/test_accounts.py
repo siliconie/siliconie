@@ -16,6 +16,7 @@ from siliconie.identity.domain.identifiers import normalise
 from siliconie.identity.models import ApiKey, Identifier, Person, ServiceAccount, Session
 from siliconie.identity.application.sessions import (ApiKeyAuthentication, AssuranceAuthorizer, SessionAuthentication,
                                                       issue_key)
+from siliconie.actor.interface import api as actors
 from support import PASSWORD, IdentityTestCase
 
 
@@ -273,8 +274,8 @@ class PersonalDataAndClosing(IdentityTestCase):
         p = self.person()
         token = self.sign_in()["token"]
         self.call("identity.account.close", token=token)
-        p.refresh_from_db()
-        self.assertEqual((p.status, p.display_name), ("closed", ""))
+        found = actors.actor(p.id)
+        self.assertEqual((found.status, found.display_name), ("closed", ""))
         self.assertFalse(Identifier.objects.exists())
         with self.assertRaises(Unauthenticated):
             self.call("identity.me.show", token=token)

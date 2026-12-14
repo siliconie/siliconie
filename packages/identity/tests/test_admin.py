@@ -6,6 +6,7 @@ from siliconie.kernel.models import SettingValue
 from siliconie.kernel.settings import changed
 
 from siliconie.identity.models import Person, Session
+from siliconie.actor.interface import api as actors
 from support import PASSWORD, IdentityTestCase
 
 
@@ -117,8 +118,7 @@ class StaffTools(Mail):
                                                            "handle": "target"})
         self.assertEqual((shown["display_name"], shown["handle"]), ("Target T", "target"))
         self.staff_call("identity.person.close", {"id": str(target.id)})
-        target.refresh_from_db()
-        self.assertEqual(target.status, "closed")
+        self.assertEqual(actors.actor(target.id).status, "closed")
 
     def test_not_on_your_own_account(self):
         for op, data in (("identity.person.lock", {}), ("identity.person.close", {}),

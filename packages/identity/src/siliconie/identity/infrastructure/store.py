@@ -11,6 +11,7 @@ from uuid import UUID
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 
+from siliconie.actor.interface import api as actors
 from siliconie.kernel import plugin
 
 from ..application.ports import Store
@@ -43,81 +44,108 @@ class _Repository:
         self.model.objects.filter(id=record.id).update(**self._values(record))
 
 
-class People(_Repository):
-    model, entity = m.Person, e.Person
+# People, handles and represented actors live on the actor base: the record every kind of actor shares (name,
+# picture, status), one handle namespace, and organisations standing for things. Identity keeps a person's own
+# fields (locale, time zone, when the account closed) in its table, keyed by the same id, and reaches the base
+# only through actor's interface.
 
+_PERSON_OWN = ("locale", "time_zone", "created_at", "closed_at")
+
+
+def _person(row: Any, base: Any) -> e.Person:
+    shared = {"display_name": base.display_name, "avatar_file_id": base.avatar, "status": base.status} if base else {}
+    return e.Person(id=row.id, **{f: getattr(row, f) for f in _PERSON_OWN}, **shared)
+
+
+class People:
     def get(self, person_id: UUID) -> e.Person | None:
-        return self._one(m.Person.objects.filter(id=person_id))
+        return next(iter(self.many([person_id])), None)
 
     def many(self, person_ids: Iterable[UUID]) -> list[e.Person]:
-        return self._all(m.Person.objects.filter(id__in=list(person_ids)))
+        rows = list(m.Person.objects.filter(id__in=list(person_ids)))
+        bases = actors.actors([r.id for r in rows]) if rows else {}
+        return [_person(r, bases.get(r.id)) for r in rows]
 
     def page(self, after: str | None, limit: int, *, status: str | None = None,
              text: str | None = None) -> list[e.Person]:
         rows = m.Person.objects.all()
         if status:
-            rows = rows.filter(status=status)
+            rows = rows.filter(id__in=actors.matching(e.PERSON, status=status))
         if text:
             start = text.strip().lower()
-            handles = m.Handle.objects.filter(owner_kind=e.PERSON, value__startswith=start.removeprefix("@"))
-            rows = rows.filter(Q(display_name__icontains=text.strip()) | Q(identifiers__value__startswith=start)
-                               | Q(id__in=handles.values("owner_id"))).distinct()
+            rows = rows.filter(Q(id__in=actors.matching(e.PERSON, text=text.strip()))
+                               | Q(identifiers__value__startswith=start)).distinct()
         if after:
             rows = rows.filter(id__gt=after)
-        return self._all(rows.order_by("id")[:limit])
+        found = list(rows.order_by("id")[:limit])
+        bases = actors.actors([r.id for r in found]) if found else {}
+        return [_person(r, bases.get(r.id)) for r in found]
+
+    def add(self, person: e.Person) -> None:
+        actors.create(e.PERSON, person.display_name, actor_id=person.id, avatar=person.avatar_file_id,
+                      status=person.status, created_at=person.created_at)
+        m.Person.objects.create(id=person.id, **{f: getattr(person, f) for f in _PERSON_OWN})
+
+    def save(self, person: e.Person) -> None:
+        m.Person.objects.filter(id=person.id).update(**{f: getattr(person, f) for f in _PERSON_OWN})
+        actors.sync(person.id, display_name=person.display_name, avatar=person.avatar_file_id,
+                    status=person.status)
+
+
+def _owner_kind(kind: str) -> str:
+    return e.PERSON if kind == e.PERSON else e.REPRESENTED
 
 
 class Handles:
+    """Handles are the actor base's, one namespace for every kind. ``owner_kind`` stays in identity's protocol:
+    "person" for people, "represented" for the actors that stand for things."""
+
     def owner(self, handle: str) -> tuple[str, UUID] | None:
-        row = m.Handle.objects.filter(value=handle).first()
-        return None if row is None else (row.owner_kind, row.owner_id)
+        held = actors.holder_of(handle)
+        return None if held is None else (_owner_kind(held.kind), held.id)
 
     def of(self, owner_kind: str, owner_id: UUID) -> str | None:
-        return m.Handle.objects.filter(owner_kind=owner_kind, owner_id=owner_id).values_list(
-            "value", flat=True).first()
+        return actors.handles([owner_id]).get(owner_id)
 
     def of_many(self, owner_kind: str, owner_ids: Iterable[UUID]) -> dict[UUID, str]:
-        return dict(m.Handle.objects.filter(owner_kind=owner_kind, owner_id__in=list(owner_ids)).values_list(
-            "owner_id", "value"))
+        return actors.handles(owner_ids)
 
     def claim(self, handle: str, owner_kind: str, owner_id: UUID, at: datetime) -> bool:
-        held = self.owner(handle)
-        if held is not None:
-            return held == (owner_kind, owner_id)
-        try:
-            with transaction.atomic():
-                m.Handle.objects.filter(owner_kind=owner_kind, owner_id=owner_id).delete()
-                m.Handle.objects.create(value=handle, owner_kind=owner_kind, owner_id=owner_id, created_at=at)
-        except IntegrityError:  # taken a moment ago
-            return False
-        return True
+        return actors.claim_handle(owner_id, handle)
 
     def release(self, owner_kind: str, owner_id: UUID) -> None:
-        m.Handle.objects.filter(owner_kind=owner_kind, owner_id=owner_id).delete()
+        actors.release_handle(owner_id)
 
 
-class RepresentedActors(_Repository):
-    model, entity = m.RepresentedActor, e.RepresentedActor
+def _represented(found: Any) -> e.RepresentedActor:
+    return e.RepresentedActor(id=found.id, kind=found.represents_kind or "", represents=found.represents or "",
+                              display_name=found.display_name, created_at=found.created_at,
+                              avatar_file_id=found.avatar, status=found.status)
+
+
+class RepresentedActors:
+    """Actors that stand for things are the actor base's organisations."""
 
     def get(self, actor_id: UUID) -> e.RepresentedActor | None:
-        return self._one(m.RepresentedActor.objects.filter(id=actor_id))
+        return next(iter(self.many([actor_id])), None)
 
     def many(self, actor_ids: Iterable[UUID]) -> list[e.RepresentedActor]:
-        return self._all(m.RepresentedActor.objects.filter(id__in=list(actor_ids)))
+        return [_represented(a) for a in actors.actors(actor_ids).values()
+                if a.kind == actors.ORGANISATION and a.represents_kind]
 
     def find(self, kind: str, represents: str) -> e.RepresentedActor | None:
-        return self._one(m.RepresentedActor.objects.filter(kind=kind, represents=represents))
+        found = actors.represented(kind, represents)
+        return None if found is None else _represented(found)
 
     def add_once(self, actor: e.RepresentedActor) -> tuple[e.RepresentedActor, bool]:
         found = self.find(actor.kind, actor.represents)
         if found is not None:
             return found, False
-        try:
-            with transaction.atomic():
-                self.add(actor)
-        except IntegrityError:  # added by another request a moment ago
-            return self.find(actor.kind, actor.represents), False
-        return actor, True
+        made = actors.represent(actor.kind, actor.represents, actor.display_name)
+        return _represented(made), True
+
+    def save(self, actor: e.RepresentedActor) -> None:
+        actors.sync(actor.id, display_name=actor.display_name, avatar=actor.avatar_file_id, status=actor.status)
 
 
 class Identifiers(_Repository):
@@ -241,7 +269,19 @@ class Sessions(_Repository):
 
 
 class ServiceAccounts(_Repository):
+    """A service account is also an actor of kind ``service``, with the same id, so whatever it does is
+    attributed to an actor like any other."""
+
     model, entity = m.ServiceAccount, e.ServiceAccount
+
+    def add(self, record: e.ServiceAccount) -> None:
+        actors.create("service", record.name, actor_id=record.id, created_at=record.created_at)
+        super().add(record)
+
+    def save(self, record: e.ServiceAccount) -> None:
+        super().save(record)
+        actors.sync(record.id, display_name=record.name,
+                    status="locked" if record.disabled_at is not None else "active")
 
     def get(self, account_id: UUID, container_id: UUID | None = None) -> e.ServiceAccount | None:
         rows = m.ServiceAccount.objects.filter(id=account_id)

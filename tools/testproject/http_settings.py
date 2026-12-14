@@ -1,7 +1,7 @@
 """Settings for the HTTP package's tests: the kernel, identity and the transport."""
 from .settings import *  # noqa: F401,F403
 
-INSTALLED_APPS = ["siliconie.kernel", "siliconie.identity", "siliconie.http"]
+INSTALLED_APPS = ["siliconie.kernel", "siliconie.actor", "siliconie.identity", "siliconie.http"]
 ROOT_URLCONF = "testproject.http_urls"
 PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.Argon2PasswordHasher",

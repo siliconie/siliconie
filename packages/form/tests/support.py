@@ -14,7 +14,8 @@ from siliconie.kernel.testing import TokenAuthentication
 
 from siliconie.container.application.ports import store as containers
 from siliconie.identity.application.events import PersonRegistered
-from siliconie.identity.models import Identifier, Person
+from siliconie.identity.models import Identifier
+from siliconie.identity.testing import make_person
 
 
 class FormTestCase(TestCase):
@@ -44,7 +45,7 @@ class FormTestCase(TestCase):
     def person(self, name="Asha"):
         """Someone who signed up: a member of the root, with the root's default roles."""
         now = timezone.now()
-        p = Person.objects.create(display_name=name, created_at=now)
+        p = make_person(name, created_at=now)
         Identifier.objects.create(person=p, kind="email", value=f"{name.lower()}-{p.id.hex[:6]}@example.com",
                                   verified_at=now, created_at=now)
         token = f"token-{p.id}"

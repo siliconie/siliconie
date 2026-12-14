@@ -9,7 +9,8 @@ from siliconie.kernel import ANONYMOUS, Credentials, Request, execute, registry
 from siliconie.kernel.testing import GrantAuthorizer, StaticDirectory
 
 from siliconie.identity.manifest import ANONYMOUS as ANONYMOUS_PERMISSIONS, ME  # noqa: F401 - used by tests
-from siliconie.identity.models import Credential, Identifier, Person
+from siliconie.identity.models import Credential, Identifier
+from siliconie.identity.testing import make_person
 from siliconie.identity.application.passwords import BreachedPasswords, hash_password
 from siliconie.identity.application.sessions import AssuranceAuthorizer
 
@@ -66,7 +67,7 @@ class IdentityTestCase(TestCase):
 
     def person(self, email="asha@example.com", password=PASSWORD):
         now = timezone.now()
-        person = Person.objects.create(display_name="Asha", created_at=now)
+        person = make_person("Asha", created_at=now)
         Identifier.objects.create(person=person, kind="email", value=email, verified_at=now, created_at=now)
         if password:
             Credential.objects.create(person=person, method="password", data={"hash": hash_password(password)},
