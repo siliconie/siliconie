@@ -239,7 +239,7 @@ class Audiences(IdentityTestCase):
                                     value={"manage": 2, "member": 1}, updated_at=timezone.now())
         changed("identity.assurance.minimum")
         token = self.sign_in()["token"]
-        self.grants.grant(self.actor, "identity.service_account.read", self.org)
+        self.grants.grant(self.actor, "kernel.settings.read", self.org)
         self.call("identity.me.show", token=token)
         with self.assertRaises(Forbidden):
-            self.call("identity.service_account.list", token=token, audience="manage")
+            self.call("kernel.settings.show", token=token, audience="manage")

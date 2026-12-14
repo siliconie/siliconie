@@ -1,5 +1,5 @@
 """Actor's manifest: the base type of everyone and everything that acts, the kinds every platform has (person
-and organisation, and service until it has a package of its own), and the hooks every kind supplies."""
+and organisation), and the hooks every kind supplies. Other kinds (service, agent, device) are their own packages."""
 from django.utils.translation import gettext_lazy as _
 
 from siliconie.kernel import Manifest, PersonalData, Role, TypeSpec
@@ -28,8 +28,6 @@ manifest = Manifest(
         TypeSpec("person", extends="actor", parent_version=1, summary="A human who signs in"),
         TypeSpec("organisation", extends="actor", parent_version=1,
                  summary="A place or body acting as itself; people act for it"),
-        TypeSpec("service", extends="actor", parent_version=1,
-                 summary="A machine account acting through keys (here until it has its own package)"),
     ],
     contracts=[Store, ActorKind],
     plugins=[DjangoStore, *KINDS],

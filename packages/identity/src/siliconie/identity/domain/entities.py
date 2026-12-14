@@ -129,37 +129,6 @@ class Session:
 
 
 @dataclass
-class ServiceAccount:
-    """A non-person actor that belongs to one container, and acts there through API keys."""
-
-    id: UUID
-    container_id: UUID
-    name: str
-    created_at: datetime
-    created_by: UUID | None = None
-    disabled_at: datetime | None = None
-
-
-@dataclass
-class ApiKey:
-    id: UUID
-    service_account_id: UUID
-    prefix: str
-    key_hash: str
-    created_at: datetime
-    expires_at: datetime
-    label: str = ""
-    created_by: UUID | None = None
-    revoked_at: datetime | None = None
-    last_used_at: datetime | None = None
-
-    scopes: list[str] = field(default_factory=lambda: ["*"])
-
-    def usable(self, now: datetime) -> bool:
-        return self.revoked_at is None and self.expires_at > now
-
-
-@dataclass
 class PersonalToken:
     """A person's own access token, for scripts and tools. It acts as the person, within its scopes and, if
     given, one container and those below it."""

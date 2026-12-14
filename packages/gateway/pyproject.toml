@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-gateway"
-version = "0.1.1"
+version = "0.1.2"
 description = "Outside systems take payments through a place, with API keys, and hear back by signed callbacks."
 readme = "README.md"
 license = "Apache-2.0"
@@ -14,6 +14,7 @@ keywords = ["siliconie", "supporting", "payments", "payments.mobile_money", "pay
 dependencies = [
     "siliconie-kernel>=0.3.5,<0.4",
     "siliconie-identity>=0.1,<0.2",
+    "siliconie-service>=0.1,<0.2",
     "siliconie-container>=0.1.1,<0.2",
     "siliconie-payments>=0.1,<0.2",
 ]

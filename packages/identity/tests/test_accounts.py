@@ -13,10 +13,11 @@ from siliconie.kernel.testing import AttackTests, LayerTests
 from siliconie.identity.domain import totp
 from siliconie.identity.domain.errors import Rejected
 from siliconie.identity.domain.identifiers import normalise
-from siliconie.identity.models import ApiKey, Identifier, Person, ServiceAccount, Session
+from siliconie.identity.models import Identifier, Person, PersonalToken, Session
 from siliconie.identity.application.sessions import (ApiKeyAuthentication, AssuranceAuthorizer, SessionAuthentication,
                                                       issue_key)
 from siliconie.actor.interface import api as actors
+from siliconie.identity.testing import make_person
 from support import PASSWORD, IdentityTestCase
 
 
@@ -175,45 +176,6 @@ class Identifiers(IdentityTestCase):
                 normalise(bad)
 
 
-class ServiceAccounts(IdentityTestCase):
-    def setUp(self):
-        super().setUp()
-        p = self.person()
-        self.token = self.sign_in()["token"]
-        self.admin = ActorRef(p.id, "person")
-        for perm in ("identity.service_account.manage", "identity.service_account.read", "identity.api_key.manage"):
-            self.grants.grant(self.admin, perm, self.org)
-        self.account = self.call("identity.service_account.create", {"name": "Billing sync"}, token=self.token,
-                                 audience="manage")
-        self.key = self.call("identity.api_key.issue", {"service_account": self.account["id"], "days": 30},
-                             token=self.token, audience="manage")
-        self.bot = ActorRef(ServiceAccount.objects.get().id, "service")
-        self.grants.grant(self.bot, "identity.service_account.read", self.org)
-
-    def test_a_key_acts_as_its_service_account_in_its_container(self):
-        listed = self.call("identity.service_account.list", key=self.key["key"], audience="manage")
-        self.assertEqual([a["name"] for a in listed], ["Billing sync"])
-        self.assertNotEqual(ApiKey.objects.get().key_hash, self.key["key"])
-
-    def test_a_key_is_refused_outside_its_container(self):
-        elsewhere = self.directory.add()
-        self.grants.grant(self.bot, "identity.service_account.read", elsewhere)
-        with self.assertRaises(Forbidden) as caught:
-            self.call("identity.service_account.list", key=self.key["key"], audience="manage", container=elsewhere)
-        self.assertEqual(caught.exception.code, "other_container")
-
-    def test_a_revoked_key_or_disabled_account_is_refused(self):
-        self.call("identity.api_key.revoke", {"id": self.key["id"]}, token=self.token, audience="manage")
-        with self.assertRaises(Unauthenticated):
-            self.call("identity.service_account.list", key=self.key["key"], audience="manage")
-        key = self.call("identity.api_key.issue", {"service_account": self.account["id"]}, token=self.token,
-                        audience="manage")
-        self.call("identity.service_account.disable", {"id": self.account["id"]}, token=self.token,
-                  audience="manage")
-        with self.assertRaises(Unauthenticated):
-            self.call("identity.service_account.list", key=key["key"], audience="manage")
-
-
 class PlatformStaff(IdentityTestCase):
     def setUp(self):
         super().setUp()
@@ -323,18 +285,18 @@ class SessionsConform(AuthenticationConformance, IdentityTestCase):
         return Credentials({"authorization": f"Bearer {self.sign_in()['token']}"}), p.id
 
 
-class ApiKeysConform(AuthenticationConformance, TestCase):
+class PersonalTokensConform(AuthenticationConformance, TestCase):
     def make(self):
         return ApiKeyAuthentication()
 
     def valid(self):
         from django.utils import timezone
 
-        account = ServiceAccount.objects.create(container_id=SYSTEM.id, name="bot", created_at=timezone.now())
+        person = make_person("Asha")
         key, prefix, key_hash = issue_key()
-        ApiKey.objects.create(service_account=account, prefix=prefix, key_hash=key_hash, created_at=timezone.now(),
-                              expires_at=timezone.now() + timezone.timedelta(days=1))
-        return Credentials({"authorization": f"Key {key}"}), account.id
+        PersonalToken.objects.create(person=person, prefix=prefix, key_hash=key_hash, scopes=["*"],
+                                     created_at=timezone.now(), expires_at=timezone.now() + timezone.timedelta(days=1))
+        return Credentials({"authorization": f"Key {key}"}), person.id
 
 
 class AssuranceConforms(AuthorizerConformance, TestCase):

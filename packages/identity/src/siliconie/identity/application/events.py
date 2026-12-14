@@ -52,18 +52,6 @@ class AccountClosed:
     person: UUID
 
 
-@event("identity.api_key.issued")
-class ApiKeyIssued:
-    service_account: UUID
-    key: UUID
-
-
-@event("identity.api_key.revoked")
-class ApiKeyRevoked:
-    service_account: UUID
-    key: UUID
-
-
 @event("identity.personal_token.issued")
 class PersonalTokenIssued:
     person: UUID
@@ -94,5 +82,5 @@ class ProfileChanged:
 
 
 ALL = [PersonRegistered, SignedIn, SignedOut, IdentifierVerified, CredentialChanged, PersonLocked, PersonUnlocked,
-       AccountClosed, ApiKeyIssued, ApiKeyRevoked, PersonalTokenIssued, PersonalTokenRevoked, ActorRepresented,
+       AccountClosed, PersonalTokenIssued, PersonalTokenRevoked, ActorRepresented,
        ProfileChanged]

@@ -3,10 +3,10 @@ from datetime import timedelta
 from django.test import SimpleTestCase
 from django.utils import timezone
 
-from siliconie.kernel import ActorRef, Forbidden, Invalid, Unauthenticated
+from siliconie.kernel import Forbidden, Invalid, Unauthenticated
 
 from siliconie.identity.domain.rules import in_scope
-from siliconie.identity.models import ApiKey, PersonalToken, ServiceAccount
+from siliconie.identity.models import PersonalToken
 from siliconie.actor.interface import api as actors
 from siliconie.kernel.isolation import system_context
 from support import PASSWORD, IdentityTestCase
@@ -90,43 +90,6 @@ class PersonalTokens(IdentityTestCase):
                                                "password": "a fresh passphrase here"})
         with self.assertRaises(Unauthenticated):
             self.call("identity.me.show", key=out["token"])
-
-
-class ApiKeyScopes(IdentityTestCase):
-    def setUp(self):
-        super().setUp()
-        p = self.person()
-        self.token = self.sign_in()["token"]
-        admin = ActorRef(p.id, "person")
-        for perm in ("identity.service_account.manage", "identity.service_account.read", "identity.api_key.manage"):
-            self.grants.grant(admin, perm, self.org)
-        self.account = self.call("identity.service_account.create", {"name": "Sync"}, token=self.token,
-                                 audience="manage")
-        bot = ActorRef(ServiceAccount.objects.get().id, "service")
-        self.grants.grant(bot, "identity.service_account.read", self.org)
-
-    def key(self, scopes=None):
-        data = {"service_account": self.account["id"]}
-        if scopes is not None:
-            data["scopes"] = scopes
-        return self.call("identity.api_key.issue", data, token=self.token, audience="manage")
-
-    def test_a_key_does_only_what_its_scopes_allow(self):
-        self.call("identity.service_account.list", key=self.key()["key"], audience="manage")  # "*" by default
-        self.call("identity.service_account.list", key=self.key(["identity.service_account.*"])["key"],
-                  audience="manage")
-        narrow = self.key(["identity.api_key.manage"])
-        self.assertEqual(narrow["scopes"], ["identity.api_key.manage"])
-        with self.assertRaises(Forbidden) as caught:
-            self.call("identity.service_account.list", key=narrow["key"], audience="manage")
-        self.assertEqual(caught.exception.code, "outside_scope")
-        self.assertEqual(ApiKey.objects.get(id=narrow["id"]).scopes, ["identity.api_key.manage"])
-
-    def test_scopes_never_add_to_grants(self):
-        wide = self.key(["*"])
-        with self.assertRaises(Forbidden):
-            self.call("identity.api_key.issue", {"service_account": self.account["id"]}, key=wide["key"],
-                      audience="manage")
 
 
 class ScopeMatching(SimpleTestCase):

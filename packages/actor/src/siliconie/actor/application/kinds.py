@@ -120,15 +120,4 @@ class OrganisationKind(ActorKind):
                 for o in store().organisations.many(ids)}
 
 
-@plugin("service")
-class ServiceKind(ActorKind):
-    """A machine account acting through API keys. Declared here until it has a package of its own; identity keeps
-    its accounts and keys."""
-
-    type = "service"
-
-    def can_sign_in(self) -> bool:
-        return True
-
-
-PLUGINS = [PersonKind, OrganisationKind, ServiceKind]
+PLUGINS = [PersonKind, OrganisationKind]

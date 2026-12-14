@@ -50,7 +50,7 @@ class Base(GatewayTestCase):
         self.shop = self.client_system("Shop")
 
     def client_system(self, name, permissions=None):
-        account = self.manage("identity.service_account.create", {"name": name})
+        account = self.manage("service.account.create", {"name": name})
         token = f"key-{account['id']}"
         self.tokens.tokens[token] = ActorRef(UUID(str(account["id"])), "service", proof="test")
         self.manage("gateway.client.put", {"service_account": account["id"], "permissions": permissions or []})
@@ -166,7 +166,7 @@ class Access(Base):
             "service_account"]})
         self.assertEqual(len(self.manage("gateway.client.list")["items"]), 2)
         with self.assertRaises(Forbidden):  # nor a service account the place did not add
-            self.call("identity.service_account.list", token=collector, container=self.org["id"], audience="manage")
+            self.call("service.account.list", token=collector, container=self.org["id"], audience="manage")
         with self.assertRaises(Forbidden):
             self.call("gateway.payment.collect", {"reference": "o-9", "amount": "1", "phone": "0712345678"},
                       token=self.person("Stranger")[1], container=self.org["id"], audience="gateway")

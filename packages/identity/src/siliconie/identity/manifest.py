@@ -1,5 +1,5 @@
 """Identity's manifest: the root wiring that brings its four layers together."""
-from siliconie.kernel import (CONTAINER, PLATFORM, Bool, Choice, Duration, Manifest, Many, Number, PersonalData, Role,
+from siliconie.kernel import (PLATFORM, Bool, Choice, Duration, Manifest, Many, Number, PersonalData, Role,
                               Settings, Template, registry)
 
 from . import __version__
@@ -51,7 +51,6 @@ settings = Settings("identity", [
     Bool("password.check_breached", default=True, scope=PLATFORM, label="Refuse passwords known from breaches"),
     Duration("code.lifetime", default="10m", minimum="1m", maximum="1h", scope=PLATFORM),
     Number("code.attempts", default=5, minimum=1, maximum=20, scope=PLATFORM),
-    Duration("api_key.max_lifetime", default="365d", minimum="1d", maximum="3650d", scope=CONTAINER),
     Duration("personal_token.max_lifetime", default="90d", minimum="1d", maximum="365d", scope=PLATFORM),
     Many("notices", default=list(NOTICES), choices=NOTICES, scope=PLATFORM,
          label="Security notices people are sent"),
@@ -60,7 +59,6 @@ settings = Settings("identity", [
 ME = ["identity.me.read", "identity.me.update", "identity.me.factors", "identity.me.sessions", "identity.me.close",
       "identity.me.tokens", "identity.session.step_up", "identity.session.end"]
 ANONYMOUS = ["identity.sign_in", "identity.sign_up", "identity.recovery"]
-SERVICE = ["identity.service_account.manage", "identity.service_account.read", "identity.api_key.manage"]
 PEOPLE = ["identity.person.read", "identity.person.manage", "identity.person.lock", "identity.person.sessions",
           "identity.person.factors"]
 
@@ -70,24 +68,22 @@ manifest = Manifest(
     messages=MESSAGES,
     field_messages=FIELD_MESSAGES,
     name="identity",
-    summary="People and service accounts, how they sign in, and how they prove it.",
+    summary="People, how they sign in, and how they prove it.",
     tier="core",
     categories=["foundation.identity"],
     tags=["authentication", "sessions", "mfa", "oidc", "api-keys"],
     links=LINKS,
     version=__version__,
-    requires={"kernel": ">=0.3.5,<0.4", "actor": ">=0.1.2,<0.2"},
+    requires={"kernel": ">=0.3.5,<0.4", "actor": ">=0.1.3,<0.2"},
     contracts=[Store, PasswordHasher, Authenticator, BreachedPasswords, OidcClient],
     plugins=[DjangoStore, Argon2Hasher, *AUTHENTICATORS, PwnedPasswordsRange, HttpOidcClient, *ACTORS],
     commands=[*SIGN_IN, *ACCOUNT, *ADMIN],
     events=EVENTS,
     listeners=LISTENERS,
-    permissions=[*ANONYMOUS, *ME, *SERVICE, *PEOPLE],
+    permissions=[*ANONYMOUS, *ME, *PEOPLE],
     settings=settings,
     roles=[
         Role("member", "member", ME, label="Member"),
-        Role("owner", "manage", SERVICE, label="Owner"),
-        Role("manager", "manage", ["identity.service_account.read"], label="Manager"),
         Role("super_admin", "platform", PEOPLE, label="Super administrator"),
         Role("support", "platform", ["identity.person.read", "identity.person.sessions"], label="Support"),
     ],

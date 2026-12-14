@@ -1,5 +1,5 @@
 """The gateway for a place's administrators (``manage``): its client systems, every client's transactions, and the
-callbacks sent about them. A client is one of the place's service accounts (``identity.service_account.*``), added
+callbacks sent about them. A client is one of the place's service accounts (``service.account.*``), added
 here; it calls with that account's API key. The callback URL and signing secret are the settings ``gateway.*``."""
 from __future__ import annotations
 

@@ -1,8 +1,9 @@
-"""Sessions and API keys, and the plug-ins that give the kernel its actors from them.
+"""Sessions and personal tokens, and the plug-ins that give the kernel its actors from them.
 
 The kernel tries ``identity.session`` (``Authorization: Bearer <token>``) and ``identity.api_key``
-(``Authorization: Key <key>``). The authorizer ``identity.assurance`` refuses a session weaker than the audience's
-interface needs, and a service account outside its container.
+(``Authorization: Key pat_...``, a person's own token; service accounts' ``sk_`` keys are the service package's).
+The authorizer ``identity.assurance`` refuses a session weaker than the audience's interface needs, and a token
+used outside its container or scopes.
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ from siliconie.kernel.contracts import Authentication, Authorizer, Credentials
 from siliconie.kernel.ids import new_id
 from siliconie.kernel.settings import seconds
 
-from ..domain.codes import KEY_PREFIX, TOKEN_PREFIX, new_key, new_token
+from ..domain.codes import TOKEN_PREFIX, new_key, new_token
 from ..domain.entities import Session
 from ..domain.rules import NEVER_WITH_A_TOKEN, TOUCH_EVERY, in_scope
 from .ports import digest, now, store
@@ -57,8 +58,8 @@ def session_of(actor: ActorRef) -> UUID | None:
     return None
 
 
-def issue_key(prefix: str = KEY_PREFIX) -> tuple[str, str, str]:
-    """``(key, prefix, digest)`` for an API key or, with TOKEN_PREFIX, a personal token: the key is shown once."""
+def issue_key(prefix: str = TOKEN_PREFIX) -> tuple[str, str, str]:
+    """``(key, prefix, digest)`` for a personal token: the key is shown once."""
     key, shown = new_key(prefix)
     return key, shown, digest("api_key", key)
 
@@ -88,22 +89,14 @@ class SessionAuthentication(Authentication):
 
 @plugin("api_key")
 class ApiKeyAuthentication(Authentication):
-    """``Authorization: Key sk_...`` for a service account's API key, ``Key pat_...`` for a person's token."""
+    """``Authorization: Key pat_...`` for a person's own token. Other keys are left to other plug-ins, such as the
+    service package's ``sk_`` keys."""
 
     def authenticate(self, credentials: Credentials) -> ActorRef | None:
         key = _bearer(credentials, "Key")
-        if key is None:
+        if key is None or not key.startswith(TOKEN_PREFIX):
             return None
-        if key.startswith(TOKEN_PREFIX):
-            return self._token(key)
-        at, s = now(), store()
-        found = s.api_keys.by_hash(digest("api_key", key))
-        account = s.service_accounts.get(found.service_account_id) if found is not None else None
-        if found is None or not found.usable(at) or account is None or account.disabled_at is not None:
-            raise Unauthenticated(code="invalid_api_key")
-        if found.last_used_at is None or at - found.last_used_at >= TOUCH_EVERY:
-            s.api_keys.touch(found.id, at)
-        return ActorRef(found.service_account_id, "service", proof=f"api_key:{found.id}", assurance=1)
+        return self._token(key)
 
     def _token(self, key: str) -> ActorRef:
         at, s = now(), store()
@@ -120,8 +113,8 @@ class ApiKeyAuthentication(Authentication):
 STEP_UP = frozenset({"identity.session.step_up", "identity.session.end"})
 
 SECOND_FACTOR_REQUIRED = Decision(False, "this interface needs a second factor", code="second_factor_required")
-OUTSIDE_CONTAINER = Decision(False, "a key acts only in its container", code="other_container")
-OUTSIDE_SCOPE = Decision(False, "this key or token was not given this permission", code="outside_scope")
+OUTSIDE_CONTAINER = Decision(False, "a token acts only in its container", code="other_container")
+OUTSIDE_SCOPE = Decision(False, "this token was not given this permission", code="outside_scope")
 NOT_WITH_A_TOKEN = Decision(False, "this needs you signed in, not a token", code="session_required")
 
 
@@ -131,23 +124,15 @@ def _proved_by(actor: ActorRef, kind: str) -> UUID | None:
 
 @plugin("assurance")
 class AssuranceAuthorizer(Authorizer):
-    """Refuses, whatever was granted: a session weaker than the interface's audience needs; a key or token used
-    outside its container (or those below it) or beyond its scopes; and a token used for what needs the person
-    signed in. Otherwise it has no opinion."""
+    """Refuses, whatever was granted: a session weaker than the interface's audience needs; a token used outside
+    its container (or those below it) or beyond its scopes; and a token used for what needs the person signed in.
+    Otherwise it has no opinion."""
 
     def decide(self, ctx: Any, permission: str, resource: Any) -> Decision | None:
         actor, s = ctx.actor, store()
         if actor.is_a("person") and ctx.audience and permission not in STEP_UP:
             if actor.assurance < needed_assurance(ctx):
                 return SECOND_FACTOR_REQUIRED
-        if actor.is_a("service"):
-            home = s.service_accounts.get(actor.id)
-            if home is None or home.container_id not in ctx.container.path:
-                return OUTSIDE_CONTAINER
-            key_id = _proved_by(actor, "api_key")
-            key = s.api_keys.get(key_id) if key_id else None
-            if key is not None and not in_scope(permission, key.scopes):
-                return OUTSIDE_SCOPE
         token_id = _proved_by(actor, "token") if actor.is_a("person") else None
         if token_id is not None:
             if permission in NEVER_WITH_A_TOKEN:

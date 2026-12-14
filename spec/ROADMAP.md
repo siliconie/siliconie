@@ -27,7 +27,7 @@ Plans live in `framework/spec/plans/`:
 
 | Group | Packages |
 | --- | --- |
-| Core | `kernel` (0.3.6), `actor` (0.1.2), `identity`, `container` (0.1.8), `authority`, `http`, `realtime` |
+| Core | `kernel` (0.3.6), `actor` (0.1.3), `identity` (0.1.5), `service` (0.1.0), `container` (0.1.8), `authority`, `http`, `realtime` |
 | Files and messages | `storage` (+ `local_disk`, `s3_store`), `notifications` (+ `firebase_push`, `smtp_mail`) |
 | Money | `payments` (+ providers `azampay`, `selcom`, `vodacom`, `flutterwave`, `gateway`), `finance`, `paylink`, `subscriptions`, `billing` |
 | People and content | `form`, `engagement`, `thread` |
@@ -69,7 +69,7 @@ sys.exit(subprocess.run(sys.argv[1:], env=env).returncode)
 ```bash
 cd /d/apps/siliconie/framework
 PY="$(pwd -W)/.venv/Scripts/python.exe"; W=<path to your with_pg.py>
-"$PY" $W "$PY" tools/run_tests.py kernel        # one package; no argument = all 30 (~4 min)
+"$PY" $W "$PY" tools/run_tests.py kernel        # one package; no argument = all 31 (~4 min)
 "$PY" tools/check_metadata.py                    # manifests: summaries, categories, tags
 "$PY" tools/compile_messages.py --check          # message texts compile and agree across packages
 "$PY" -m pyflakes packages/<name>/src packages/<name>/tests
@@ -216,7 +216,17 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
    removed, every Python line within 120 characters, identity's filtered people list is one query (actor's
    `matching` is lazy), AlphaPay's `PLATFORM_KIND` renamed. The two `organisation` codes are kept and explained
    in the plan's decisions.
-4. `service` as its own package; `agent` and `device` when AI and tracking need them.
+4. ~~`service` as its own package~~ (done, service 0.1.0, tier supporting). Service accounts, their API keys and
+   the `Key sk_...` check moved out of identity (identity 0.1.5 keeps personal `pat_` tokens) and the `service`
+   type out of actor (0.1.3, which now offers `siliconie.actor.interface.kinds.ActorKind` to kind packages).
+   Operations are `service.account.create/list/disable` and `service.key.issue/list/revoke`; permissions
+   `service.account.manage/read`, `service.key.manage`; events `service.key.issued/revoked`; setting
+   `service.key.max_lifetime`. Migration `service 0001` copies identity's rows with their ids, and keys keep their
+   digests, so issued keys still work; `identity 0006` then drops identity's tables, and refuses to while there are
+   accounts and the service package is not installed. Gateway (0.1.2) reads accounts through `service`. Alpha,
+   Form and AlphaPay install it (they share one database); Alpha's Gateway screen uses the new names, and the
+   three apps' client SDKs were regenerated (Alpha's had not been since kernel 0.3.2). `agent` and `device` wait
+   until AI and tracking need them.
 5. The reusable logistics bases and traits, designed earlier in this conversation:
    - packages: `geo` (addresses, regions, distance), `assets` (vehicles, vessels, aircraft, machines), `roster`
      (crews, shifts), `schedules` (timetables with capacity), `routing` (trips with several stops),

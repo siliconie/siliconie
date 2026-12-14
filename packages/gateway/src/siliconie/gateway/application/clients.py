@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from siliconie.identity.interface import api as identity
+from siliconie.service.interface import api as service
 from siliconie.kernel import ALLOW, Context, Invalid, NotFound, plugin
 from siliconie.kernel.contracts import Authorizer
 
@@ -17,7 +17,7 @@ CLIENT_PERMISSIONS = ("gateway.read", "gateway.collect", "gateway.pay_out", "gat
 
 
 def put(ctx: Context, account_id: UUID, permissions: list[str] | None = None) -> Client:
-    account = identity.service_account(account_id)
+    account = service.account(account_id)
     if account is None or account["container"] != ctx.container.id:
         raise NotFound(code="service_account_not_here")
     chosen = list(dict.fromkeys(permissions or CLIENT_PERMISSIONS))
@@ -50,7 +50,7 @@ class ClientAuthorizer(Authorizer):
         found = store().clients.get(ctx.container.id, ctx.actor.id)
         if found is None or permission not in found.permissions:
             return None
-        account = identity.service_account(ctx.actor.id)
+        account = service.account(ctx.actor.id)
         if account is None or not account["active"] or account["container"] != ctx.container.id:
             return None
         return ALLOW

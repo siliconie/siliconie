@@ -1,93 +1,21 @@
-"""Administration: service accounts and API keys for a container, and people across the platform."""
+"""Administration: people across the platform, for its staff."""
 from __future__ import annotations
 
-from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
 from siliconie.kernel import Address, Context, Forbidden, Invalid, NotFound, Page, page_of
 from siliconie.kernel.delivery import send
-from siliconie.kernel.ids import new_id
 
 from ..domain import rules
-from ..domain.entities import ACTIVE, CLOSED, EMAIL, LOCKED, PERSON, ApiKey, Person, ServiceAccount
+from ..domain.entities import ACTIVE, CLOSED, EMAIL, LOCKED, PERSON, Person
 from . import account as accounts, profiles
-from .events import AccountClosed, ApiKeyIssued, ApiKeyRevoked, CredentialChanged, PersonLocked, PersonUnlocked
+from .events import AccountClosed, CredentialChanged, PersonLocked, PersonUnlocked
 from .identifiers import parse
 from .signin import register, release
 from .ports import as_invalid, now, store
-from .sessions import end_sessions, issue_key
+from .sessions import end_sessions
 from .tokens import revoke_all
-
-
-# Service accounts and API keys --------------------------------------------------------------------------------
-
-def account(ctx: Context, account_id: UUID) -> ServiceAccount:
-    found = store().service_accounts.get(account_id, ctx.container.id)
-    if found is None:
-        raise NotFound()
-    return found
-
-
-def create_service_account(ctx: Context, name: str) -> ServiceAccount:
-    with as_invalid():
-        name = rules.check_name(name)
-    created = ServiceAccount(id=new_id(), container_id=ctx.container.id, name=name, created_by=ctx.actor.id,
-                             created_at=now())
-    store().service_accounts.add(created)
-    ctx.changed("name", resource=created.id)
-    return created
-
-
-def service_accounts(ctx: Context) -> list[ServiceAccount]:
-    return store().service_accounts.of(ctx.container.id)
-
-
-def disable_service_account(ctx: Context, account_id: UUID) -> ServiceAccount:
-    found, at = account(ctx, account_id), now()
-    found.disabled_at = found.disabled_at or at
-    store().service_accounts.save(found)
-    store().api_keys.revoke_all(found.id, at)
-    ctx.changed("disabled", resource=found.id)
-    return found
-
-
-def issue_api_key(ctx: Context, account_id: UUID, label: str, days: int,
-                  scopes: list[str] | None = None) -> tuple[ApiKey, str]:
-    """A new key for a service account, and the key itself, which is shown once. Without scopes the key may do
-    whatever the service account is granted."""
-    found = account(ctx, account_id)
-    with as_invalid():
-        chosen = rules.check_scopes(scopes, required=False)
-    if found.disabled_at is not None:
-        raise Invalid(fields={"service_account": "disabled"})
-    longest = int(ctx.settings("identity.api_key.max_lifetime")) // 86400
-    if not 1 <= days <= longest:
-        raise Invalid(fields={"days": "out_of_range"})
-    key, prefix, key_hash = issue_key()
-    at = now()
-    row = ApiKey(id=new_id(), service_account_id=found.id, prefix=prefix, key_hash=key_hash, label=label[:200],
-                 created_by=ctx.actor.id, created_at=at, expires_at=at + timedelta(days=days), scopes=list(chosen))
-    store().api_keys.add(row)
-    ctx.changed("api_key", resource=found.id)
-    ctx.emit(ApiKeyIssued(service_account=found.id, key=row.id))
-    return row, key
-
-
-def api_keys(ctx: Context, account_id: UUID) -> list[ApiKey]:
-    return store().api_keys.of(account(ctx, account_id).id)
-
-
-def revoke_api_key(ctx: Context, key_id: UUID) -> ApiKey:
-    key = store().api_keys.get(key_id, ctx.container.id)
-    if key is None:
-        raise NotFound()
-    if key.revoked_at is None:
-        key.revoked_at = now()
-        store().api_keys.save(key)
-        ctx.emit(ApiKeyRevoked(service_account=key.service_account_id, key=key.id))
-    ctx.changed("revoked", resource=key.service_account_id)
-    return key
 
 
 # People across the platform -----------------------------------------------------------------------------------

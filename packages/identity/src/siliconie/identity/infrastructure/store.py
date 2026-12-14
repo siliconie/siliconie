@@ -267,49 +267,6 @@ class Sessions(_Repository):
         m.Session.objects.filter(person_id=person_id).delete()
 
 
-class ServiceAccounts(_Repository):
-    """A service account is also an actor of kind ``service``, with the same id, so whatever it does is
-    attributed to an actor like any other."""
-
-    model, entity = m.ServiceAccount, e.ServiceAccount
-
-    def add(self, record: e.ServiceAccount) -> None:
-        actors.create("service", record.name, actor_id=record.id, created_at=record.created_at)
-        super().add(record)
-
-    def save(self, record: e.ServiceAccount) -> None:
-        super().save(record)
-        actors.sync(record.id, display_name=record.name,
-                    status="locked" if record.disabled_at is not None else "active")
-
-    def get(self, account_id: UUID, container_id: UUID | None = None) -> e.ServiceAccount | None:
-        rows = m.ServiceAccount.objects.filter(id=account_id)
-        return self._one(rows.filter(container_id=container_id) if container_id else rows)
-
-    def of(self, container_id: UUID) -> list[e.ServiceAccount]:
-        return self._all(m.ServiceAccount.objects.filter(container_id=container_id).order_by("id"))
-
-
-class ApiKeys(_Repository):
-    model, entity = m.ApiKey, e.ApiKey
-
-    def by_hash(self, key_hash: str) -> e.ApiKey | None:
-        return self._one(m.ApiKey.objects.filter(key_hash=key_hash, revoked_at__isnull=True))
-
-    def get(self, key_id: UUID, container_id: UUID | None = None) -> e.ApiKey | None:
-        rows = m.ApiKey.objects.filter(id=key_id)
-        return self._one(rows.filter(service_account__container_id=container_id) if container_id else rows)
-
-    def of(self, account_id: UUID) -> list[e.ApiKey]:
-        return self._all(m.ApiKey.objects.filter(service_account_id=account_id).order_by("id"))
-
-    def touch(self, key_id: UUID, at: datetime) -> None:
-        m.ApiKey.objects.filter(id=key_id).update(last_used_at=at)
-
-    def revoke_all(self, account_id: UUID, at: datetime) -> None:
-        m.ApiKey.objects.filter(service_account_id=account_id, revoked_at__isnull=True).update(revoked_at=at)
-
-
 class PersonalTokens(_Repository):
     model, entity = m.PersonalToken, e.PersonalToken
 
@@ -344,6 +301,4 @@ class DjangoStore(Store):
         self.links = Links()
         self.challenges = Challenges()
         self.sessions = Sessions()
-        self.service_accounts = ServiceAccounts()
-        self.api_keys = ApiKeys()
         self.personal_tokens = PersonalTokens()

@@ -29,7 +29,6 @@ FIELD_MESSAGES = {
     "identifier_expected": _("Enter an email address or a phone number."),
     "channel_unavailable": _("Codes cannot be sent to this kind of address here."),
     "breached": _("This password has appeared in a data breach. Choose another."),
-    "disabled": _("This service account is disabled."),
     "not_allowed": _("This address is not allowed."),
     "not_enrolled": _("This method is not set up for this account."),
     "not_for_identifier": _("This method does not work with this address."),

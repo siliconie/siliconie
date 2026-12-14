@@ -3,7 +3,8 @@
 The actor base of the Siliconie Framework: anyone or anything that acts, whatever its kind.
 
 - the abstract type `actor`, and the kinds every platform has below it: `person`, `organisation` (a place or
-  body acting as itself, such as a container) and, until it has its own package, `service`;
+  body acting as itself, such as a container); other kinds (`service`, `agent`, `device`) are packages of their
+  own, which plug in an `ActorKind` from `siliconie.actor.interface.kinds`;
 - one base record per actor (`actor_actor`: kind, display name, picture, status), shared by every kind; a kind
   with data of its own keeps a table keyed by the same id (`actor_organisation`);
 - one handle namespace across every kind, so `@name` always means one actor;

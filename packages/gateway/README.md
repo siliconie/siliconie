@@ -5,8 +5,8 @@ back money through a place. They call with API keys, and hear back by signed cal
 
 ## Setting up a client system
 
-1. In the place, create a service account and issue it an API key (`identity.service_account.create`,
-   `identity.api_key.issue`). The key is shown once.
+1. In the place, create a service account and issue it an API key (`service.account.create`,
+   `service.key.issue`). The key is shown once.
 2. Make it a client of the gateway: `gateway.client.put {"service_account": "<id>"}`. Give `permissions` to
    narrow what it may do: `gateway.collect`, `gateway.pay_out`, `gateway.refund`. It may always read its own
    transactions.

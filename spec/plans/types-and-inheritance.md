@@ -214,7 +214,7 @@ Engagement targets, thread subjects and surfacing sources already work this way 
 5. `agent` and `device`, when the AI and tracking work needs them.
 
 Done: steps 1 to 3 (kernel 0.3.6, actor 0.1.2, container 0.1.8). The `ACTOR_KINDS` fallback was removed once
-actor was in. `service` still lives in the actor package until its own package is made.
+actor was in. `service` is its own package (service accounts, API keys and their scopes), as decided below.
 
 ## Decisions
 

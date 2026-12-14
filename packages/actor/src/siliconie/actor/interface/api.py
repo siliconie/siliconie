@@ -25,7 +25,7 @@ from ..application.ports import store
 from ..domain.entities import ACTIVE, Actor
 
 MAX_BATCH = 500
-PERSON, ORGANISATION, SERVICE = "person", "organisation", "service"
+PERSON, ORGANISATION = "person", "organisation"
 
 
 @dataclass(frozen=True)

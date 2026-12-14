@@ -24,10 +24,6 @@ class OrganisationConforms(ActorConformance, TestCase):
         return {"represents_kind": "container", "represents": str(new_id())}
 
 
-class ServiceConforms(ActorConformance, TestCase):
-    subtype = "service"
-
-
 class Attacks(AttackTests):
     packages = ["actor"]
 
@@ -39,14 +35,14 @@ def made(kind, name="", **kw):
 
 class Types(TestCase):
     def test_the_kinds_are_the_concrete_types_below_actor(self):
-        self.assertEqual(api.kinds(), ["organisation", "person", "service"])
+        self.assertEqual(api.kinds(), ["organisation", "person"])  # service, agent, device: their own packages
         self.assertEqual(types.lineage("person"), ["person", "actor"])
         self.assertEqual(types.hooks("organisation"), ["actor.kind"])
 
     def test_actor_refs_take_the_installed_kinds_only(self):
-        for kind in ("person", "organisation", "service", "system"):
+        for kind in ("person", "organisation", "system"):
             ActorRef(new_id(), kind)
-        for kind in ("actor", "agent", "robot"):
+        for kind in ("actor", "service", "agent", "robot"):  # service only with its package installed
             with self.assertRaises(ValueError):
                 ActorRef(new_id(), kind)
 
@@ -88,7 +84,7 @@ class Making(TestCase):
     def test_an_id_is_used_once(self):
         asha = made("person", "Asha")
         with self.assertRaises(Conflict) as caught:
-            made("service", "Bot", actor_id=asha.id)
+            made("person", "Bot", actor_id=asha.id)
         self.assertEqual(caught.exception.code, "actor_exists")
 
     def test_a_thing_is_represented_once(self):
@@ -189,7 +185,7 @@ class ForKindPackages(TestCase):
             api.sync(a.id, status="sleeping")
 
     def test_handles_are_claimed_and_released(self):
-        a, b = made("person", "A"), made("service", "B")
+        a, b = made("person", "A"), made("person", "B")
         with system_context():
             self.assertTrue(api.claim_handle(a.id, "same"))
             self.assertFalse(api.claim_handle(b.id, "same"))
