@@ -282,7 +282,8 @@ def _audit(trace: _Trace, outcome: str, *, code: str = "", decided_by: str = "")
     if notes is not None and notes.resource_id:
         resource_id = notes.resource_id
     entry = AuditEntry(
-        at=timezone.now(), operation=op.name if op else trace.request.operation[:200], outcome=outcome,  # type: ignore[arg-type]
+        at=timezone.now(), operation=op.name if op else trace.request.operation[:200],
+        outcome=outcome,  # type: ignore[arg-type]
         request_id=trace.request.request_id, channel=trace.request.channel, audience=trace.request.audience[:30],
         actor_id=actor.id if actor else None, actor_kind=actor.kind if actor else "",
         container_id=container.id if container else None,

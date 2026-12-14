@@ -2,7 +2,7 @@
 places' shop pages and communities; one search; ranking; feeds; collections and featured slots."""
 from django.utils.translation import gettext_lazy as _
 
-from siliconie.kernel import CONTAINER, Bool, Integration, Manifest, Number, PersonalData, Role, Settings
+from siliconie.kernel import CONTAINER, Bool, Integration, Manifest, Number, PersonalData, Role, Settings, TypeSpec
 
 from . import __version__
 from .application import personal
@@ -43,8 +43,11 @@ manifest = Manifest(
     links={"source": "https://github.com/siliconie/siliconie",
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
-    requires={"kernel": ">=0.3,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2",
-              "authority": ">=0.1,<0.2", "storage": ">=0.1.1,<0.2", "engagement": ">=0.1.5,<0.2"},
+    requires={"kernel": ">=0.3.6,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2",
+              "authority": ">=0.1,<0.2", "storage": ">=0.1.1,<0.2", "engagement": ">=0.1.6,<0.2"},
+    types=[TypeSpec("surfacing.listing", summary="A thing shown in a space"),
+           TypeSpec("surfacing.storefront", summary="A place's shop page")],
+    implements={"surfacing.listing": ["engagement.target"], "surfacing.storefront": ["engagement.target"]},
     commands=[*manage.OPERATIONS, *platform.OPERATIONS, *public.OPERATIONS, *jobs.OPERATIONS],
     events=EVENTS,
     listeners=[*engaging.LISTENERS],
@@ -53,7 +56,8 @@ manifest = Manifest(
     contracts=[Store, SourceType, Space],
     plugins=[DjangoStore, *spaces.PLUGINS, *engaging.PLUGINS],
     # Where inventory is installed, its items are listed.
-    integrations=[Integration("inventory", "siliconie.surfacing.infrastructure.items", ">=0.1.1,<0.2")],
+    integrations=[Integration("inventory", "siliconie.surfacing.infrastructure.items", ">=0.1.4,<0.2",
+                              implements={"inventory.item": ["surfacing.source"]})],
     roles=[
         Role("owner", "manage", manage.PERMISSIONS, label="Owner"),
         Role("manager", "manage", manage.PERMISSIONS, label="Manager"),

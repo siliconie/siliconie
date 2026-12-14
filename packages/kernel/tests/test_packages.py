@@ -41,6 +41,20 @@ class Versions(SimpleTestCase):
         finally:
             del installed["linked"]
 
+    def test_a_package_may_say_only_its_own_types_or_traits_are_implemented(self):
+        from siliconie.kernel.packages import install
+
+        with self.assertRaisesRegex(ConfigurationError, "neither is its own"):
+            install(Manifest("claimx", "1.0", implements={"other.thing": ["other.trait"]}))
+        with self.assertRaisesRegex(ConfigurationError, "is not other's"):
+            install(Manifest("claimy", "1.0", integrations=[
+                Integration("other", "siliconie.claimy.with_other", implements={"third.thing": ["claimy.trait"]})]))
+        with self.assertRaisesRegex(ConfigurationError, "which is not its own"):
+            install(Manifest("claimz", "1.0", integrations=[
+                Integration("other", "siliconie.claimz.with_other", implements={"other.thing": ["third.trait"]})]))
+        for name in ("claimx", "claimy", "claimz"):
+            self.assertNotIn(name, installed)
+
 
 class PerContainer(KernelTestCase):
     def setUp(self):

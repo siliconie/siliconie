@@ -1,6 +1,6 @@
 from django.test import SimpleTestCase
 
-from siliconie.kernel import Audience, ConfigurationError, Credentials, NotFound, Request, Role, command, execute
+from siliconie.kernel import Audience, ConfigurationError, Credentials, NotFound, Request, Role, execute
 from siliconie.kernel.audiences import Audiences, audiences
 from siliconie.kernel.describe import describe
 from siliconie.kernel.models import AuditRecord

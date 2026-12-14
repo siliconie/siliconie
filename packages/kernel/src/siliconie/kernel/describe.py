@@ -19,8 +19,8 @@ def describe_operation(op: Operation) -> dict[str, Any]:
         "type": "object", "properties": {}, "additionalProperties": False}
     doc = (op.handler.__doc__ or "").strip()
     out: dict[str, Any] = {
-        "name": op.name, "kind": op.kind, "package": op.package, "permission": op.permission,
-        "anonymous": op.anonymous, "audiences": list(op.audiences), "input": input_schema, "output": json_schema(output_type(op.handler)),
+        "name": op.name, "kind": op.kind, "package": op.package, "permission": op.permission, "anonymous": op.anonymous,
+        "audiences": list(op.audiences), "input": input_schema, "output": json_schema(output_type(op.handler)),
         "limits": [{"count": lim.count, "seconds": lim.seconds, "per": lim.per} for lim in op.limits],
     }
     if op.resource:

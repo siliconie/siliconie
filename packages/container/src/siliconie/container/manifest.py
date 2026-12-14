@@ -43,7 +43,7 @@ manifest = Manifest(
     tags=["workspaces", "organisations", "membership", "invitations", "templates"],
     links=LINKS,
     version=__version__,
-    requires={"kernel": ">=0.3.5,<0.4", "identity": ">=0.1,<0.2"},
+    requires={"kernel": ">=0.3.6,<0.4", "identity": ">=0.1,<0.2"},
     contracts=[Store, TemplateRequirement, MemberGuard, RoleGuard, ContainerKind],
     plugins=[DjangoStore, StoredDirectory, *KINDS],
     types=[
@@ -51,6 +51,7 @@ manifest = Manifest(
         TypeSpec("container.platform", extends="container", parent_version=1, summary="The root of a platform"),
         TypeSpec("container.organisation", extends="container", parent_version=1,
                  summary="A workspace: a business, a school, a group"),
+        TypeSpec("container.build", summary="A request to build a place from a template"),
     ],
     commands=[*member.OPERATIONS, *manage.OPERATIONS, *platform.OPERATIONS],
     events=EVENTS,

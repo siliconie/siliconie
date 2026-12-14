@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Conflict, Contract, Invalid, Mode, NotEntitled, NotFound, contract, push, registry
+from siliconie.kernel import Conflict, Contract, Invalid, Mode, NotEntitled, NotFound, contract, push, registry, types
 
 from siliconie.authority.interface import api as authority
 
@@ -64,10 +64,10 @@ def store() -> Store:
 
 
 def subject_of(subject_type: str) -> Subject:
-    for impl in registry.active("thread.subject"):
-        if impl.type == subject_type:
-            return impl
-    raise NotFound(code="subject_type_unknown")
+    found = types.serving("thread.subject", subject_type)
+    if found is None:
+        raise NotFound(code="subject_type_unknown")
+    return found
 
 
 def now() -> datetime:

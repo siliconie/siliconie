@@ -1,7 +1,7 @@
 """Form's manifest: forms with sections, conditional questions and published versions; answers; insights."""
 from django.utils.translation import gettext_lazy as _
 
-from siliconie.kernel import Manifest, PersonalData, Relation, Role
+from siliconie.kernel import Manifest, PersonalData, Relation, Role, TypeSpec
 
 from . import __version__
 from .application import events, personal
@@ -22,7 +22,8 @@ manifest = Manifest(
     tags=["surveys", "questionnaires", "insights", "csv"],
     links=LINKS,
     version=__version__,
-    requires={"kernel": ">=0.3,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.4,<0.2",
+    types=[TypeSpec("form.response", summary="One person's answers to a form")],
+    requires={"kernel": ">=0.3.6,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.4,<0.2",
               "authority": ">=0.1,<0.2", "storage": ">=0.1,<0.2"},
     commands=[*member.OPERATIONS, *public.OPERATIONS],
     events=events.ALL,

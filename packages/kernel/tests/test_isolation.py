@@ -33,7 +33,8 @@ class RowLevelSecurity(KernelTestCase):
     def as_app(self, container=None, system=False):
         """Run SQL as an ordinary role, with the settings the pipeline would set."""
         with transaction.atomic(), connection.cursor() as cursor:
-            cursor.execute("SELECT set_config('siliconie.container', %s, true), set_config('siliconie.system', %s, true)",
+            cursor.execute("SELECT set_config('siliconie.container', %s, true), "
+                           "set_config('siliconie.system', %s, true)",
                            [str(container.id) if container else "", "on" if system else "off"])
             if self.bypasses:
                 cursor.execute(f"SET LOCAL ROLE {ROLE}")

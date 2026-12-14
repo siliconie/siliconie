@@ -3,8 +3,8 @@ from . import __version__
 from .messages import FIELD_MESSAGES, MESSAGES
 from .audiences import MANAGE, MEMBER, PLATFORM, Role
 from .builtins import DatabaseAuditSink, DjangoCache, DatabaseEventBus, DatabaseIdempotencyStore, MemoryRateLimiter
-from .contracts import (AuditSink, Inbound, Push, Transfer, Authentication, Cache, Authorizer, ContainerDirectory, Entitlements, EventBus,
-                        IdempotencyStore, RateLimiter)
+from .contracts import (AuditSink, Inbound, Push, Transfer, Authentication, Cache, Authorizer, ContainerDirectory,
+                        Entitlements, EventBus, IdempotencyStore, RateLimiter)
 from .kernel_operations import (PersonalDataErased, SecretChanged, SettingChanged, delete_secret, describe_operations,
                                 dispatch, erase_personal_data, export_personal_data, list_secrets, set_secret,
                                 list_packages, package_versions, set_setting, show_capabilities, show_settings,

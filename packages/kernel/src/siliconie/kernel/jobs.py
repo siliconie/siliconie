@@ -52,8 +52,8 @@ class JobQueue(Contract):
         raise NotImplementedError
 
 
-def schedule(operation: str, input: Mapping[str, Any] | None = None, *, container: UUID | str, at: datetime | None = None,
-             key: str = "", max_attempts: int = 5, every: timedelta | None = None) -> UUID:
+def schedule(operation: str, input: Mapping[str, Any] | None = None, *, container: UUID | str,
+             at: datetime | None = None, key: str = "", max_attempts: int = 5, every: timedelta | None = None) -> UUID:
     from django.utils import timezone
 
     if operations.get(operation) is None:

@@ -31,10 +31,11 @@ def _entry_hash(prev: str, seq: int, record: dict[str, Any]) -> str:
 
 def _hashed_fields(r: Any) -> dict[str, Any]:
     return {
-        "id": r.id, "chain": r.chain, "at": r.at.astimezone(dt.UTC), "operation": r.operation, "outcome": r.outcome, "code": r.code,
-        "request_id": r.request_id, "channel": r.channel, "audience": r.audience, "actor_id": r.actor_id, "actor_kind": r.actor_kind,
-        "container_id": r.container_id, "resource_type": r.resource_type, "resource_id": r.resource_id,
-        "decided_by": r.decided_by, "changed": list(r.changed),
+        "id": r.id, "chain": r.chain, "at": r.at.astimezone(dt.UTC), "operation": r.operation, "outcome": r.outcome,
+        "code": r.code, "request_id": r.request_id, "channel": r.channel, "audience": r.audience,
+        "actor_id": r.actor_id, "actor_kind": r.actor_kind, "container_id": r.container_id,
+        "resource_type": r.resource_type, "resource_id": r.resource_id, "decided_by": r.decided_by,
+        "changed": list(r.changed),
     }
 
 

@@ -25,13 +25,16 @@ class LayerRules(SimpleTestCase):
             self.assertEqual(len(reasons(f"{P}.domain.cart", bad)), 1, bad)
 
     def test_dependencies_point_inward(self):
-        self.assertEqual(reasons(f"{P}.application.orders", "from ..domain import cart\nfrom siliconie.kernel import command"), [])
+        self.assertEqual(reasons(f"{P}.application.orders",
+                                 "from ..domain import cart\nfrom siliconie.kernel import command"), [])
         self.assertTrue(reasons(f"{P}.application.orders", "from ..infrastructure import repos"))
         self.assertTrue(reasons(f"{P}.application.orders", "from ..interface import ops"))
         self.assertTrue(reasons(f"{P}.application.orders", "from django.db import transaction"))
-        self.assertEqual(reasons(f"{P}.infrastructure.repos", "from django.db import models\nfrom ..application import ports"), [])
+        self.assertEqual(reasons(f"{P}.infrastructure.repos",
+                                 "from django.db import models\nfrom ..application import ports"), [])
         self.assertTrue(reasons(f"{P}.infrastructure.repos", "from ..interface import ops"))
-        self.assertEqual(reasons(f"{P}.interface.ops", "from ..application import orders\nfrom siliconie.kernel import query"), [])
+        self.assertEqual(reasons(f"{P}.interface.ops",
+                                 "from ..application import orders\nfrom siliconie.kernel import query"), [])
         self.assertTrue(reasons(f"{P}.interface.ops", "from ..infrastructure.models import Order"))
 
     def test_layers_cannot_reach_the_wiring_but_the_wiring_reaches_everything(self):
@@ -45,7 +48,8 @@ class LayerRules(SimpleTestCase):
 
     def test_other_packages_only_through_their_interface(self):
         self.assertEqual(reasons(f"{P}.application.orders", "from siliconie.identity.interface import people"), [])
-        self.assertTrue(reasons(f"{P}.application.orders", "from siliconie.identity.infrastructure.models import Person"))
+        self.assertTrue(reasons(f"{P}.application.orders",
+                                "from siliconie.identity.infrastructure.models import Person"))
         self.assertTrue(reasons(f"{P}.manifest", "from siliconie.identity import models"))
 
 

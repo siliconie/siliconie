@@ -38,6 +38,8 @@ class Declarations(SimpleTestCase):
 
     def test_a_manifest_may_only_relate_its_own_records_to_its_own_permissions(self):
         with self.assertRaises(ConfigurationError):
-            install(Manifest("relx", "1.0", permissions=["relx.a"], relations=[Relation("other.deal", "owner", ["relx.a"])]))
+            install(Manifest("relx", "1.0", permissions=["relx.a"],
+                             relations=[Relation("other.deal", "owner", ["relx.a"])]))
         with self.assertRaises(ConfigurationError):
-            install(Manifest("rely", "1.0", permissions=["rely.a"], relations=[Relation("rely.deal", "owner", ["rely.b"])]))
+            install(Manifest("rely", "1.0", permissions=["rely.a"],
+                             relations=[Relation("rely.deal", "owner", ["rely.b"])]))

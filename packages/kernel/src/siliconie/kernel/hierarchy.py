@@ -24,8 +24,9 @@ table whose primary key is the base row's id. Other packages point only at the b
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Iterable, Iterator, Mapping, Sequence
 
 from .errors import ConfigurationError
 
@@ -179,6 +180,36 @@ class Types:
             if t in by_type:
                 return self.contracts.instance(contract, by_type[t])
         return None
+
+    def serving(self, trait: str, name: str) -> Any | None:
+        """The plug-in in use (test overrides included) that serves ``name`` for ``trait``: the one for the type
+        itself, else for its nearest ancestor. ``None`` unless ``name`` is declared to implement ``trait``, so a
+        package serves only the types it, or the type's owner, says implement it."""
+        if not self.implements(name, trait):
+            return None
+        active = {getattr(impl, "type", ""): impl for impl in self.contracts.active(trait)}
+        for t in self.lineage(name):
+            if t in active:
+                return active[t]
+        return None
+
+    def served(self, trait: str) -> list[str]:
+        """The concrete types declared to implement ``trait`` that a plug-in in use serves."""
+        return [n for n in self.implementers(trait) if self.serving(trait, n) is not None]
+
+    @contextmanager
+    def use(self, package: str, *specs: TypeSpec, implements: Mapping[str, Sequence[str]] | None = None
+            ) -> Iterator[None]:
+        """Declare these types, and the traits they implement, inside the block. Meant for tests."""
+        saved = (dict(self._types), {k: set(v) for k, v in self._implements.items()}, dict(self._implementer))
+        try:
+            for spec in specs:
+                self.declare(package, spec)
+            for name, traits in (implements or {}).items():
+                self.implement(package, name, traits)
+            yield
+        finally:
+            self._types, self._implements, self._implementer = saved
 
     @property
     def contracts(self) -> Any:

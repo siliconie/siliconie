@@ -104,6 +104,25 @@ class Tree(SimpleTestCase):
         self.assertFalse(t.implements("zoo.animal", "test.trait"))
         self.assertEqual(t.implementers("test.trait"), ["zoo.bird", "zoo.macaw", "zoo.parrot"])
 
+    def test_serving_answers_only_for_types_declared_to_implement_the_trait(self):
+        t = tree(*ZOO, plugins=(AnimalKind, BirdKind, BirdTrait))
+        self.assertIsNone(t.serving("test.trait", "zoo.macaw"))  # a plug-in serves birds, but nobody said so
+        t.implement("zoo", "zoo.bird", ["test.trait"])
+        self.assertIsInstance(t.serving("test.trait", "zoo.macaw"), BirdTrait)  # the nearest ancestor's
+        self.assertIsNone(t.serving("test.trait", "zoo.animal"))
+        self.assertEqual(t.served("test.trait"), ["zoo.bird", "zoo.macaw", "zoo.parrot"])
+        other = BirdTrait()
+        with t.contracts.use("test.trait", other):  # test overrides are what is in use
+            self.assertIs(t.serving("test.trait", "zoo.bird"), other)
+
+    def test_types_declared_for_a_block_are_forgotten_after(self):
+        t = tree(*ZOO)
+        with t.use("pen", TypeSpec("pen.cage"), implements={"pen.cage": ["test.trait"]}):
+            self.assertTrue(t.known("pen.cage"))
+            self.assertTrue(t.implements("pen.cage", "test.trait"))
+        self.assertFalse(t.known("pen.cage"))
+        self.assertEqual(t.traits("pen.cage"), set())
+
     def test_a_trait_without_a_plugin_is_refused(self):
         t = tree(*ZOO)
         t.implement("zoo", "zoo.bird", ["test.trait"])

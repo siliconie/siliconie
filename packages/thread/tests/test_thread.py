@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from django.test import override_settings
 
-from siliconie.kernel import Conflict, Forbidden, Invalid, NotFound, Upload, plugin, registry
+from siliconie.kernel import Conflict, Forbidden, Invalid, NotFound, TypeSpec, Upload, plugin, registry, types
 from siliconie.kernel.isolation import system_context
 from siliconie.kernel.testing import LayerTests
 
@@ -55,6 +55,7 @@ class Base(ThreadTestCase):
         self.cases = Cases()
         stack = ExitStack()
         stack.enter_context(registry.use("thread.subject", self.cases))
+        stack.enter_context(types.use("test", TypeSpec("test.case"), implements={"test.case": ["thread.subject"]}))
         self.addCleanup(stack.close)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

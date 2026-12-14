@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Conflict, Context, Contract, Invalid, Mode, NotEntitled, contract, registry
+from siliconie.kernel import Conflict, Context, Contract, Invalid, Mode, NotEntitled, contract, registry, types
 
 from ..domain import entities as e
 from ..domain.errors import Refused, Rejected
@@ -75,10 +75,10 @@ def now() -> datetime:
 
 
 def source(source_type: str) -> SourceType:
-    for found in registry.active("surfacing.source"):
-        if found.type == source_type:
-            return found
-    raise Invalid(fields={"source_type": "unknown_source"})
+    found = types.serving("surfacing.source", source_type)
+    if found is None:
+        raise Invalid(fields={"source_type": "unknown_source"})
+    return found
 
 
 def space(code: str) -> Space:

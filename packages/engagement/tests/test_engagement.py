@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from django.test import override_settings
 
-from siliconie.kernel import Conflict, Forbidden, Invalid, NotFound, Upload, plugin, registry
+from siliconie.kernel import Conflict, Forbidden, Invalid, NotFound, TypeSpec, Upload, plugin, registry, types
 from siliconie.kernel.isolation import system_context
 from siliconie.kernel.testing import LayerTests
 
@@ -59,6 +59,7 @@ class Base(EngagementTestCase):
         self.board = Notes()
         stack = ExitStack()
         stack.enter_context(registry.use("engagement.target", self.board))
+        stack.enter_context(types.use("test", TypeSpec(NOTE), implements={NOTE: ["engagement.target"]}))
         self.addCleanup(stack.close)
         self.boss, self.boss_token, self.org = self.owner("Boss")
         self.asha, self.asha_token = self.person("Asha")
@@ -89,7 +90,8 @@ class Reactions(Base):
         out = self.react(nid)
         self.assertEqual((out["action"], out["counts"], out["mine"]), ("added", {"emoji:👍": 1}, ["emoji:👍"]))
         out = self.react(nid, "❤️")
-        self.assertEqual((out["action"], out["counts"], out["mine"]), ("changed", {"emoji:❤️": 1}, ["emoji:❤️"]))
+        self.assertEqual((out["action"], out["counts"], out["mine"]),
+                         ("changed", {"emoji:❤️": 1}, ["emoji:❤️"]))
         self.react(nid, "❤️", self.juma_token)
         out = self.react(nid, "❤️")
         self.assertEqual((out["action"], out["counts"], out["total"], out["mine"]),

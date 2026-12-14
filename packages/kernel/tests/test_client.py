@@ -55,7 +55,8 @@ class ClientContract(KernelTestCase):
             self.assertEqual(self.page()["items"][0]["can"], [])
 
     def test_the_package_list_says_which_can_be_licensed(self):
-        got = {p["name"]: p for p in self.call("kernel.packages.list", token=self.token, container=self.org).data["packages"]}
+        listed = self.call("kernel.packages.list", token=self.token, container=self.org).data["packages"]
+        got = {p["name"]: p for p in listed}
         self.assertFalse(got["kernel"]["licensable"])
         self.assertTrue(got["sample"]["licensable"])
 
@@ -82,7 +83,8 @@ class ClientContract(KernelTestCase):
         self.grants.grant(ANONYMOUS, "sample.ping", self.org)
         self.grants.grant(ANONYMOUS, "sample.note.read", self.org)
         names = [c["operation"] for c in self.call("kernel.capabilities", container=self.org).data]
-        self.assertEqual(names, ["kernel.capabilities", "kernel.operations.describe", "kernel.packages.list", "sample.ping"])
+        self.assertEqual(names, ["kernel.capabilities", "kernel.operations.describe", "kernel.packages.list",
+                                 "sample.ping"])
 
 
 class PagingFromAFunction(KernelTestCase):

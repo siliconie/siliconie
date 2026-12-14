@@ -2,7 +2,7 @@
 prices and stock, and the digital things handed to buyers."""
 from django.utils.translation import gettext_lazy as _
 
-from siliconie.kernel import CONTAINER, Bool, Manifest, Number, PersonalData, Role, Settings, Text
+from siliconie.kernel import CONTAINER, Bool, Manifest, Number, PersonalData, Role, Settings, Text, TypeSpec
 
 from . import __version__
 from .application import personal
@@ -31,7 +31,8 @@ manifest = Manifest(
     links={"source": "https://github.com/siliconie/siliconie",
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
-    requires={"kernel": ">=0.3.5,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2",
+    types=[TypeSpec("inventory.item", summary="A good, digital good or service a place has")],
+    requires={"kernel": ">=0.3.6,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2",
               "authority": ">=0.1,<0.2", "storage": ">=0.1.1,<0.2", "notifications": ">=0.1,<0.2"},
     commands=[*manage.OPERATIONS, *member.OPERATIONS, *public.OPERATIONS, *jobs.OPERATIONS],
     events=EVENTS,

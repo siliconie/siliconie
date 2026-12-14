@@ -4,9 +4,9 @@ from uuid import UUID
 
 from typing import ClassVar
 
-from siliconie.kernel import (CONTAINER, Audience, Role, Template, PLATFORM, Bool, Conflict, Context, Contract, Duration, Limit,
-                              Manifest, Mode, Number, Page, PersonalData, ResourceRef, Settings, Text, TypeSpec, can,
-                              command, contract, event, on, paginate, plugin, query, visible)
+from siliconie.kernel import (CONTAINER, Audience, Role, Template, PLATFORM, Bool, Conflict, Context, Contract,
+                              Duration, Limit, Manifest, Mode, Number, Page, PersonalData, ResourceRef, Settings, Text,
+                              TypeSpec, can, command, contract, event, on, paginate, plugin, query, visible)
 
 from .models import Note, Seen
 

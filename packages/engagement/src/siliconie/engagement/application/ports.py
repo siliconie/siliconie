@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Conflict, Contract, Forbidden, Invalid, Mode, NotFound, contract, registry
+from siliconie.kernel import Conflict, Contract, Forbidden, Invalid, Mode, NotFound, contract, registry, types
 
 from ..domain import entities as e
 from ..domain import rules
@@ -82,14 +82,14 @@ def store() -> Store:
 
 
 def owner_of(target_type: str) -> TargetType:
-    for impl in registry.active("engagement.target"):
-        if impl.type == target_type:
-            return impl
-    raise NotFound(code="target_type_unknown")
+    found = types.serving("engagement.target", target_type)
+    if found is None:
+        raise NotFound(code="target_type_unknown")
+    return found
 
 
 def target_types() -> list[str]:
-    return sorted({impl.type for impl in registry.active("engagement.target")})
+    return types.served("engagement.target")
 
 
 def now() -> datetime:

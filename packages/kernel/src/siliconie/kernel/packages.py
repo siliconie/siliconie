@@ -39,6 +39,7 @@ class Integration:
     package: str
     module: str
     version: str = ""  # the other package's versions it works with, such as ">=0.1.5,<0.2"
+    implements: Mapping[str, Sequence[str]] = field(default_factory=dict)  # the other's type -> this one's traits
 
 
 @dataclass
@@ -126,22 +127,34 @@ def install(manifest: Manifest) -> None:
     for role in manifest.roles:
         for p in role.permissions:
             if p not in permissions:
-                raise ConfigurationError(f"{manifest.name}: the role {role.name!r} names {p!r}, which it does not declare")
+                raise ConfigurationError(f"{manifest.name}: the role {role.name!r} names {p!r}, "
+                                         f"which it does not declare")
     for p in manifest.permission_parents:
         if p not in permissions:
             raise ConfigurationError(f"{manifest.name}: it puts {p!r} under another permission, "
                                      f"but does not declare it")
     owned_types = {spec.name for spec in manifest.types}
-    for type_name in manifest.implements:
-        if type_name not in owned_types:
-            raise ConfigurationError(f"{manifest.name}: it says {type_name!r} implements traits, but {type_name!r} "
-                                     f"is not one of its types")
+    for type_name, traits in manifest.implements.items():
+        for trait in traits:
+            if type_name not in owned_types and not trait.startswith(f"{manifest.name}."):
+                raise ConfigurationError(f"{manifest.name}: it says {type_name!r} implements {trait!r}, but neither "
+                                         f"is its own")
+    for link in manifest.integrations:
+        for type_name, traits in link.implements.items():
+            if not type_name.startswith(f"{link.package}."):
+                raise ConfigurationError(f"{manifest.name}: its integration with {link.package} says {type_name!r} "
+                                         f"implements traits, but {type_name!r} is not {link.package}'s")
+            for trait in traits:
+                if not trait.startswith(f"{manifest.name}."):
+                    raise ConfigurationError(f"{manifest.name}: its integration with {link.package} says "
+                                             f"{type_name!r} implements {trait!r}, which is not its own")
     for rel in manifest.relations:
         _owned(manifest, rel.resource, "resource")
         for p in rel.permissions:
             if p not in permissions:
                 raise ConfigurationError(
-                    f"{manifest.name}: the relation {rel.name!r} on {rel.resource!r} names {p!r}, which it does not declare")
+                    f"{manifest.name}: the relation {rel.name!r} on {rel.resource!r} names {p!r}, "
+                    f"which it does not declare")
 
     from . import errors
 
@@ -243,6 +256,7 @@ def check_types() -> None:
 
 def integrate() -> None:
     """Register each installed package's integrations with the other packages that are installed too."""
+    from .hierarchy import types
     from .versions import satisfies
 
     for manifest in list(installed.values()):
@@ -255,6 +269,8 @@ def integrate() -> None:
             module = import_module(link.module)
             for cls in getattr(module, "PLUGINS", ()):
                 registry.register(cls)
+            for type_name, traits in link.implements.items():
+                types.implement(manifest.name, type_name, traits)
             for fn in getattr(module, "LISTENERS", ()):
                 events.listen(fn)
 

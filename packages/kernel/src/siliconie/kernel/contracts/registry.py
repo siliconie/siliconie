@@ -84,11 +84,13 @@ class Registry:
             raise ConfigurationError(f"{cls.__qualname__} is not marked with @plugin")
         base = contract_of(cls)
         if self._contracts.get(base.name) is not base:
-            raise ConfigurationError(f"{cls.__qualname__} implements {base.name!r}, which no installed package declares")
+            raise ConfigurationError(f"{cls.__qualname__} implements {base.name!r}, "
+                                     f"which no installed package declares")
         wanted = cls.contract_version if cls.contract_version is not None else base.version
         if wanted != base.version:
             raise ConfigurationError(
-                f"plug-in {cls.plugin!r} implements {base.name} version {wanted}, but version {base.version} is installed")
+                f"plug-in {cls.plugin!r} implements {base.name} version {wanted}, "
+                f"but version {base.version} is installed")
         known = self._plugins[base.name].get(cls.plugin)
         if known is not None and known is not cls:
             raise ConfigurationError(f"two plug-ins of {base.name} are named {cls.plugin!r}")
