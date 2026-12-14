@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..application import kinds
 from ..application.invitations import status_of
 from ..domain.entities import Build, BuildNote, Container, Invitation, JoinRequest, Kind, Membership
 
@@ -12,7 +13,7 @@ def container(c: Container) -> dict[str, Any]:
             "description": c.description, "visibility": c.visibility, "status": c.status, "parent": c.parent_id,
             "path": list(c.path), "avatar": c.avatar_file_id, "actor": c.actor_id, "metadata": c.metadata,
             "origin": {"type": c.origin_type, "id": c.origin_id, "version": c.origin_version},
-            "created_at": c.created_at, "version": c.version}
+            "created_at": c.created_at, "version": c.version, "details": kinds.describe(c)}
 
 
 def brief(c: Container) -> dict[str, Any]:
@@ -23,7 +24,7 @@ def brief(c: Container) -> dict[str, Any]:
 def kind(k: Kind) -> dict[str, Any]:
     return {"code": k.code, "name": k.name, "parent": k.parent, "abstract": k.abstract,
             "can_be_root": k.can_be_root, "parents": k.parents, "isolates": k.isolates, "defaults": k.defaults,
-            "status": k.status, "package": k.package}
+            "status": k.status, "package": k.package, "type": kinds.type_of(k.code)}
 
 
 def membership(m: Membership) -> dict[str, Any]:

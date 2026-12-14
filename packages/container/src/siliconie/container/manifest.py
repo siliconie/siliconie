@@ -1,11 +1,12 @@
 """Container's manifest: the root wiring that brings its four layers together."""
 from siliconie.kernel import (CONTAINER, PLATFORM, Bool, Duration, Json, Manifest, Many, Number, PersonalData, Role,
-                              Settings, Template)
+                              Settings, Template, TypeSpec)
 
 from . import __version__
 from .messages import FIELD_MESSAGES, MESSAGES
 from .application.directory import StoredDirectory
 from .application.events import ALL as EVENTS
+from .application.kinds import PLUGINS as KINDS, ContainerKind
 from .application.members import LISTENERS
 from .application.personal import erase_person, export_person
 from .application.ports import MemberGuard, RoleGuard, Store, TemplateRequirement, store
@@ -43,8 +44,14 @@ manifest = Manifest(
     links=LINKS,
     version=__version__,
     requires={"kernel": ">=0.3.5,<0.4", "identity": ">=0.1,<0.2"},
-    contracts=[Store, TemplateRequirement, MemberGuard, RoleGuard],
-    plugins=[DjangoStore, StoredDirectory],
+    contracts=[Store, TemplateRequirement, MemberGuard, RoleGuard, ContainerKind],
+    plugins=[DjangoStore, StoredDirectory, *KINDS],
+    types=[
+        TypeSpec("container", abstract=True, hooks="container.kind", summary="A place people belong to and work in"),
+        TypeSpec("container.platform", extends="container", parent_version=1, summary="The root of a platform"),
+        TypeSpec("container.organisation", extends="container", parent_version=1,
+                 summary="A workspace: a business, a school, a group"),
+    ],
     commands=[*member.OPERATIONS, *manage.OPERATIONS, *platform.OPERATIONS],
     events=EVENTS,
     listeners=LISTENERS,

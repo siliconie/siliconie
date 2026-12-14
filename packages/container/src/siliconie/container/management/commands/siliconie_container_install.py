@@ -1,5 +1,5 @@
-"""Set up the container tree: the ``platform`` and ``organisation`` kinds, and the platform's root container.
-Safe to run again: what exists is left as it is."""
+"""Set up the container tree: every kind installed packages declare as a type (``platform`` and ``organisation``
+among them), and the platform's root container. Safe to run again: what exists is left as it is."""
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
@@ -17,9 +17,9 @@ class Command(BaseCommand):
 
     def handle(self, *args, name, **options):
         with transaction.atomic():
-            kinds.ensure("platform", "Platform", can_be_root=True, isolates=True, package="container",
-                         defaults={"container.join_on_sign_up": True})
-            kinds.ensure("organisation", "Organisation", can_be_root=True, isolates=True, package="container")
+            added = kinds.sync()
+            if added:
+                self.stdout.write(f"Added the kinds {', '.join(added)}.")
             roots = [c for c in store().containers.roots() if c.kind == "platform"]
             if roots:
                 self.stdout.write(f"The root container is {roots[0].id}.")

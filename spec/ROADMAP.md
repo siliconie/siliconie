@@ -27,7 +27,7 @@ Plans live in `framework/spec/plans/`:
 
 | Group | Packages |
 | --- | --- |
-| Core | `kernel` (0.3.5), `actor` (0.1.1), `identity`, `container`, `authority`, `http`, `realtime` |
+| Core | `kernel` (0.3.5), `actor` (0.1.1), `identity`, `container` (0.1.7), `authority`, `http`, `realtime` |
 | Files and messages | `storage` (+ `local_disk`, `s3_store`), `notifications` (+ `firebase_push`, `smtp_mail`) |
 | Money | `payments` (+ providers `azampay`, `selcom`, `vodacom`, `flutterwave`, `gateway`), `finance`, `paylink`, `subscriptions`, `billing` |
 | People and content | `form`, `engagement`, `thread` |
@@ -199,8 +199,14 @@ fine at today's size, worth a joined query later.
 
 In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Traits", "Order of work"):
 
-1. Declare container kinds (`shop`, `community`, `organisation` template kinds) as types under `container`;
-   `ensure_kind` becomes a type declaration. Subtype tables only when a kind needs data.
+1. ~~Declare container kinds as types under `container`~~ (done, container 0.1.7). `container` is an abstract
+   type with the hooks contract `container.kind` (`on_create`, `on_status`, `describe`); container declares
+   `container.platform` and `container.organisation`, and Alpha (its own manifest, `alpha/manifest.py`) declares
+   `alpha.shop` and `alpha.community`. A kind's plug-in also says how it is set up (code, name, root, isolates,
+   parents, defaults); `siliconie_container_install` and `api.sync_kinds()` write declared kinds into the kind
+   table, keeping what staff changed (name, defaults, placement). Staff may still add kinds at runtime; such a
+   kind takes the hooks of the nearest declared kind above it, else the base's. `ensure_kind` stays only for
+   kinds no package declares. No subtype tables yet: no kind needs its own data.
 2. `service`, `agent`, `device` packages.
 3. The reusable logistics bases and traits, designed earlier in this conversation:
    - packages: `geo` (addresses, regions, distance), `assets` (vehicles, vessels, aircraft, machines), `roster`

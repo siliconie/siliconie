@@ -13,6 +13,7 @@ from siliconie.identity.interface import api as identity
 from ..domain import rules
 from ..domain.entities import ARCHIVED, CREATOR, PROTECTED, Container, Membership
 from ..domain.errors import Blocked, Rejected
+from . import kinds as kinds_
 from .directory import ref_of
 from .events import Created, MemberJoined, Moved, StatusChanged, Updated
 from .ports import now, refusals, store
@@ -94,6 +95,7 @@ def create(ctx: Context, *, kind: str, name: str, parent: Container | None, slug
         s.settings.apply(cid, values, ctx.actor.id)
     container.actor_id = identity.represent("container", str(cid), name).id
     s.containers.save(container)
+    kinds_.hook(k.code).on_create(ctx, container)
     ctx.changed("name", "kind", resource=cid)
     ctx.emit(Created(container=cid, parent=container.parent_id, kind=k.code, creator=creator, template=template,
                      entitlements=tuple(entitlements)))
@@ -157,6 +159,7 @@ def change_status(ctx: Context, container: Container, action: str) -> Container:
     store().containers.save(container)
     if container.actor_id is not None:
         identity.update_represented(container.actor_id, archived=to == ARCHIVED)
+    kinds_.hook(container.kind).on_status(ctx, container, before)
     ctx.changed("status", resource=container.id)
     ctx.emit(StatusChanged(container=container.id, status=to, before=before))
     return container

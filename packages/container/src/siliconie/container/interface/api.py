@@ -16,6 +16,8 @@ from uuid import UUID
 from siliconie.kernel import NotFound
 
 from ..application import kinds, members
+from ..application.kinds import ContainerKind  # noqa: F401 - the contract a package's kinds implement
+from ..domain import rules
 from ..application.ports import (MemberGuard, RoleGuard, TemplateRequirement,  # noqa: F401 - contracts others implement
                                  store)
 from ..domain.entities import ACTIVE, Container
@@ -138,8 +140,25 @@ def memberships_of(person_id: UUID, *, status: str = ACTIVE, limit: int = 10000)
             for m in store().memberships.of_member(person_id, None, limit, status=status)]
 
 
+def sync_kinds() -> list[str]:
+    """Write every kind installed packages declare as a type into the kind table; the codes added. A package
+    ships a kind by declaring a type below ``container`` and a plug-in of ``container.kind`` that serves it."""
+    return kinds.sync()
+
+
+def kind_type(code: str) -> str | None:
+    """The type a kind is declared as, such as ``container.organisation``; None for a kind staff added."""
+    return kinds.type_of(code)
+
+
+def kind_is_a(code: str, base: str) -> bool:
+    """Whether a kind is ``base`` or a kind below it, by the kind tree staff and packages keep."""
+    return base in rules.lineage(code, store().kinds.all())
+
+
 def ensure_kind(code: str, name: str, *, package: str, **options: Any) -> bool:
-    """Ship a kind with a package: defined the first time, left as it is after. True when it was added."""
+    """Add a kind that no package declares as a type, the first time it is asked for. True when it was added.
+    A package that ships a kind declares it as a type instead (see ``sync_kinds``)."""
     if store().kinds.get(code) is not None:
         return False
     kinds.define(None, code=code, name=name, package=package, **options)
