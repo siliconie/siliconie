@@ -27,7 +27,7 @@ Plans live in `framework/spec/plans/`:
 
 | Group | Packages |
 | --- | --- |
-| Core | `kernel` (0.3.4), `actor` (0.1.0), `identity`, `container`, `authority`, `http`, `realtime` |
+| Core | `kernel` (0.3.5), `actor` (0.1.1), `identity`, `container`, `authority`, `http`, `realtime` |
 | Files and messages | `storage` (+ `local_disk`, `s3_store`), `notifications` (+ `firebase_push`, `smtp_mail`) |
 | Money | `payments` (+ providers `azampay`, `selcom`, `vodacom`, `flutterwave`, `gateway`), `finance`, `paylink`, `subscriptions`, `billing` |
 | People and content | `form`, `engagement`, `thread` |
@@ -143,7 +143,7 @@ Everything below is committed. The framework is pushed and CI passed on 06dfc29.
 | Storage limits for each kind of upload | Done |
 | Inventory, surfacing (search, feeds, storefronts), commerce (cart, orders, returns, reviews), logistics (carriers, zones, riders, shipments, tracking) | Done; Alpha Market tried end to end, payments recorded by hand |
 | Kernel types and inheritance (`siliconie.kernel.hierarchy`) | Done in 0.3.3 |
-| `actor` base package (step 1 of section 5) | Done; nothing installs it yet but its own tests and `all_settings` |
+| Actor base: `actor` package, identity on it, kind checks by type, no legacy kinds | Done (section 5) |
 
 ### The kernel's type system, in short
 
@@ -158,65 +158,42 @@ Everything below is committed. The framework is pushed and CI passed on 06dfc29.
 - `@event("person.created", extends="actor.created")`: the class must subclass the base event's class; the base's
   listeners hear it.
 - `authorize` and `visible` try a permission, then the ones it falls under.
-- `ActorRef` accepts `system`, `anonymous` and the concrete subtypes of `actor`. While no package declares
-  `actor`, it accepts the old `person`, `service`, `agent`.
+- `ActorRef` accepts `system`, `anonymous` and the concrete subtypes of `actor`; `ActorRef.is_a(base)` checks a
+  kind against the tree.
 - `siliconie.kernel.conformance.TypeConformance`: bases extend it; subtype packages run it.
 - Example of all of it: `packages/kernel/tests/sample/manifest.py` and `packages/kernel/tests/test_hierarchy.py`.
 
-## 5. Next: the actor base (step 2 of the plan)
+## 5. The actor base (done)
 
-The owner chose: `person` and `organisation` are subtypes **inside** a new `actor` package; `service`, `agent`
-and `device` become their own packages later; one handle namespace across every kind; ids never change.
+Done in framework commits 5826c50, d7ddc36 and 832c5e5, and one commit in each of Alpha, Form and AlphaPay;
+the local database `siliconie_alpha` is migrated.
 
-Where things are today, in `packages/identity/src/siliconie/identity/`:
+- **`actor` package (0.1.1).** Abstract `actor`; concrete `person`, `organisation` and, until it has its own
+  package, `service`. Tables: `actor_actor` (kind, display name, avatar, status, created), `actor_handle` (one
+  namespace for every kind), `actor_organisation` (`represents_kind`, `represents`). Hooks through the
+  `actor.kind` contract: `can_sign_in`, `on_create`, `created`, `describe`, `on_archive`, `on_erase`,
+  `personal_data`. Events must start with the package's name, so kind events are `actor.person.created` and
+  `actor.organisation.created`, both extending `actor.created`; also `actor.changed`, `.archived`, `.restored`,
+  `.erased`. Operations `actor.show`, `actor.search` (members), `actor.list`, `actor.archive`, `actor.restore`
+  (platform). `ActorConformance` in `siliconie.actor.conformance`. `interface.api` adds `sync`,
+  `claim_handle`, `release_handle`, `handles`, `matching` for the package that keeps a kind.
+- **Identity on actor (0.1.3).** `identity_person` keeps only locale, time zone, created and closed. Name,
+  avatar and status are on `actor_actor`; handles and represented actors were moved and identity's tables
+  dropped (migration 0005, reversible, ids kept). Each service account is also an actor of kind `service`.
+  Identity's store reaches actor only through its interface, so `identity.interface.api` answers as before
+  (a represented actor's `kind` is still what it stands for, such as `container`). Tests make people with
+  `siliconie.identity.testing.make_person`; every settings that installs identity installs actor first.
+- **Kind checks.** `ActorRef.is_a(base)` (kernel 0.3.5). Every `kind == "person"` / `"service"` check uses it,
+  or `types.kinds("person")` for identity's summaries; each package touched requires kernel 0.3.5.
+- **No legacy kinds.** `LEGACY_ACTORS` and `refs.ACTOR_KINDS` are gone: the accepted kinds are `system`,
+  `anonymous` and the concrete types below `actor`. A platform without the actor package accepts only those two;
+  the kernel's sample test package declares `actor > person` for the kernel's own tests.
+- **Apps.** Alpha, Form and AlphaPay install `siliconie.actor`. A backup of the four identity tables as they were
+  before migration 0005 was taken locally (outside the repos) before migrating.
 
-- `domain/entities.py`: `Person` (status, display name, locale, time zone, avatar) and `RepresentedActor`
-  (`kind`, `represents`: a place acting as itself; never signs in).
-- `infrastructure/models.py`: tables `identity_person`, `identity_represented_actor`, `identity_handle`
-  (`owner_kind`, `owner_id`, one namespace already), `identity_identifier` (emails and phones, FK to person).
-- `interface/api.py`: `ActorSummary(id, kind, display_name, handle, avatar, active, represents)`, `actors(ids)`,
-  `actor(id)`, `holder_of(handle)`, `represent(kind, represents, name)`, `represented(...)`. Other packages call
-  these; keep their shape.
-- About 86 lines across 17 packages use `"person"` directly (`grep -rn '"person"' packages/*/src`); the
-  most are in identity, container, subscriptions, payments, authority.
-
-Suggested steps, each one committed with all tests passing:
-
-1. **Done.** New package `packages/actor` (0.1.0, kernel 0.3.4 so `actor` may be in the core tier). What
-   differs from the sketch below: events must start with the package's name, so the kind events are
-   `actor.person.created` and `actor.organisation.created` (both extend `actor.created`); `service` is declared
-   in `actor` for now, because once `actor` is declared the legacy kinds stop being accepted and identity's
-   service accounts act as `service`; `agent` is not declared (nothing makes agent actors). The handle table is
-   `actor_handle` (actor id, no owner kind), new and empty: identity still uses `identity_handle` until step 3.
-   Hooks: `can_sign_in`, `on_create`, `created` (the event to emit), `describe`, `on_archive`, `on_erase`,
-   `personal_data`. An organisation keeps `represents_kind` and `represents` in `actor_organisation`; its
-   `ActorSummary.kind` is `organisation`, where identity's said `container`, so step 3 maps it.
-   Operations: `actor.show`, `actor.search` (members), `actor.list`, `actor.archive`, `actor.restore` (platform).
-   The original sketch:
-   **New package `packages/actor`**, requires `kernel >=0.3.3`. Declares:
-   - `TypeSpec("actor", abstract=True, hooks="actor.kind")`, `TypeSpec("person", extends="actor")`,
-     `TypeSpec("organisation", extends="actor")`;
-   - contract `actor.kind` (Mode.ALL, `type: ClassVar[str]`) with hooks `can_sign_in()`, `describe(ids)`,
-     `on_archive(id)`, `on_erase(id)`;
-   - base table `actor_actor(id, kind, display_name, avatar_file_id, status, created_at)` and the handle table
-     (moved from identity, same rows);
-   - events `actor.created`, `actor.changed`, `actor.archived`; `person.created extends actor.created`;
-   - interface `actor.show`, `actor.list`, `actor.search`, plus the Python API identity has today.
-   - an `ActorConformance(TypeConformance)` suite, run for person and organisation.
-2. **Data migration**: fill `actor_actor` from `identity_person` (kind `person`) and
-   `identity_represented_actor` (kind `organisation`), keeping ids. Decide with the owner whether
-   represented actors of other kinds than `container` exist (check the database) before mapping them all.
-3. **Identity depends on actor**: people's own fields stay in identity's table, keyed by the same id;
-   `identity.interface.api` keeps working by delegating to actor. Sign-in, sessions and two-factor stay in
-   identity until the `actor.authenticator` contract replaces them (plan, "Proposed").
-4. **Replace `"person"` checks** package by package with `types.is_a(kind, "person")` or a hook, bumping
-   each package's version.
-5. **Remove the fallback** in `kernel.hierarchy` (`LEGACY_ACTORS`) once nothing creates `service` or `agent`
-   actors without a package; until then `service` and `agent` must either get their packages or stay legacy.
-   Note: once `actor` is declared, the legacy kinds stop being accepted, so `service` / `agent` actors in the
-   database or tests will fail `ActorRef`. Check `grep -rn '"service"\|"agent"' packages/*/src packages/*/tests`
-   before step 1 lands, and either declare them as types in `actor` for now or keep them in the fallback.
-6. Run Alpha's and Form's backend tests and migrations after each step; both install identity.
+Not done: `agent` and `device` packages, and moving `service` out of `actor` into its own package. People
+listing for staff (`identity.person.list` with a name or status filter) now asks actor for matching ids first;
+fine at today's size, worth a joined query later.
 
 ## 6. After actor
 
