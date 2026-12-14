@@ -159,5 +159,5 @@ def list_permissions(ctx: Context) -> dict[str, Any]:
     return {"packages": found}
 
 
-OPERATIONS = [list_permissions, list_platform_roles, update_platform_role, sync_roles, list_anywhere, grant_anywhere, change_anywhere,
-              get_entitlements, set_entitlements, revoke_entitlements, explain, expire]
+OPERATIONS = [list_permissions, list_platform_roles, update_platform_role, sync_roles, list_anywhere, grant_anywhere,
+              change_anywhere, get_entitlements, set_entitlements, revoke_entitlements, explain, expire]

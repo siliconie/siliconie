@@ -418,7 +418,8 @@ class FileAnswers(FormTestCase):
             self.answer(self.form, {"receipt": [theirs]}, token=self.token)
         self.assertEqual(caught.exception.fields, {"answers.receipt": "answer_file_unknown"})
         pending = self.call("form.fill.upload", {"id": self.form["id"], "question": "receipt", "name": "x.pdf",
-                                                 "size": 10, "content_type": "application/pdf"}, token=self.token, container=self.org["id"])
+                                                 "size": 10, "content_type": "application/pdf"},
+                            token=self.token, container=self.org["id"])
         with self.assertRaises(Invalid):
             self.answer(self.form, {"receipt": [pending["file"]["id"]]}, token=self.token)
         with self.assertRaises(Invalid) as caught:

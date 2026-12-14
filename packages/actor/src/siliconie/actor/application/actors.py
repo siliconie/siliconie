@@ -107,7 +107,7 @@ def release_handle(actor_id: UUID) -> None:
     store().handles.release(actor_id)
 
 
-def matching(*, kinds: list[str] | None = None, status: str = "", text: str = "") -> list[UUID]:
+def matching(*, kinds: list[str] | None = None, status: str = "", text: str = "") -> Iterable[UUID]:
     """Ids of actors of any status that match, for a kind's package to narrow its own lists by."""
     with refusals():
         if status:

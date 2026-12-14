@@ -7,7 +7,8 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from .entities import ApiKey, Challenge, Credential, Identifier, Link, Person, PersonalToken, RepresentedActor, ServiceAccount, Session
+from .entities import (ApiKey, Challenge, Credential, Identifier, Link, Person, PersonalToken, RepresentedActor,
+                       ServiceAccount, Session)
 
 
 class People(Protocol):

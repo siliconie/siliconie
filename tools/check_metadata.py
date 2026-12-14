@@ -25,7 +25,8 @@ def expected_keywords(m) -> list[str]:
 
 
 # Codes raised with no message: `Error(code="x")`, `Blocked("x")`, `Rejected("field", "x")`, `fields={"f": "x"}`.
-_BARE_CODE = re.compile(r'\b(?:Unauthenticated|Forbidden|NotFound|Conflict|Invalid|Limited|NotEntitled)\(code="([a-z_]+)"\)')
+_ERRORS = "Unauthenticated|Forbidden|NotFound|Conflict|Invalid|Limited|NotEntitled"
+_BARE_CODE = re.compile(rf'\b(?:{_ERRORS})\(code="([a-z_]+)"\)')
 _BARE_BLOCKED = re.compile(r'\bBlocked\("([a-z_]+)"\)')
 _FIELD_CODE = re.compile(r'\bRejected\("[a-z_]+", *"([a-z_]+)"|fields=\{"[a-z_]+": *"([a-z_]+)"\}')
 

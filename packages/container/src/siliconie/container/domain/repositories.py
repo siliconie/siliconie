@@ -98,7 +98,6 @@ class Builds(Protocol):
     def notes(self, build_id: UUID) -> list[BuildNote]:
         """A build's history, oldest first."""
     def add_note(self, note: BuildNote) -> None: ...
-    def page(self, after: str | None, limit: int, *, status: str = "") -> list[Build]: ...
 
 
 class ContainerSettings(Protocol):

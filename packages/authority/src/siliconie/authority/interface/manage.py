@@ -270,6 +270,6 @@ def hand_over(ctx: Context, data: HandOver) -> dict[str, Any]:
                              {role.id: role})
 
 
-OPERATIONS = [hand_over, list_roles, create_role, update_role, delete_role, list_assignments, grant, revoke, suspend, restore,
-              access_of, list_records, transfer, collaborator, list_relations, grant_relation, revoke_relation,
+OPERATIONS = [hand_over, list_roles, create_role, update_role, delete_role, list_assignments, grant, revoke, suspend,
+              restore, access_of, list_records, transfer, collaborator, list_relations, grant_relation, revoke_relation,
               set_parent]

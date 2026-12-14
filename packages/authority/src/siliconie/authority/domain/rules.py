@@ -6,7 +6,7 @@ from collections.abc import Iterable
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from .entities import (CONTAINER_WIDE, EVERYTHING, HELD, NONE, ORPHANED, OWNED, OWNER, SUBJECTS, WILDCARDS, Assignment,
+from .entities import (CONTAINER_WIDE, EVERYTHING, HELD, ORPHANED, OWNED, OWNER, SUBJECTS, WILDCARDS, Assignment,
                        Relationship, Role)
 from .errors import Blocked, Rejected
 

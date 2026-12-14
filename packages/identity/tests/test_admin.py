@@ -109,6 +109,20 @@ class StaffTools(Mail):
         with self.assertRaises(Invalid):
             self.staff_call("identity.person.list", {"status": "gone"})
 
+    def test_filtering_people_asks_actor_inside_one_query(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from siliconie.identity.application.ports import store
+
+        self.person("p1@example.com")
+        with CaptureQueriesContext(connection) as seen:
+            found = store().people.page(None, 10, status="active", text="p1")
+        people = [q["sql"] for q in seen.captured_queries if '"identity_person"' in q["sql"]]
+        self.assertEqual(len(people), 1)  # the actor filters ran inside it, as subqueries
+        self.assertIn('"actor_actor"', people[0])
+        self.assertEqual(len(found), 1)
+
     def test_updating_closing_and_sessions(self):
         target = self.person("target@example.com")
         self.sign_in("target@example.com", agent="Phone/1")

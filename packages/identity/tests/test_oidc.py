@@ -121,7 +121,8 @@ class SigningIn(OidcTestCase):
         first = self.sign_in_with_provider()
         self.assertEqual((first["status"], first["assurance"]), ("signed_in", 1))
         person = Person.objects.get()
-        self.assertEqual((actors.actor(person.id).display_name, Identifier.objects.get().value), ("Asha", "asha@example.com"))
+        self.assertEqual((actors.actor(person.id).display_name, Identifier.objects.get().value),
+                         ("Asha", "asha@example.com"))
         self.assertEqual(self.fake.forms[0]["client_secret"], CLIENT_SECRET)
         again = self.sign_in_with_provider()
         me = self.call("identity.me.show", token=again["token"])

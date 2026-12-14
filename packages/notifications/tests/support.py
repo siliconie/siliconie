@@ -19,8 +19,8 @@ from siliconie.identity.testing import make_person
 
 
 class NotificationsTestCase(TestCase):
-    """The real kernel, identity, container, authority and notifications. People sign in with test tokens; every permission
-    comes from authority."""
+    """The real kernel, identity, container, authority and notifications. People sign in with test tokens; every
+    permission comes from authority."""
 
     def setUp(self):
         super().setUp()

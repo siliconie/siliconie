@@ -194,7 +194,8 @@ class Children(ContainerTestCase):
         self.grant(self.p, MANAGE, other["id"])
         self.call("container.child.move", {"id": team["id"], "parent": other["id"]}, token=self.token,
                   container=self.org["id"], audience="manage")
-        self.assertEqual([str(i) for i in self.ref(inner["id"]).path], [self.org["id"], other["id"], team["id"], inner["id"]])
+        self.assertEqual([str(i) for i in self.ref(inner["id"]).path],
+                         [self.org["id"], other["id"], team["id"], inner["id"]])
 
 
 class Platform(ContainerTestCase):

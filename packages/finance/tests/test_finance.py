@@ -1,5 +1,4 @@
 from contextlib import ExitStack
-from decimal import Decimal
 
 from siliconie.kernel import Conflict, Forbidden, Invalid, plugin, registry
 from siliconie.kernel.isolation import system_context

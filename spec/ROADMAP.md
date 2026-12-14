@@ -27,7 +27,7 @@ Plans live in `framework/spec/plans/`:
 
 | Group | Packages |
 | --- | --- |
-| Core | `kernel` (0.3.5), `actor` (0.1.1), `identity`, `container` (0.1.7), `authority`, `http`, `realtime` |
+| Core | `kernel` (0.3.6), `actor` (0.1.2), `identity`, `container` (0.1.8), `authority`, `http`, `realtime` |
 | Files and messages | `storage` (+ `local_disk`, `s3_store`), `notifications` (+ `firebase_push`, `smtp_mail`) |
 | Money | `payments` (+ providers `azampay`, `selcom`, `vodacom`, `flutterwave`, `gateway`), `finance`, `paylink`, `subscriptions`, `billing` |
 | People and content | `form`, `engagement`, `thread` |
@@ -207,8 +207,17 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
    table, keeping what staff changed (name, defaults, placement). Staff may still add kinds at runtime; such a
    kind takes the hooks of the nearest declared kind above it, else the base's. `ensure_kind` stays only for
    kinds no package declares. No subtype tables yet: no kind needs its own data.
-2. `service`, `agent`, `device` packages.
-3. The reusable logistics bases and traits, designed earlier in this conversation:
+2. ~~Declare the traits that already worked through contracts~~ (done, kernel 0.3.6). Owners declare their things
+   as types (`container.build`, `form.response`, `inventory.item`, `thread.thread`, `thread.message`,
+   `surfacing.listing`, `surfacing.storefront`); thread and surfacing say which implement `engagement.target`,
+   `thread.subject` and `surfacing.source` (through an `Integration` for form and inventory). Engagement, thread
+   and surfacing find plug-ins with `types.serving`, so an undeclared type is refused.
+3. ~~Cleanup~~ (done): unused imports gone (re-exports keep their `noqa`), container's duplicate `Builds.page`
+   removed, every Python line within 120 characters, identity's filtered people list is one query (actor's
+   `matching` is lazy), AlphaPay's `PLATFORM_KIND` renamed. The two `organisation` codes are kept and explained
+   in the plan's decisions.
+4. `service` as its own package; `agent` and `device` when AI and tracking need them.
+5. The reusable logistics bases and traits, designed earlier in this conversation:
    - packages: `geo` (addresses, regions, distance), `assets` (vehicles, vessels, aircraft, machines), `roster`
      (crews, shifts), `schedules` (timetables with capacity), `routing` (trips with several stops),
      `tracking` (milestones, live positions), `pricing` (rate cards, surcharges), `documents` (numbered
@@ -217,7 +226,7 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
    - modes (road, sea, air, rail) are subtypes of a `leg` base, not packages.
    Suggested order: geo and tracking; assets, roster, pricing; routing and documents; settlement and claims;
    schedules and freight; warehouse and customs.
-4. Make commerce sell any `offer` (inventory item, plan, ticket, booking), not only inventory items.
+6. Make commerce sell any `offer` (inventory item, plan, ticket, booking), not only inventory items.
 
 ## 7. Known gaps
 
@@ -231,4 +240,3 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
 - Surfacing: subscription plans and PayLink requests can't be listed yet.
 - Small UI items: removing someone from a group has no confirmation; a Pay For Me request's page doesn't show
   shares still collecting and has no "call off" button for the requester.
-- AlphaPay's place helper still has a misnamed constant `PLATALPHAPAY_KIND` (harmless).

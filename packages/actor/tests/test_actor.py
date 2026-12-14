@@ -202,7 +202,7 @@ class ForKindPackages(TestCase):
     def test_matching_finds_ids_in_any_status(self):
         a = made("person", "Asha Juma", handle="asha", status="closed")
         made("organisation", "Juma Traders")
-        self.assertEqual(api.matching("person", text="juma"), [a.id])
-        self.assertEqual(api.matching("person", text="@ash"), [a.id])
-        self.assertEqual(api.matching("person", status="closed"), [a.id])
-        self.assertEqual(len(api.matching(text="juma")), 2)
+        self.assertEqual(list(api.matching("person", text="juma")), [a.id])
+        self.assertEqual(list(api.matching("person", text="@ash")), [a.id])
+        self.assertEqual(list(api.matching("person", status="closed")), [a.id])
+        self.assertEqual(len(list(api.matching(text="juma"))), 2)

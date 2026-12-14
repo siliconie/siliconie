@@ -8,7 +8,7 @@ itself when the payment succeeds; a *request* remembers which account money aske
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 

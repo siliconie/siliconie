@@ -213,6 +213,9 @@ Engagement targets, thread subjects and surfacing sources already work this way 
    inventory directly).
 5. `agent` and `device`, when the AI and tracking work needs them.
 
+Done: steps 1 to 3 (kernel 0.3.6, actor 0.1.2, container 0.1.8). The `ACTOR_KINDS` fallback was removed once
+actor was in. `service` still lives in the actor package until its own package is made.
+
 ## Decisions
 
 1. **Packages.** `person` and `organisation` are subtypes inside the `actor` package (every platform needs them);
@@ -220,6 +223,12 @@ Engagement targets, thread subjects and surfacing sources already work this way 
 2. **Handles.** One handle namespace across every actor kind, so `@name` always means one actor.
 3. **Container.** Declare the existing kinds as types now; add a subtype table only when a kind needs its own data.
 4. **Depth.** No limit on depth (rule 1).
+5. **"organisation" twice.** The actor type `organisation` and the container kind `organisation` (type
+   `container.organisation`) share a short code on purpose: a workspace is a place, and the organisation actor is
+   who acts for it (`represents_kind` `container`). Type names stay distinct; the kind code is not renamed.
+6. **Who says a type implements a trait.** The type's own package, or the trait's package: in its manifest for a
+   package it requires, or in an `Integration(..., implements=...)` for one it works with only when installed.
+   Lookups go through `types.serving(trait, type)`, so a plug-in serves only types declared to implement its trait.
 
 ## What the kernel has (step 1)
 
@@ -230,7 +239,8 @@ Engagement targets, thread subjects and surfacing sources already work this way 
   declared traits have plug-ins.
 - `@event(..., extends=...)`: an event that is a kind of another subclasses it, and the base's listeners hear it.
 - `authorize` and `visible` try a permission and then those it falls under.
-- `ActorRef` accepts the kernel's own kinds and the concrete subtypes of `actor`; the old fixed kinds while no
-  package declares `actor`.
+- `ActorRef` accepts the kernel's own kinds and the concrete subtypes of `actor`; `ActorRef.is_a(base)`.
+- `types.serving(trait, type)` and `types.served(trait)`: the plug-in in use (test overrides included) for a type
+  declared to implement a trait. `types.use(package, *specs, implements=...)` declares types for a test block.
 - `TypeConformance` in `siliconie.kernel.conformance` for bases to extend and subtypes to run.
 - `about()` lists a package's types and traits.

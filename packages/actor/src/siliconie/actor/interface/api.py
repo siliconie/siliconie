@@ -129,9 +129,10 @@ def handles(actor_ids: Iterable[UUID]) -> dict[UUID, str]:
     return store().handles.of_many(list(actor_ids))
 
 
-def matching(kind: str = BASE, *, status: str = "", text: str = "") -> list[UUID]:
+def matching(kind: str = BASE, *, status: str = "", text: str = "") -> Iterable[UUID]:
     """Ids of every actor of a kind (and the kinds below it) in a status, or whose name contains ``text`` or
-    whose handle starts with it, whatever their status. For a kind's package to narrow its own lists."""
+    whose handle starts with it, whatever their status. For a kind's package to narrow its own lists: lazy, so
+    ``Model.objects.filter(id__in=matching(...))`` runs as one query. Take ``list()`` of it to read it yourself."""
     return _actors.matching(kinds=kinds(kind), status=status, text=text)
 
 

@@ -70,7 +70,7 @@ class Actors:
                        .order_by("display_name", "id")[:limit - len(by_handle)])
         return [_actor(r) for r in by_handle + by_name]
 
-    def ids(self, *, kinds: list[str] | None = None, status: str = "", text: str = "") -> list[UUID]:
+    def ids(self, *, kinds: list[str] | None = None, status: str = "", text: str = "") -> Iterable[UUID]:
         rows = m.Actor.objects.all()
         if kinds:
             rows = rows.filter(kind__in=kinds)
@@ -78,7 +78,7 @@ class Actors:
             rows = rows.filter(status=status)
         if text:
             rows = rows.filter(Q(display_name__icontains=text) | Q(handle__value__startswith=text.lower()))
-        return list(rows.values_list("id", flat=True))
+        return rows.values_list("id", flat=True)  # not run yet: another package's query may take it as a subquery
 
 
 class Handles:

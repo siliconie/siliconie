@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-actor"
-version = "0.1.1"
+version = "0.1.2"
 description = "Anyone or anything that acts: the actor base, its handles, and the person and organisation kinds."
 readme = "README.md"
 license = "Apache-2.0"

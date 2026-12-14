@@ -11,7 +11,7 @@ from siliconie.kernel.testing import LayerTests
 
 from siliconie.notifications.application import routing
 from siliconie.notifications.interface import api
-from siliconie.notifications.interface.providers import (AddressGone, NotSetUp, Outgoing, Provider, Receipt,
+from siliconie.notifications.interface.providers import (AddressGone, Outgoing, Provider, Receipt,
                                                           Sent)
 from siliconie.notifications.models import Device, Dispatch, Notification
 from support import NotificationsTestCase

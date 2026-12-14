@@ -3,8 +3,8 @@
 The payer need not be signed in, unless the link says so. When the link has a form, the payer answers it first
 and pays with that answer, which then belongs to the payment. The link is found by its slug, and the payment is
 made in the link's place, as the system: the payments package asks the payer to confirm on their phone, with the
-purpose ``paylink.payment`` and the link payment's id as its reference. When the payment succeeds or fails, the link payment follows, and a
-success adds a use and its amount to the link.
+purpose ``paylink.payment`` and the link payment's id as its reference. When the payment succeeds or fails, the link
+payment follows, and a success adds a use and its amount to the link.
 """
 from __future__ import annotations
 

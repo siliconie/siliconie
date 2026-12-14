@@ -143,7 +143,8 @@ class Workspaces(AuthorityTestCase):
     def test_invitations_promise_only_roles_their_maker_holds(self):
         made = self.manage("container.invitation.create", {"type": "link", "roles": ["manager"], "max_uses": 5})
         self.call("container.invitation.accept", {"code": made["code"]}, token=self.token, container=self.org["id"])
-        self.assertIn("manager", self.call("authority.access.mine", token=self.token, container=self.org["id"])["roles"])
+        mine = self.call("authority.access.mine", token=self.token, container=self.org["id"])
+        self.assertIn("manager", mine["roles"])
         # a manager cannot promise more than they hold, by invitation or by adding someone
         with self.assertRaises(Conflict) as caught:
             self.manage("container.invitation.create", {"type": "link", "roles": ["owner"]}, token=self.token)
@@ -277,7 +278,8 @@ class Platform(AuthorityTestCase):
 
     def test_platform_roles_take_additions_but_keep_suggestions(self):
         support = next(r for r in self.platform("authority.platform.role.list")["items"] if r["code"] == "support")
-        changed = self.platform("authority.platform.role.update", {"id": support["id"], "add": ["authority.entitlement.manage"]})
+        changed = self.platform("authority.platform.role.update",
+                                {"id": support["id"], "add": ["authority.entitlement.manage"]})
         self.assertIn("authority.entitlement.manage", changed["permissions"])
         with self.assertRaises(Invalid):
             self.platform("authority.platform.role.update", {"id": support["id"],

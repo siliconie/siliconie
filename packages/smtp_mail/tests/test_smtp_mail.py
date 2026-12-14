@@ -26,8 +26,8 @@ class SmtpMail(ProviderTestCase):
                                              body="Juma answered.", channels=["email"])
         self.settle()
         sent = mail.outbox[-1]
-        self.assertEqual((sent.subject, sent.from_email, sent.to), ("A new answer", "Amina Bakery <hello@bakery.example>",
-                                                                      [p.identifiers.get().value]))
+        self.assertEqual((sent.subject, sent.from_email, sent.to),
+                         ("A new answer", "Amina Bakery <hello@bakery.example>", [p.identifiers.get().value]))
         self.assertIn("Juma answered.", sent.body)
         self.assertEqual(Dispatch.objects.get(notification_id=nid).provider_id, sent.extra_headers["Message-ID"])
 

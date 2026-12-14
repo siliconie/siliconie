@@ -22,9 +22,10 @@ class Actors(Protocol):
         """Newest first."""
     def search(self, text: str, limit: int, *, kinds: list[str] | None = None) -> list[Actor]:
         """Active actors whose name contains ``text`` or whose handle starts with it; handles first."""
-    def ids(self, *, kinds: list[str] | None = None, status: str = "", text: str = "") -> list[UUID]:
+    def ids(self, *, kinds: list[str] | None = None, status: str = "", text: str = "") -> Iterable[UUID]:
         """Every actor's id that matches: of these kinds, in this status, whose name contains ``text`` or whose
-        handle starts with it. Any status, unlike search."""
+        handle starts with it. Any status, unlike search. May be lazy, read once when iterated, so a store on the
+        same database can use it inside its own query."""
 
 
 class Handles(Protocol):

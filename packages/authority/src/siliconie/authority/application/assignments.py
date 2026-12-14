@@ -87,7 +87,8 @@ _TO = {"revoke": REVOKED, "suspend": SUSPENDED, "restore": ACTIVE}
 _EVENTS = {"revoke": Revoked, "suspend": Suspended, "restore": Restored}
 
 
-def change(ctx: Context, a: Assignment, action: str, *, reason: str = "", where: ContainerRef | None = None) -> Assignment:
+def change(ctx: Context, a: Assignment, action: str, *, reason: str = "",
+           where: ContainerRef | None = None) -> Assignment:
     """Revoke, suspend or restore. People may give up their own role, but not otherwise change their own."""
     role = store().roles.get(a.role_id)
     at = now()

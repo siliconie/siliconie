@@ -249,6 +249,6 @@ def close_account(ctx: Context) -> dict[str, Any]:
     return {"status": "closed"}
 
 
-OPERATIONS = [show_me, update_me, set_avatar, handle_available, add_identifier, verify_identifier, remove_identifier, change_password, enroll,
-              confirm, remove_factor, renew_recovery_codes, link_start, link_finish, links, unlink,
-              issue_token, list_tokens, revoke_token, list_sessions, end_session, close_account]
+OPERATIONS = [show_me, update_me, set_avatar, handle_available, add_identifier, verify_identifier, remove_identifier,
+              change_password, enroll, confirm, remove_factor, renew_recovery_codes, link_start, link_finish, links,
+              unlink, issue_token, list_tokens, revoke_token, list_sessions, end_session, close_account]
