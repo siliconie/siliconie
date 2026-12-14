@@ -22,9 +22,9 @@ class ByCode:
 @query("logistics.track", permission=LOOK, anonymous=True, limits=LOOK_LIMIT)
 def track(ctx: Context, data: ByCode) -> dict[str, Any]:
     """Where a shipment is: its status and steps, from and to which district and region. No names or phones."""
-    s, steps = shipments.track(data.code)
+    s = shipments.track(data.code)
     carrier = store().carriers.get(s.carrier_id) if s.carrier_id else None
-    return shapes.tracked(s, steps, carrier.name if carrier else "")
+    return shapes.tracked(s, carrier.name if carrier else "")
 
 
 @query("logistics.carriers", permission=LOOK, anonymous=True, limits=LOOK_LIMIT)

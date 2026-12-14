@@ -1,14 +1,16 @@
 """Logistics' manifest: delivery. Carriers with zones and rates, drivers and vehicles; shipments kept by a shop's
-own riders, offered to a carrier or claimed from the open pool; tracking by code and proof of delivery."""
+own riders, offered to a carrier or claimed from the open pool; tracking by code and proof of delivery. Addresses
+and areas are geo's; steps and where a driver is are kept by tracking, which follows shipments as subjects."""
 from django.utils.translation import gettext_lazy as _
 
-from siliconie.kernel import CONTAINER, Integration, Manifest, PersonalData, Role, Settings, Text
+from siliconie.kernel import CONTAINER, Integration, Manifest, PersonalData, Role, Settings, Text, TypeSpec
 
 from . import __version__
 from .application import personal
 from .application.events import ALL as EVENTS
 from .application.ports import Store
 from .infrastructure import listening
+from .infrastructure.following import Shipments
 from .infrastructure.store import DjangoStore
 from .interface import manage, member, public
 from .messages import FIELD_MESSAGES, MESSAGES
@@ -27,15 +29,18 @@ manifest = Manifest(
     links={"source": "https://github.com/siliconie/siliconie",
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
-    requires={"kernel": ">=0.3,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2",
-              "authority": ">=0.1,<0.2", "notifications": ">=0.1,<0.2"},
+    requires={"kernel": ">=0.3.6,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2",
+              "authority": ">=0.1,<0.2", "notifications": ">=0.1,<0.2", "geo": ">=0.1,<0.2",
+              "tracking": ">=0.1,<0.2"},
+    types=[TypeSpec("logistics.shipment", summary="Goods on their way from a place to someone")],
+    implements={"logistics.shipment": ["tracking.subject"]},
     commands=[*manage.OPERATIONS, *member.OPERATIONS, *public.OPERATIONS],
     events=EVENTS,
     listeners=[*listening.LISTENERS],
     permissions=[*manage.PERMISSIONS, *member.PERMISSIONS, public.LOOK],
     settings=settings,
     contracts=[Store],
-    plugins=[DjangoStore],
+    plugins=[DjangoStore, Shipments],
     roles=[
         Role("owner", "manage", manage.PERMISSIONS, label="Owner"),
         Role("manager", "manage", manage.PERMISSIONS, label="Manager"),

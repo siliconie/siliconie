@@ -10,7 +10,7 @@ from uuid import UUID
 from siliconie.kernel import Conflict, Context, Contract, Invalid, Mode, NotEntitled, contract, registry
 
 from ..domain.errors import Refused, Rejected
-from ..domain.repositories import Carriers, Drivers, Shipments, Steps, Vehicles, Zones
+from ..domain.repositories import Carriers, Drivers, Shipments, Vehicles, Zones
 
 
 @contract
@@ -23,7 +23,6 @@ class Store(Contract):
     drivers: Drivers
     vehicles: Vehicles
     shipments: Shipments
-    steps: Steps
 
 
 def store() -> Store:
@@ -55,3 +54,6 @@ def refusals() -> Iterator[None]:
         raise Invalid(fields={exc.field: exc.code}) from None
     except Refused as exc:
         raise Conflict(code=exc.code) from None
+
+
+SHIPMENT = "logistics.shipment"  # the type tracking follows

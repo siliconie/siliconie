@@ -15,7 +15,6 @@ from uuid import UUID
 from siliconie.kernel import Context
 
 from ..application import carriers, shipments
-from ..application.ports import store
 from . import shapes
 
 __all__ = ["quote", "send", "shipment"]
@@ -37,4 +36,4 @@ def shipment(shipment_id: Any) -> dict[str, Any] | None:
         s = shipments.find(shipment_id)
     except Exception:
         return None
-    return shapes.shipment(s, store().steps.of(s.id))
+    return shapes.shipment(s, full=True)

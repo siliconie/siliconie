@@ -1,8 +1,8 @@
 """Shipments: made by a shop (by hand, or for a paid order through commerce), carried by the shop's own fleet,
 offered to a carrier that accepts or declines, or left in the open pool for listed carriers to claim (the first
 one gets it). The carrier gives it to a driver, who picks it up, takes it on its way, and delivers it with the
-recipient's code and a name or picture, or says it failed. Every step is kept, and anyone with the tracking code
-can follow it."""
+recipient's code and a name or picture, or says it failed. Every step is kept as a milestone in tracking, and
+anyone with the tracking code can follow it."""
 from __future__ import annotations
 
 from typing import Any
@@ -10,11 +10,14 @@ from uuid import UUID, uuid4
 
 from siliconie.kernel import Conflict, Context, Forbidden, Invalid, NotFound
 
+from siliconie.geo.interface import api as geo
+from siliconie.tracking.interface import api as tracking
+
 from ..domain import entities as e
 from ..domain import rules
 from . import events as ev
 from .carriers import carrier_for, quote
-from .ports import as_uuid, now, refusals, store
+from .ports import SHIPMENT, as_uuid, now, refusals, store
 
 
 def find(shipment_id: Any) -> e.Shipment:
@@ -46,9 +49,7 @@ def of_carrier(ctx: Context, shipment_id: Any) -> e.Shipment:
 def _record(ctx: Context, s: e.Shipment, status: str, note: str = "", *, lat: Any = None, lng: Any = None) -> None:
     previous, s.status, s.updated_at = s.status, status, now()
     store().shipments.save(s)
-    by = None if ctx.actor.system or ctx.actor.anonymous else ctx.actor.id
-    store().steps.add(e.Step(id=uuid4(), shipment_id=s.id, status=status, note=note, by=by, at=s.updated_at,
-                             lat=lat, lng=lng))
+    tracking.record(ctx, SHIPMENT, s.id, status, note=note, lat=lat, lng=lng, at=s.updated_at)
     ctx.emit(ev.ShipmentMoved(shipment=s.id, shipper=s.shipper_id, carrier=s.carrier_id, recipient=s.recipient,
                               tracking_code=s.tracking_code, status=status, previous=previous, note=note,
                               source_type=s.source_type, source_id=s.source_id))
@@ -78,8 +79,8 @@ def send(ctx: Context, given: dict[str, Any], *, source_type: str = "", source_i
         ship = e.Shipment(
             id=uuid4(), tracking_code=rules.tracking_code(), shipper_id=place, source_type=source_type,
             source_id=source_id, reference=rules.text(given.get("reference"), "reference", 60),
-            origin=rules.place(given.get("origin"), "origin", required=False),
-            destination=rules.place(given.get("destination"), "destination"),
+            origin=geo.address(given.get("origin"), "origin", required=False),
+            destination=geo.address(given.get("destination"), "destination"),
             recipient_name=rules.text(given.get("recipient_name"), "recipient_name", 120),
             recipient_phone=rules.text(given.get("recipient_phone"), "recipient_phone", 30, required=True),
             currency=rules.text(given.get("currency"), "currency", 3).upper(),
@@ -222,9 +223,7 @@ def step(ctx: Context, s: e.Shipment, status: str, *, note: str = "", code: str 
     if status == e.DELIVERED:
         s.proof = {"received_by": received_by, **({"file": str(file)} if file else {})}
         s.delivered_at = now()
-    for value, limit, name in ((lat, 90, "lat"), (lng, 180, "lng")):
-        if value not in (None, "") and (not isinstance(value, (int, float)) or abs(value) > limit):
-            raise Invalid(fields={name: "invalid"})
+    geo.point(lat, lng)  # checked before anything is kept
     _record(ctx, s, status, note, lat=lat, lng=lng)
     return s
 
@@ -241,8 +240,8 @@ def cancel(ctx: Context, s: e.Shipment, reason: str) -> e.Shipment:
     return s
 
 
-def track(code: str) -> tuple[e.Shipment, list[e.Step]]:
+def track(code: str) -> e.Shipment:
     found = store().shipments.by_code(str(code or "").strip().upper()[:12])
     if found is None:
         raise NotFound(code="shipment_not_found")
-    return found, store().steps.of(found.id)
+    return found

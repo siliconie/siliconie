@@ -1,17 +1,17 @@
-"""Logistics' rules: places and addresses, codes, zones and what delivery costs, and how a shipment moves."""
+"""Logistics' rules: codes, what delivery costs in a zone, and how a shipment moves. Addresses, and which zone
+covers one, are geo's."""
 from __future__ import annotations
 
 import math
 import secrets
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import Any, Mapping
+from typing import Any
 
 from . import entities as e
 from .errors import Refused, Rejected
 
 CENT = Decimal("0.01")
 _ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
-_PLACE = ("label", "country", "region", "district", "ward", "street", "notes")
 
 
 def text(value: Any, field: str, limit: int, *, required: bool = False) -> str:
@@ -55,60 +55,12 @@ def names(values: Any, field: str) -> list[str]:
     return sorted({text(v, field, 100) for v in values if text(v, field, 100)})
 
 
-def place(value: Any, field: str, *, required: bool = True) -> dict[str, Any]:
-    """An address: a name for it, country, region, district, ward, street, notes and a point on the map."""
-    if not value:
-        if required:
-            raise Rejected(field, "required")
-        return {}
-    if not isinstance(value, Mapping):
-        raise Rejected(field, "invalid")
-    out: dict[str, Any] = {k: text(value[k], f"{field}.{k}", 200) for k in _PLACE if value.get(k)}
-    for k, limit in (("lat", 90), ("lng", 180)):
-        if value.get(k) not in (None, ""):
-            try:
-                found = float(value[k])
-            except (TypeError, ValueError):
-                raise Rejected(f"{field}.{k}", "invalid") from None
-            if abs(found) > limit:
-                raise Rejected(f"{field}.{k}", "invalid")
-            out[k] = found
-    if required and not (out.get("region") or out.get("district") or out.get("street")):
-        raise Rejected(f"{field}.region", "required")
-    return out
-
-
-def public_place(value: Mapping[str, Any]) -> dict[str, Any]:
-    """What anyone tracking a shipment may see of an address: its district and region."""
-    return {k: value[k] for k in ("district", "region") if value.get(k)}
-
-
 def tracking_code() -> str:
     return "".join(secrets.choice(_ALPHABET) for _ in range(10))
 
 
 def delivery_code() -> str:
     return f"{secrets.randbelow(10_000):04d}"
-
-
-def _same(a: str, b: str) -> bool:
-    return a.strip().casefold() == b.strip().casefold()
-
-
-def zone_for(zones: list[e.Zone], to: Mapping[str, Any]) -> e.Zone | None:
-    """The zone serving an address: one naming its district first, then one covering its whole region; the
-    cheapest of those."""
-    region, district = str(to.get("region") or ""), str(to.get("district") or "")
-    exact, wide = [], []
-    for z in zones:
-        if not z.active or not any(_same(r, region) for r in z.regions):
-            continue
-        if z.districts and any(_same(d, district) for d in z.districts):
-            exact.append(z)
-        elif not z.districts:
-            wide.append(z)
-    found = exact or wide
-    return min(found, key=lambda z: z.fee) if found else None
 
 
 def cost(zone: e.Zone, weight_grams: int, value: Decimal) -> Decimal:

@@ -1,7 +1,8 @@
 """What logistics keeps. A carrier is a place that delivers (a shop with its own riders, or a delivery company),
 with zones it serves and their rates, its drivers and vehicles. A shipment carries goods from a place to someone:
 offered to a carrier, claimed from the open pool, or kept by the place's own fleet; then assigned to a driver,
-picked up, on its way and delivered with the recipient's code, or failed. Every step is kept."""
+picked up, on its way and delivered with the recipient's code, or failed. Every step is kept as a milestone in
+tracking, where the driver also says where it is while it moves."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -111,16 +112,3 @@ class Shipment:
     updated_at: datetime | None = None
     delivered_at: datetime | None = None
 
-
-@dataclass
-class Step:
-    """One thing that happened to a shipment, never changed."""
-
-    id: UUID
-    shipment_id: UUID
-    status: str
-    note: str = ""
-    by: UUID | None = None
-    at: datetime | None = None
-    lat: float | None = None
-    lng: float | None = None

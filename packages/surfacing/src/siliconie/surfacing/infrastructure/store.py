@@ -13,6 +13,8 @@ from django.db.models import F, Q, Value
 
 from siliconie.kernel import plugin
 
+from siliconie.geo.interface import api as geo
+
 from ..application.ports import Store
 from ..domain import entities as e
 from ..domain import rules
@@ -113,7 +115,7 @@ class Listings:
         for k, v in q.attributes.items():
             rows = rows.filter(attributes__contains={k: v})
         if q.near is not None and q.within_km:
-            south, north, west, east = rules.box(q.near, q.within_km)
+            south, north, west, east = geo.box(q.near, q.within_km)
             rows = rows.filter(latitude__gte=south, latitude__lte=north, longitude__gte=west, longitude__lte=east)
         return rows
 

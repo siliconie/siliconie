@@ -33,10 +33,12 @@ class Rules(CommerceTestCase):
             rules.move_line("completed", "fail")
 
     def test_an_address_needs_somewhere_to_go(self):
-        self.assertEqual(rules.address({"region": "Dar es Salaam", "lat": "-6.8", "x": 1}),
-                         {"region": "Dar es Salaam", "lat": -6.8})
+        from siliconie.geo.interface import api as geo  # commerce checks addresses with geo
+
+        self.assertEqual(geo.address({"region": "Dar es Salaam", "lat": "-6.8", "lng": 39.2, "x": 1}),
+                         {"region": "Dar es Salaam", "lat": -6.8, "lng": 39.2})
         with self.assertRaises(Exception):
-            rules.address({"notes": "by the tree"})
+            geo.address({"notes": "by the tree"})
 
 
 class Courier(Shipping):

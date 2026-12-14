@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Protocol
 from uuid import UUID
 
-from .entities import Carrier, Driver, Shipment, Step, Vehicle, Zone
+from .entities import Carrier, Driver, Shipment, Vehicle, Zone
 
 
 class Carriers(Protocol):
@@ -50,8 +50,3 @@ class Shipments(Protocol):
     def of_drivers(self, drivers: list[UUID], after: str | None, limit: int) -> list[Shipment]: ...
     def to_person(self, person: UUID, after: str | None, limit: int) -> list[Shipment]: ...
     def all_to(self, person: UUID) -> list[Shipment]: ...
-
-
-class Steps(Protocol):
-    def add(self, item: Step) -> None: ...
-    def of(self, shipment_id: UUID) -> list[Step]: ...

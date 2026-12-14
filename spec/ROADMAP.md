@@ -28,6 +28,7 @@ Plans live in `framework/spec/plans/`:
 | Group | Packages |
 | --- | --- |
 | Core | `kernel` (0.3.6), `actor` (0.1.3), `identity` (0.1.5), `service` (0.1.0), `container` (0.1.8), `authority`, `http`, `realtime` |
+| Places | `geo` (0.1.0), `tracking` (0.1.0) |
 | Files and messages | `storage` (+ `local_disk`, `s3_store`), `notifications` (+ `firebase_push`, `smtp_mail`) |
 | Money | `payments` (+ providers `azampay`, `selcom`, `vodacom`, `flutterwave`, `gateway`), `finance`, `paylink`, `subscriptions`, `billing` |
 | People and content | `form`, `engagement`, `thread` |
@@ -69,7 +70,7 @@ sys.exit(subprocess.run(sys.argv[1:], env=env).returncode)
 ```bash
 cd /d/apps/siliconie/framework
 PY="$(pwd -W)/.venv/Scripts/python.exe"; W=<path to your with_pg.py>
-"$PY" $W "$PY" tools/run_tests.py kernel        # one package; no argument = all 31 (~4 min)
+"$PY" $W "$PY" tools/run_tests.py kernel        # one package; no argument = all 33 (~4 min)
 "$PY" tools/check_metadata.py                    # manifests: summaries, categories, tags
 "$PY" tools/compile_messages.py --check          # message texts compile and agree across packages
 "$PY" -m pyflakes packages/<name>/src packages/<name>/tests
@@ -234,8 +235,23 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
      documents, proof of delivery), `claims`, `settlement` (payouts, cash on delivery);
    - logistics-only: `freight` (sea and air bookings), `warehouse`, `customs`;
    - modes (road, sea, air, rail) are subtypes of a `leg` base, not packages.
-   Suggested order: geo and tracking; assets, roster, pricing; routing and documents; settlement and claims;
-   schedules and freight; warehouse and customs.
+   Suggested order: ~~geo and tracking~~; assets, roster, pricing; routing and documents; settlement and
+   claims; schedules and freight; warehouse and customs.
+   - ~~`geo`~~ (done, 0.1.0, supporting): addresses checked one way (`geo.address`, `geo.public`), distance and
+     a bounding box, areas a service covers (regions and districts, or a circle round a point; `geo.covers` says
+     how closely one fits), and an address book per person (`geo.address.list/add/update/remove`, up to 50, one
+     default). Commerce (0.1.1) and logistics check addresses with it; surfacing (0.1.2) measures with it;
+     logistics picks a zone with `geo.covers`.
+   - ~~`tracking`~~ (done, 0.1.0, supporting): milestones that a thing's package records
+     (`tracking.record`), and live positions that whoever the package allows reports
+     (`tracking.position.report`; one kept every 5 seconds at most, for `tracking.position.keep`, 30 days).
+     A package makes a type trackable by declaring it implements `tracking.subject` and plugging in a
+     `Subject` (its place, who may follow it, who may report, whether it is moving). People follow with
+     `tracking.milestone.list` and `tracking.position.show`. Logistics (0.1.1) declares `logistics.shipment`:
+     its steps are milestones (migration `logistics 0002` copied the old steps with their ids and dropped
+     `logistics_step`), the driver reports where it is while it is with them, and the shop, carrier and
+     recipient see it; the public tracking page shows no position. Live pushes to a map are not built yet
+     (clients ask `tracking.position.show`).
 6. Make commerce sell any `offer` (inventory item, plan, ticket, booking), not only inventory items.
 
 ## 7. Known gaps
@@ -243,8 +259,8 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
 - No real payment has run locally: a provider's sandbox keys (e.g. AzamPay) are needed for a test business.
 - Alpha's build review window has never been checked in a browser (needs the owner's staff sign-in).
 - Pushes across several server processes need Redis (`ALPHA_REDIS_URL`); none is installed locally.
-- Logistics: no trips with several stops, no delivery photo upload, no live rider location, no carrier payouts
-  or cash on delivery.
+- Logistics: no trips with several stops, no delivery photo upload, no carrier payouts or cash on delivery. The
+  rider's live location is kept (tracking) but no screen shows it on a map yet, and it is not pushed live.
 - Commerce: online refunds aren't built.
 - Inventory: no catalogue templates, no picture per variant, no booking slots for services.
 - Surfacing: subscription plans and PayLink requests can't be listed yet.

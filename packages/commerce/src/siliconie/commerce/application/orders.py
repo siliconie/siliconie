@@ -13,6 +13,7 @@ from siliconie.kernel import Conflict, Context, Forbidden, Invalid, NotFound, jo
 from siliconie.kernel.isolation import system_context
 
 from siliconie.billing.interface import api as billing
+from siliconie.geo.interface import api as geo
 from siliconie.inventory.interface import api as inventory
 
 from ..domain import entities as e
@@ -174,7 +175,7 @@ def _how(there: Context, order: e.Order, choice: dict[str, Any], physical: bool,
     if ship is None or not there.settings("commerce.delivery"):
         raise Conflict(code="no_delivery_here")
     with refusals():
-        order.address = rules.address(choice.get("address"))
+        order.address = geo.address(choice.get("address"))
         order.phone = rules.text(choice.get("phone"), "phone", 30, required=True)
     quote = ship.quote(order.container_id, order.address, weight, order.subtotal, order.currency or "")
     if quote is None:
@@ -192,7 +193,7 @@ def quote(ctx: Context, place: Any, address: Any) -> dict[str, Any]:
         if ship is None or not there.settings("commerce.delivery"):
             raise Conflict(code="no_delivery_here")
         with refusals():
-            where = rules.address(address)
+            where = geo.address(address)
         weight, value, currency = 0, e.ZERO, ""
         for c in store().carts.of(ctx.actor.id):
             if c.container_id != place:

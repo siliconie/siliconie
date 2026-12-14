@@ -101,18 +101,3 @@ class Shipment(models.Model):
     class Meta:
         app_label = LABEL
         db_table = "logistics_shipment"
-
-
-class Step(models.Model):
-    id = models.UUIDField(primary_key=True)
-    shipment_id = models.UUIDField(db_index=True)
-    status = models.CharField(max_length=12)
-    note = models.CharField(max_length=300, blank=True, default="")
-    by = models.UUIDField(null=True, blank=True)
-    at = models.DateTimeField(null=True)
-    lat = models.FloatField(null=True, blank=True)
-    lng = models.FloatField(null=True, blank=True)
-
-    class Meta:
-        app_label = LABEL
-        db_table = "logistics_step"

@@ -112,21 +112,6 @@ def tags(values: Any) -> list[str]:
     return found[:MAX_TAGS]
 
 
-def distance_km(a: tuple[float, float], b: tuple[float, float]) -> float:
-    """How far apart two points are along the earth's surface."""
-    lat1, lng1, lat2, lng2 = map(math.radians, (*a, *b))
-    h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lng2 - lng1) / 2) ** 2
-    return 2 * 6371.0 * math.asin(min(1.0, math.sqrt(h)))
-
-
-def box(centre: tuple[float, float], km: float) -> tuple[float, float, float, float]:
-    """A box around a point holding every place within ``km``: south, north, west, east."""
-    lat, lng = centre
-    d_lat = km / 111.0
-    d_lng = km / max(1e-6, 111.0 * math.cos(math.radians(lat)))
-    return lat - d_lat, lat + d_lat, lng - d_lng, lng + d_lng
-
-
 def engagement_score(counts: dict[str, Any], ratings: int = 0) -> float:
     """One number from what people did with a listing: saves count most, then shares and ratings, then likes."""
     return float(int(counts.get("reactions_total") or 0) + 3 * int(counts.get("bookmarks") or 0)

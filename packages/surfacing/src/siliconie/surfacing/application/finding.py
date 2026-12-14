@@ -8,6 +8,8 @@ from uuid import UUID
 
 from siliconie.kernel import Context, Forbidden, Invalid
 
+from siliconie.geo.interface import api as geo
+
 from ..domain import entities as e
 from ..domain import rules
 from .ports import now, space, store, weights
@@ -50,7 +52,7 @@ def _ranked(ctx: Context, q: e.Query, *, order: str = "score") -> list[Found]:
         if q.near is not None:
             if listing.latitude is None or listing.longitude is None:
                 continue
-            distance = round(rules.distance_km(q.near, (listing.latitude, listing.longitude)), 2)
+            distance = round(geo.distance_km(q.near, (listing.latitude, listing.longitude)), 2)
             if q.within_km and distance > q.within_km:
                 continue
         score = rules.score(w, listing, match=(match / top) if q.text else 0.0, at=at,

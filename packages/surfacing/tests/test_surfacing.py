@@ -6,6 +6,8 @@ from siliconie.kernel import Conflict, Forbidden, Invalid, NotEntitled, NotFound
 from siliconie.kernel.isolation import system_context
 from siliconie.kernel.testing import LayerTests
 
+from siliconie.geo.interface import api as geo
+
 from siliconie.surfacing.application import personal
 from siliconie.surfacing.domain import entities as e
 from siliconie.surfacing.domain import rules
@@ -28,7 +30,7 @@ class Rules(SurfacingTestCase):
 
     def test_distances_and_scores(self):
         dar, moro = (-6.7924, 39.2083), (-6.8278, 37.6591)
-        self.assertAlmostEqual(rules.distance_km(dar, moro), 171, delta=3)
+        self.assertAlmostEqual(geo.distance_km(dar, moro), 171, delta=3)  # geo measures for surfacing
         now = timezone.now()
         old = e.Listing(id=None, container_id=None, source_type="x", source_id="1",
                         published_at=now - timedelta(days=14))

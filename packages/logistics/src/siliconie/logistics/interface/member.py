@@ -49,7 +49,7 @@ def delivery_record(ctx: Context, data: Record) -> dict[str, Any]:
     or a picture) or failed (saying why)."""
     s = shipments.step(ctx, shipments.driving(ctx, data.id), data.status, note=data.note, code=data.code,
                        received_by=data.received_by, file=data.file or None, lat=data.lat, lng=data.lng)
-    return shapes.shipment(s, store().steps.of(s.id))
+    return shapes.shipment(s, full=True)
 
 
 @query("logistics.parcel.mine", permission=RECEIVE, audiences=MEMBER)

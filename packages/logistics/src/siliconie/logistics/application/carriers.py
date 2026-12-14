@@ -9,6 +9,8 @@ from uuid import UUID, uuid4
 from siliconie.kernel import Conflict, Context, Invalid, NotFound
 from siliconie.kernel.isolation import system_context
 
+from siliconie.geo.interface import api as geo
+
 from ..domain import entities as e
 from ..domain import rules
 from .ports import as_uuid, entitled, now, refusals, require_entitled, store
@@ -211,6 +213,16 @@ def carrier_for(place: UUID) -> UUID | None:
     return None
 
 
+def zone_for(zones: list[e.Zone], to: dict[str, Any]) -> e.Zone | None:
+    """The zone serving an address: the closest fit (one naming its district before one covering its whole
+    region), and the cheapest of those."""
+    fits = [(geo.covers({"regions": z.regions, "districts": z.districts}, to), z) for z in zones
+            if z.active and z.regions]
+    best = max((fit for fit, _ in fits), default=geo.NONE)
+    found = [z for fit, z in fits if fit == best and best != geo.NONE]
+    return min(found, key=lambda z: z.fee) if found else None
+
+
 def quote(place: UUID, to: dict[str, Any], weight_grams: int, value: Decimal,
           currency: str) -> dict[str, Any] | None:
     """What delivering from a shop to an address costs, through its carrier: None where nobody delivers."""
@@ -218,7 +230,7 @@ def quote(place: UUID, to: dict[str, Any], weight_grams: int, value: Decimal,
     if carrier is None:
         return None
     zones = [z for z in store().zones.of(carrier) if not currency or z.currency == currency]
-    zone = rules.zone_for(zones, to)
+    zone = zone_for(zones, to)
     if zone is None:
         return None
     return {"fee": rules.cost(zone, weight_grams, value), "eta_days": zone.eta_days, "carrier": carrier,

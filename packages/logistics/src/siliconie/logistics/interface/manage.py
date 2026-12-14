@@ -24,7 +24,7 @@ class ById:
 
 
 def _full(s) -> dict[str, Any]:
-    return shapes.shipment(s, store().steps.of(s.id))
+    return shapes.shipment(s, full=True)
 
 
 # As a shop.

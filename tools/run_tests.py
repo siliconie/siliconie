@@ -15,6 +15,8 @@ PACKAGES = {  # package -> its test settings
     "actor": "testproject.actor_settings",
     "identity": "testproject.identity_settings",
     "service": "testproject.service_settings",
+    "geo": "testproject.geo_settings",
+    "tracking": "testproject.tracking_settings",
     "container": "testproject.container_settings",
     "authority": "testproject.authority_settings",
     "form": "testproject.form_settings",

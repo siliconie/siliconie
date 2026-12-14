@@ -1,10 +1,10 @@
-"""Commerce's rules: quantities, how a kind of item is fulfilled, how orders and lines move, addresses, codes,
+"""Commerce's rules: quantities, how a kind of item is fulfilled, how orders and lines move, codes,
 returns and ratings."""
 from __future__ import annotations
 
 import secrets
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import Any, Mapping
+from typing import Any
 
 from . import entities as e
 from .errors import Refused, Rejected
@@ -78,28 +78,6 @@ def code(length: int = 8) -> str:
 
 def pickup_code() -> str:
     return f"{secrets.randbelow(1_000_000):06d}"
-
-
-def address(value: Any) -> dict[str, Any]:
-    """Where to deliver: a name for it, region, district, ward, street, notes and a point on the map."""
-    if not isinstance(value, Mapping) or not value:
-        raise Rejected("address", "required")
-    out: dict[str, Any] = {}
-    for k in ("label", "country", "region", "district", "ward", "street", "notes"):
-        if value.get(k):
-            out[k] = text(value[k], f"address.{k}", 200)
-    for k, limit in (("lat", 90), ("lng", 180)):
-        if value.get(k) not in (None, ""):
-            try:
-                found = float(value[k])
-            except (TypeError, ValueError):
-                raise Rejected(f"address.{k}", "invalid") from None
-            if abs(found) > limit:
-                raise Rejected(f"address.{k}", "invalid")
-            out[k] = found
-    if not (out.get("region") or out.get("district") or out.get("street")):
-        raise Rejected("address.region", "required")
-    return out
 
 
 def rating(value: Any) -> int:

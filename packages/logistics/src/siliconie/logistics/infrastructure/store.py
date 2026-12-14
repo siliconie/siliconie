@@ -129,14 +129,6 @@ class Shipments(_Simple):
         return self._all(m.Shipment.objects.filter(recipient=person).order_by("created_at"))
 
 
-class Steps:
-    def add(self, item: e.Step) -> None:
-        m.Step.objects.create(id=item.id, **_values(item))
-
-    def of(self, shipment_id: UUID) -> list[e.Step]:
-        return [_record(e.Step, r) for r in m.Step.objects.filter(shipment_id=shipment_id).order_by("at", "id")]
-
-
 @plugin("django", default=True)
 class DjangoStore(Store):
     def __init__(self) -> None:
@@ -145,4 +137,3 @@ class DjangoStore(Store):
         self.drivers = Drivers()
         self.vehicles = Vehicles()
         self.shipments = Shipments()
-        self.steps = Steps()

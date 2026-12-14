@@ -1,0 +1,23 @@
+"""How geo's records are kept, as the application sees it."""
+from __future__ import annotations
+
+from typing import Protocol
+from uuid import UUID
+
+from .entities import SavedAddress
+
+
+class Addresses(Protocol):
+    def get(self, address_id: UUID) -> SavedAddress | None: ...
+
+    def of(self, owner_id: UUID) -> list[SavedAddress]: ...
+
+    def add(self, item: SavedAddress) -> None: ...
+
+    def save(self, item: SavedAddress) -> None: ...
+
+    def remove(self, address_id: UUID) -> None: ...
+
+    def clear_default(self, owner_id: UUID) -> None: ...
+
+    def remove_all(self, owner_id: UUID) -> int: ...

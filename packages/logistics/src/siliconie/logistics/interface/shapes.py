@@ -4,8 +4,11 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
+from siliconie.geo.interface import api as geo
+from siliconie.tracking.interface import api as tracking
+
+from ..application.ports import SHIPMENT
 from ..domain import entities as e
-from ..domain import rules
 
 
 def money(value: Decimal | None) -> str | None:
@@ -31,15 +34,20 @@ def vehicle(v: e.Vehicle) -> dict[str, Any]:
     return {"id": v.id, "mode": v.mode, "plate": v.plate, "capacity_kg": money(v.capacity_kg), "active": v.active}
 
 
-def step(x: e.Step, *, full: bool = True) -> dict[str, Any]:
-    out = {"status": x.status, "at": x.at}
-    if full:
-        out.update({"note": x.note, "lat": x.lat, "lng": x.lng})
+def steps(s: e.Shipment, *, full: bool = True) -> list[dict[str, Any]]:
+    """Its steps from tracking, oldest first. ``full`` adds the note and where it was."""
+    out = []
+    for x in tracking.history(SHIPMENT, s.id, full=full):
+        step = {"status": x["code"], "at": x["at"]}
+        if full:
+            step.update({"note": x["note"], "lat": x["lat"], "lng": x["lng"]})
+        out.append(step)
     return out
 
 
-def shipment(s: e.Shipment, steps: list[e.Step] | None = None, *, code: bool = False) -> dict[str, Any]:
-    """As the shop, the carrier and its driver see it. Only the recipient sees the code to give at the door."""
+def shipment(s: e.Shipment, *, full: bool = False, code: bool = False) -> dict[str, Any]:
+    """As the shop, the carrier and its driver see it; ``full`` adds its steps and where its driver last said it
+    was, while it is with them. Only the recipient sees the code to give at the door."""
     out = {"id": s.id, "tracking_code": s.tracking_code, "status": s.status, "shipper": s.shipper_id,
            "carrier": s.carrier_id, "offered_to": s.offered_to, "driver": s.driver_id, "vehicle": s.vehicle_id,
            "reference": s.reference, "source_type": s.source_type or None, "origin": s.origin,
@@ -47,15 +55,16 @@ def shipment(s: e.Shipment, steps: list[e.Step] | None = None, *, code: bool = F
            "items": s.items, "weight_grams": s.weight_grams, "value": money(s.value), "currency": s.currency,
            "fee": money(s.fee), "code_required": s.code_required, "proof": s.proof, "note": s.note,
            "created_at": s.created_at, "delivered_at": s.delivered_at}
-    if steps is not None:
-        out["steps"] = [step(x) for x in steps]
+    if full:
+        out["steps"] = steps(s)
+        out["position"] = tracking.position(SHIPMENT, s.id) if s.status in e.LIVE else None
     if code:
         out["delivery_code"] = s.delivery_code
     return out
 
 
-def tracked(s: e.Shipment, steps: list[e.Step], carrier_name: str) -> dict[str, Any]:
-    """What anyone with the tracking code sees: no names, phones or streets."""
+def tracked(s: e.Shipment, carrier_name: str) -> dict[str, Any]:
+    """What anyone with the tracking code sees: no names, phones, streets or positions."""
     return {"tracking_code": s.tracking_code, "status": s.status, "carrier": carrier_name or None,
-            "from": rules.public_place(s.origin), "to": rules.public_place(s.destination),
-            "steps": [step(x, full=False) for x in steps], "delivered_at": s.delivered_at}
+            "from": geo.public(s.origin), "to": geo.public(s.destination),
+            "steps": steps(s, full=False), "delivered_at": s.delivered_at}

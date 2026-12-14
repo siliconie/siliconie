@@ -5,6 +5,7 @@ from siliconie.kernel.isolation import system_context
 from siliconie.kernel.testing import LayerTests
 
 from siliconie.logistics.application import personal
+from siliconie.logistics.application.carriers import zone_for
 from siliconie.logistics.domain import entities as e
 from siliconie.logistics.domain import rules
 from siliconie.logistics.interface import api as logistics
@@ -24,9 +25,9 @@ class Rules(LogisticsTestCase):
         city = self.zone(districts=["Arusha City"], fee=Decimal("2000"))
         region = self.zone(fee=Decimal("5000"))
         cheaper = self.zone(fee=Decimal("4000"))
-        self.assertIs(rules.zone_for([region, city], {"region": "arusha", "district": "Arusha City"}), city)
-        self.assertIs(rules.zone_for([region, city, cheaper], {"region": "Arusha", "district": "Meru"}), cheaper)
-        self.assertIsNone(rules.zone_for([city], {"region": "Arusha", "district": "Meru"}))
+        self.assertIs(zone_for([region, city], {"region": "arusha", "district": "Arusha City"}), city)
+        self.assertIs(zone_for([region, city, cheaper], {"region": "Arusha", "district": "Meru"}), cheaper)
+        self.assertIsNone(zone_for([city], {"region": "Arusha", "district": "Meru"}))
 
     def test_delivery_costs_its_fee_and_each_kilogram_begun_unless_worth_enough(self):
         z = self.zone(per_kg=Decimal("500"), free_over=Decimal("100000"))
@@ -41,8 +42,6 @@ class Rules(LogisticsTestCase):
                 rules.move(status, to)
         self.assertTrue(rules.can_cancel("assigned"))
         self.assertFalse(rules.can_cancel("picked_up"))
-        self.assertEqual(rules.public_place({"region": "Arusha", "district": "Meru", "street": "Moshi Rd"}),
-                         {"region": "Arusha", "district": "Meru"})
 
 
 class Base(LogisticsTestCase):
@@ -125,6 +124,38 @@ class OwnRiders(Base):
         self.assertEqual((done["status"], done["proof"]), ("delivered", {"received_by": "Asha"}))
         self.assertEqual([x["status"] for x in done["steps"]], ["unassigned", "assigned", "picked_up", "delivered"])
         self.assertEqual(self.call("logistics.delivery.mine", token=rider_token)["items"], [])
+
+    def test_the_rider_says_where_it_is_and_the_recipient_and_shop_see_it(self):
+        self.zones()
+        rider, rider_token = self.rider()
+        sent = self.send()
+        stranger = self.person("Stranger")[1]
+        here = {"subject_type": "logistics.shipment", "subject_id": str(sent["id"])}
+
+        def report(token, lat=-3.37, lng=36.68):
+            return self.call("tracking.position.report", {**here, "lat": lat, "lng": lng}, token=token,
+                             container=self.shop["id"])
+
+        self.manage("logistics.shipment.assign", {"id": sent["id"], "driver": rider["id"]})
+        self.call("logistics.delivery.record", {"id": sent["id"], "status": "picked_up"}, token=rider_token)
+        self.assertEqual(report(rider_token)["lat"], -3.37)
+        for token in (self.asha_token, stranger):  # following is not carrying
+            with self.assertRaises(NotFound):
+                report(token)
+        seen = self.call("tracking.position.show", here, token=self.asha_token, container=self.shop["id"])
+        self.assertEqual((seen["latest"]["lat"], seen["latest"]["lng"]), (-3.37, 36.68))
+        with self.assertRaises(NotFound):
+            self.call("tracking.position.show", here, token=stranger, container=self.shop["id"])
+        shown = self.manage("logistics.shipment.show", {"id": sent["id"]})
+        self.assertEqual(shown["position"]["lng"], 36.68)
+        self.assertEqual([x["status"] for x in shown["steps"]], ["unassigned", "assigned", "picked_up"])
+        self.assertNotIn("36.68", str(self.call("logistics.track", {"code": sent["tracking_code"]})))
+        self.call("logistics.delivery.record", {"id": sent["id"], "status": "delivered",
+                                                "code": sent["delivery_code"], "received_by": "Asha"},
+                  token=rider_token)
+        with self.assertRaises(Conflict):  # delivered: no longer moving
+            report(rider_token)
+        self.assertIsNone(self.manage("logistics.shipment.show", {"id": sent["id"]})["position"])
 
     def test_anyone_tracks_by_code_without_names_phones_or_streets(self):
         self.zones()
