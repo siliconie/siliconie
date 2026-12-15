@@ -1,0 +1,23 @@
+"""How freight's records are kept, as the application sees it."""
+from __future__ import annotations
+
+from typing import Protocol
+from uuid import UUID
+
+from .entities import Booking
+
+
+class Bookings(Protocol):
+    def get(self, booking_id: UUID) -> Booking | None: ...
+
+    def locked(self, booking_id: UUID) -> Booking | None: ...
+
+    def by_bill(self, bill_number: str) -> Booking | None: ...
+
+    def add(self, item: Booking) -> None: ...
+
+    def save(self, item: Booking) -> None: ...
+
+    def of_shipper(self, place: UUID, status: str, after: UUID | None, limit: int) -> list[Booking]: ...
+
+    def of_carrier(self, place: UUID, status: str, after: UUID | None, limit: int) -> list[Booking]: ...

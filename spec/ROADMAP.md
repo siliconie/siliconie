@@ -28,11 +28,11 @@ Plans live in `framework/spec/plans/`:
 | Group | Packages |
 | --- | --- |
 | Core | `kernel` (0.3.6), `actor` (0.1.3), `identity` (0.1.5), `service` (0.1.0), `container` (0.1.8), `authority`, `http`, `realtime` |
-| Places and work | `geo` (0.1.0), `tracking` (0.1.0), `assets` (0.1.0), `roster` (0.1.0), `pricing` (0.1.0), `routing` (0.1.0), `documents` (0.1.0), `settlement` (0.1.0), `claims` (0.1.0) |
+| Places and work | `geo` (0.1.0), `tracking` (0.1.0), `assets` (0.1.0), `roster` (0.1.0), `pricing` (0.1.0), `routing` (0.1.0), `documents` (0.1.0), `settlement` (0.1.0), `claims` (0.1.0), `schedules` (0.1.0) |
 | Files and messages | `storage` (+ `local_disk`, `s3_store`), `notifications` (+ `firebase_push`, `smtp_mail`) |
 | Money | `payments` (+ providers `azampay`, `selcom`, `vodacom`, `flutterwave`, `gateway`), `finance`, `paylink`, `subscriptions`, `billing` |
 | People and content | `form`, `engagement`, `thread` |
-| Market | `inventory`, `surfacing`, `commerce`, `logistics` |
+| Market | `inventory`, `surfacing`, `commerce`, `logistics`, `freight` |
 
 Every package has the same shape: `src/siliconie/<name>/{domain,application,infrastructure,interface}`,
 `manifest.py`, `messages.py` (English texts for error codes; the only Swahili catalogue is the kernel's
@@ -70,7 +70,7 @@ sys.exit(subprocess.run(sys.argv[1:], env=env).returncode)
 ```bash
 cd /d/apps/siliconie/framework
 PY="$(pwd -W)/.venv/Scripts/python.exe"; W=<path to your with_pg.py>
-"$PY" $W "$PY" tools/run_tests.py kernel        # one package; no argument = all 40 (~6 min)
+"$PY" $W "$PY" tools/run_tests.py kernel        # one package; no argument = all 42 (~6 min)
 "$PY" tools/check_metadata.py                    # manifests: summaries, categories, tags
 "$PY" tools/compile_messages.py --check          # message texts compile and agree across packages
 "$PY" -m pyflakes packages/<name>/src packages/<name>/tests
@@ -236,7 +236,7 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
    - logistics-only: `freight` (sea and air bookings), `warehouse`, `customs`;
    - modes (road, sea, air, rail) are subtypes of a `leg` base, not packages.
    Suggested order: ~~geo and tracking~~; ~~assets, roster, pricing~~; ~~routing and documents~~; ~~settlement and
-   claims~~; schedules and freight; warehouse and customs.
+   claims~~; ~~schedules and freight~~; warehouse and customs.
    - ~~`geo`~~ (done, 0.1.0, supporting): addresses checked one way (`geo.address`, `geo.public`), distance and
      a bounding box, areas a service covers (regions and districts, or a circle round a point; `geo.covers` says
      how closely one fits), and an address book per person (`geo.address.list/add/update/remove`, up to 50, one
@@ -295,6 +295,17 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
      delivery by another place's carrier, the carrier owes the shop the cash and the shop owes the carrier the
      fee (settlement). Shipments are claimable: against the carrier, by the shop's staff or the recipient, up to
      the goods' value; an approved shop claim is owed by the carrier. Migration `logistics 0004` adds `collect`.
+   - ~~`schedules`~~ (done, 0.1.0, supporting): timetables with capacity. A place runs a service (`freight.sea`,
+     `ferry.passenger`...) on set weekdays and times in its time zone; each run is a departure that carries so
+     much (`kg`, `m3`, `seats`). Departures are made from timetables when their days are asked for (at most 62
+     days at once), or added by hand; cancelled or departed ones take no more holds. Packages hold capacity
+     (`api.hold`, `api.release`); anyone finds public departures between regions with room
+     (`schedules.departure.search`).
+   - ~~`freight`~~ (done, 0.1.0, domain): sea and air freight booked on `freight.sea` / `freight.air` departures.
+     The shipper books space (held on the departure); the carrier confirms with a charge and a bill number (BL...
+     or AWB...) or rejects; then records loaded, departed, arrived, released. Once loaded, the shipper owes the
+     charge (settlement). Bookings are claimable against the carrier, up to the goods' value. Anyone tracks by
+     bill number (`freight.track`), without names, cargo or money.
 6. Make commerce sell any `offer` (inventory item, plan, ticket, booking), not only inventory items.
 
 ## 7. Known gaps

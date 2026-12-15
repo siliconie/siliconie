@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "siliconie-freight"
+version = "0.1.0"
+description = "Sea and air freight: bookings on scheduled departures, confirmed with a bill, tracked and charged."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+keywords = ["siliconie", "domain", "sectors.transport", "sea-freight", "air-freight", "bookings"]
+dependencies = [
+    "siliconie-kernel>=0.3.6,<0.4",
+    "siliconie-geo>=0.1.0,<0.2",
+    "siliconie-schedules>=0.1,<0.2",
+    "siliconie-settlement>=0.1,<0.2",
+    "siliconie-claims>=0.1,<0.2",
+]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Framework :: Django",
+    "Framework :: Django :: 5.2",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
+
+[project.urls]
+Source = "https://github.com/siliconie/siliconie"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["siliconie.freight*"]
+namespaces = true
