@@ -32,7 +32,7 @@ Plans live in `framework/spec/plans/`:
 | Files and messages | `storage` (+ `local_disk`, `s3_store`), `notifications` (+ `firebase_push`, `smtp_mail`) |
 | Money | `payments` (+ providers `azampay`, `selcom`, `vodacom`, `flutterwave`, `gateway`), `finance`, `paylink`, `subscriptions`, `billing` |
 | People and content | `form`, `engagement`, `thread` |
-| Market | `inventory`, `surfacing`, `commerce`, `logistics`, `freight` |
+| Market | `inventory`, `surfacing`, `commerce`, `logistics`, `freight`, `customs`, `warehouse` |
 
 Every package has the same shape: `src/siliconie/<name>/{domain,application,infrastructure,interface}`,
 `manifest.py`, `messages.py` (English texts for error codes; the only Swahili catalogue is the kernel's
@@ -70,7 +70,7 @@ sys.exit(subprocess.run(sys.argv[1:], env=env).returncode)
 ```bash
 cd /d/apps/siliconie/framework
 PY="$(pwd -W)/.venv/Scripts/python.exe"; W=<path to your with_pg.py>
-"$PY" $W "$PY" tools/run_tests.py kernel        # one package; no argument = all 42 (~6 min)
+"$PY" $W "$PY" tools/run_tests.py kernel        # one package; no argument = all 44 (~7 min)
 "$PY" tools/check_metadata.py                    # manifests: summaries, categories, tags
 "$PY" tools/compile_messages.py --check          # message texts compile and agree across packages
 "$PY" -m pyflakes packages/<name>/src packages/<name>/tests
@@ -236,7 +236,7 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
    - logistics-only: `freight` (sea and air bookings), `warehouse`, `customs`;
    - modes (road, sea, air, rail) are subtypes of a `leg` base, not packages.
    Suggested order: ~~geo and tracking~~; ~~assets, roster, pricing~~; ~~routing and documents~~; ~~settlement and
-   claims~~; ~~schedules and freight~~; warehouse and customs.
+   claims~~; ~~schedules and freight~~; ~~warehouse and customs~~ (all done).
    - ~~`geo`~~ (done, 0.1.0, supporting): addresses checked one way (`geo.address`, `geo.public`), distance and
      a bounding box, areas a service covers (regions and districts, or a circle round a point; `geo.covers` says
      how closely one fits), and an address book per person (`geo.address.list/add/update/remove`, up to 50, one
@@ -306,6 +306,19 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
      or AWB...) or rejects; then records loaded, departed, arrived, released. Once loaded, the shipper owes the
      charge (settlement). Bookings are claimable against the carrier, up to the goods' value. Anyone tracks by
      bill number (`freight.track`), without names, cargo or money.
+   - ~~`customs`~~ (done, 0.1.0, domain): declarations a clearing agent makes for a client. The agent keeps its
+     own tariff (`customs.tariff.*`: duty, excise and VAT per HS prefix, longest match wins; working figures,
+     not an official tariff). Lines carry HS code, origin and value; freight and insurance are shared over them
+     by value; duty on the customs value, excise on that plus duty, VAT on all three. Draft → submitted (every
+     code needs a rate) → maybe held → assessed with customs' entry number (maybe other duties) → cleared, or
+     withdrawn. On assessment the client owes the agent the duties and its fee (settlement). Event
+     `customs.declaration.cleared`. Clients see theirs (`customs.declaration.mine`).
+   - ~~`warehouse`~~ (done, 0.1.0, domain): storage for others. Locations (rack, floor, cold, bonded); goods
+     received for a client as lots (maybe with a handling charge owed through settlement), moved (part of a lot
+     becomes its own), counted; every change kept as a movement. Clients see their goods
+     (`warehouse.stock.mine`) and ask for releases, which reserve the goods until dispatched (maybe with a
+     charge) or cancelled. Goods received with a declaration not yet cleared stay in a bonded location, held,
+     until `customs.declaration.cleared`.
 6. Make commerce sell any `offer` (inventory item, plan, ticket, booking), not only inventory items.
 
 ## 7. Known gaps
