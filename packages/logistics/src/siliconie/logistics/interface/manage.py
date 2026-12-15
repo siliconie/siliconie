@@ -16,6 +16,7 @@ MANAGE = ["manage"]
 SHIP = "logistics.ship"  # send goods and follow them
 DISPATCH = "logistics.dispatch"  # run the place's deliveries as a carrier
 PERMISSIONS = [SHIP, DISPATCH]
+PLACES = ("shipper", "carrier")  # the places named beside their ids in each answer
 
 
 @dataclass
@@ -24,7 +25,8 @@ class ById:
 
 
 def _full(s) -> dict[str, Any]:
-    return shapes.shipment(s, full=True)
+    found = shapes.shipment(s, full=True)
+    return shapes.named(found, *PLACES)
 
 
 # As a shop.
@@ -66,8 +68,9 @@ class ShipmentFilter(Page):
 @query("logistics.shipment.sent", permission=SHIP, audiences=MANAGE)
 def shipment_sent(ctx: Context, data: ShipmentFilter) -> dict[str, Any]:
     """What the place sent, by status."""
-    return page_of(ctx, lambda after, limit: store().shipments.sent_by(ctx.container.id, after, limit,
-                                                                       data.status), data, shapes.shipment)
+    found = page_of(ctx, lambda after, limit: store().shipments.sent_by(ctx.container.id, after, limit,
+                                                                        data.status), data, shapes.shipment)
+    return shapes.named(found, *PLACES)
 
 
 @query("logistics.shipment.show", permission=SHIP, audiences=MANAGE)
@@ -235,21 +238,24 @@ def vehicle_update(ctx: Context, data: VehicleChange) -> dict[str, Any]:
 @query("logistics.shipment.carried", permission=DISPATCH, audiences=MANAGE)
 def shipment_carried(ctx: Context, data: ShipmentFilter) -> dict[str, Any]:
     """What the place carries, by status."""
-    return page_of(ctx, lambda after, limit: store().shipments.carried_by(ctx.container.id, after, limit,
-                                                                          data.status), data, shapes.shipment)
+    found = page_of(ctx, lambda after, limit: store().shipments.carried_by(ctx.container.id, after, limit,
+                                                                           data.status), data, shapes.shipment)
+    return shapes.named(found, *PLACES)
 
 
 @query("logistics.shipment.offered", permission=DISPATCH, audiences=MANAGE)
 def shipment_offered(ctx: Context, data: Page) -> dict[str, Any]:
     """Shipments shops asked the place to take."""
-    return page_of(ctx, lambda after, limit: store().shipments.offered_to(ctx.container.id, after, limit), data,
-                   shapes.shipment)
+    found = page_of(ctx, lambda after, limit: store().shipments.offered_to(ctx.container.id, after, limit), data,
+                    shapes.shipment)
+    return shapes.named(found, *PLACES)
 
 
 @query("logistics.shipment.pool", permission=DISPATCH, audiences=MANAGE)
 def shipment_pool(ctx: Context, data: Page) -> dict[str, Any]:
     """Shipments nobody carries yet, for listed carriers to claim."""
-    return page_of(ctx, lambda after, limit: store().shipments.pool(after, limit), data, shapes.shipment)
+    found = page_of(ctx, lambda after, limit: store().shipments.pool(after, limit), data, shapes.shipment)
+    return shapes.named(found, *PLACES)
 
 
 @command("logistics.shipment.accept", permission=DISPATCH, audiences=MANAGE)

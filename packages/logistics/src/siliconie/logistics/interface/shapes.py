@@ -69,3 +69,17 @@ def tracked(s: e.Shipment, carrier_name: str) -> dict[str, Any]:
     return {"tracking_code": s.tracking_code, "status": s.status, "carrier": carrier_name or None,
             "from": geo.public(s.origin), "to": geo.public(s.destination),
             "steps": steps(s, full=False), "delivered_at": s.delivered_at}
+
+
+def named(found: Any, *fields: str) -> Any:
+    """Adds each place's name beside its id (``<field>_name``), where the platform keeps places: one lookup."""
+    from siliconie.kernel import ConfigurationError, registry
+
+    try:
+        registry.contract("container.store")  # declared only where the container package is installed
+    except ConfigurationError:
+        return found
+    from siliconie.container.interface import api as containers
+
+    add = getattr(containers, "with_names", None)
+    return add(found, *fields) if add else found

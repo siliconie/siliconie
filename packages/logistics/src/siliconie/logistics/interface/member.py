@@ -16,6 +16,7 @@ MEMBER = ["member"]
 DRIVE = "logistics.drive"
 RECEIVE = "logistics.receive"
 PERMISSIONS = [DRIVE, RECEIVE]
+PLACES = ("shipper", "carrier")  # the places named beside their ids in each answer
 
 
 @dataclass
@@ -27,8 +28,9 @@ class ById:
 def delivery_mine(ctx: Context, data: Page) -> dict[str, Any]:
     """Shipments given to you as a driver, not yet done."""
     drivers = [d.id for d in store().drivers.of_person(ctx.actor.id) if d.active]
-    return page_of(ctx, lambda after, limit: store().shipments.of_drivers(drivers, after, limit) if drivers else [],
-                   data, shapes.shipment)
+    found = page_of(ctx, lambda after, limit: store().shipments.of_drivers(drivers, after, limit) if drivers else [],
+                    data, shapes.shipment)
+    return shapes.named(found, *PLACES)
 
 
 @dataclass
@@ -51,14 +53,16 @@ def delivery_record(ctx: Context, data: Record) -> dict[str, Any]:
     s = shipments.step(ctx, shipments.driving(ctx, data.id), data.status, note=data.note, code=data.code,
                        received_by=data.received_by, file=data.file or None, lat=data.lat, lng=data.lng,
                        collected=data.collected)
-    return shapes.shipment(s, full=True)
+    found = shapes.shipment(s, full=True)
+    return shapes.named(found, *PLACES)
 
 
 @query("logistics.parcel.mine", permission=RECEIVE, audiences=MEMBER)
 def parcel_mine(ctx: Context, data: Page) -> dict[str, Any]:
     """What is being delivered to you, with the code to give the driver."""
-    return page_of(ctx, lambda after, limit: store().shipments.to_person(ctx.actor.id, after, limit), data,
-                   lambda s: shapes.shipment(s, code=True))
+    found = page_of(ctx, lambda after, limit: store().shipments.to_person(ctx.actor.id, after, limit), data,
+                    lambda s: shapes.shipment(s, code=True))
+    return shapes.named(found, *PLACES)
 
 
 @dataclass
