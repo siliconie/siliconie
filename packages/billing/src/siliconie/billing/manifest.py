@@ -1,8 +1,10 @@
 """Billing's manifest: invoices a place issues, their schedules in instalments, the payments made against them, and
 reminders before and after each instalment is due."""
+from zoneinfo import available_timezones
+
 from django.utils.translation import gettext_lazy as _
 
-from siliconie.kernel import CONTAINER, Manifest, Number, PersonalData, Role, Settings, Text
+from siliconie.kernel import CONTAINER, Choice, Manifest, Number, PersonalData, Role, Settings, Text
 
 from . import __version__
 from .application import paying, personal
@@ -18,6 +20,8 @@ settings = Settings("billing", [
          label="What invoice numbers start with, such as INV for INV-2026-0001"),
     Number("remind_days", default=3, minimum=0, maximum=30, scope=CONTAINER, permission=manage.ISSUE,
            label="Days before an instalment is due to remind the customer (0: no reminder)"),
+    Choice("time_zone", default="Africa/Dar_es_Salaam", choices=lambda: sorted(available_timezones()), scope=CONTAINER,
+           permission=manage.ISSUE, label="The place's time zone: what day it is for due dates and reminders"),
 ])
 
 manifest = Manifest(

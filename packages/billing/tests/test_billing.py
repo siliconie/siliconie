@@ -1,5 +1,7 @@
 from contextlib import ExitStack
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
+from unittest import mock
+from zoneinfo import ZoneInfo
 
 from siliconie.kernel import Conflict, Invalid, NotFound, Unauthenticated, plugin, registry
 from siliconie.kernel.testing import LayerTests
@@ -10,6 +12,12 @@ from siliconie.payments.interface.providers import Provider, Started
 from support import BillingTestCase
 
 REMIND, OVERDUE = "billing.instalment.remind", "billing.instalment.overdue"
+DAR = ZoneInfo("Africa/Dar_es_Salaam")  # billing's default time zone for a place
+
+
+def today():
+    """Today where the places in these tests are, as billing counts it (not the computer's day)."""
+    return datetime.now(DAR).date()
 
 
 @plugin("till")
@@ -71,7 +79,7 @@ class Invoices(Base):
         changed = self.manage("billing.invoice.update", {"id": inv["id"], "notes": "Thank you"})
         self.assertEqual((changed["notes"], changed["total"]), ("Thank you", "133000.00"))
         first = self.manage("billing.invoice.issue", {"id": inv["id"]})
-        year = date.today().year
+        year = today().year
         self.assertEqual((first["status"], first["number"], first["balance"]),
                          ("issued", f"INV-{year}-0001", "133000.00"))
         self.assertEqual([i["label"] for i in first["instalments"]], ["Full payment"])
@@ -104,7 +112,7 @@ class Invoices(Base):
             self.manage("billing.invoice.show", {"id": empty["id"]})
 
     def test_a_schedule_splits_the_total_and_payments_fill_it_in_order(self):
-        soon = date.today() + timedelta(days=10)
+        soon = today() + timedelta(days=10)
         inv = self.issued(due_date=(soon + timedelta(days=20)).isoformat(), schedule=[
             {"label": "Deposit", "percent": "30", "due_date": soon.isoformat()},
             {"label": "Balance"}])
@@ -146,7 +154,7 @@ class Invoices(Base):
         self.assertEqual((out["status"], out["balance"], out["waived"]), ("paid", "0.00", "33000.00"))
 
     def test_the_summary_says_what_is_owed_and_overdue(self):
-        past = date.today() - timedelta(days=3)
+        past = today() - timedelta(days=3)
         inv = self.issued(issue_date=(past - timedelta(days=5)).isoformat(), due_date=past.isoformat())
         self.manage("billing.payment.record", {"invoice": inv["id"], "method": "cash", "amount": "33000"})
         self.draft()
@@ -272,19 +280,39 @@ class Payments(Base):
 
 class Reminders(Base):
     def test_customers_are_reminded_before_and_told_after_an_instalment_is_due(self):
-        soon = date.today() + timedelta(days=10)
+        soon = today() + timedelta(days=10)
         inv = self.issued(due_date=soon.isoformat())
         i = inv["instalments"][0]["id"]
         self.assertEqual(self.as_system(REMIND, {"id": i}, container=self.org["id"])["outcome"], "reminded")
         self.assertEqual(self.as_system(REMIND, {"id": i}, container=self.org["id"])["outcome"], "done")
         self.assertIn("Full payment due soon", self.inbox(self.asha_token))
         self.assertEqual(self.as_system(OVERDUE, {"id": i}, container=self.org["id"])["outcome"], "not_due")
-        Instalment.objects.filter(id=i).update(due_date=date.today() - timedelta(days=1))
+        Instalment.objects.filter(id=i).update(due_date=today() - timedelta(days=1))
         self.assertEqual(self.as_system(OVERDUE, {"id": i}, container=self.org["id"])["outcome"], "told")
         self.assertIn("Payment overdue", self.inbox(self.asha_token))
         self.assertTrue(any("is overdue" in t for t in self.inbox(self.boss_token)))
         self.manage("billing.payment.record", {"invoice": inv["id"], "method": "cash"})
         self.assertEqual(self.as_system(REMIND, {"id": i}, container=self.org["id"])["outcome"], "settled")
+
+    def test_a_due_date_is_a_day_where_the_place_is(self):
+        """At 01:30 in Dar es Salaam it is still yesterday in UTC: an instalment due yesterday is overdue there."""
+        from siliconie.kernel.models import SettingValue
+        from siliconie.kernel.settings import changed
+
+        inv = self.issued(due_date=(today() + timedelta(days=10)).isoformat())
+        i = inv["instalments"][0]["id"]
+        Instalment.objects.filter(id=i).update(due_date=date(2026, 12, 14))
+        just_after_midnight = datetime(2026, 12, 14, 22, 30, tzinfo=timezone.utc)  # 01:30 on the 15th in Dar
+        with mock.patch("siliconie.billing.application.ports.now", return_value=just_after_midnight):
+            SettingValue.objects.create(container_id=self.org["id"], key="billing.time_zone", value="UTC",
+                                        updated_at=just_after_midnight)
+            changed("billing.time_zone")
+            self.assertEqual(self.as_system(OVERDUE, {"id": i}, container=self.org["id"])["outcome"], "not_due")
+            SettingValue.objects.filter(key="billing.time_zone").delete()
+            changed("billing.time_zone")
+            self.assertEqual(self.as_system(OVERDUE, {"id": i}, container=self.org["id"])["outcome"], "told")
+        with self.assertRaises(Invalid):
+            self.manage("kernel.settings.set", {"key": "billing.time_zone", "value": "Mars/Olympus"})
 
 
 class Personal(Base):

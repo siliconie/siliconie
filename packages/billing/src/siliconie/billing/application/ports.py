@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from siliconie.kernel import Conflict, Context, Contract, Invalid, Mode, NotEntitled, contract, registry
 
@@ -27,6 +28,22 @@ def store() -> Store:
 
 def now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+TIME_ZONE = "billing.time_zone"
+
+
+def zone(ctx: Context) -> ZoneInfo:
+    """The place's time zone (``billing.time_zone``): its invoices' dates are days there."""
+    try:
+        return ZoneInfo(str(ctx.settings(TIME_ZONE) or "UTC"))
+    except (ZoneInfoNotFoundError, ValueError):
+        return ZoneInfo("UTC")
+
+
+def today(ctx: Context) -> date:
+    """Today where the place is. Every \"is it due yet\" is asked of this day, never of the server's or UTC's."""
+    return now().astimezone(zone(ctx)).date()
 
 
 def entitled(there: Context, operation: str) -> bool:

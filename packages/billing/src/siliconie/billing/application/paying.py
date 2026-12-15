@@ -25,7 +25,7 @@ from ..domain import entities as e
 from ..domain import rules
 from . import events as ev
 from . import invoices
-from .ports import now, refusals, require_entitled, store
+from .ports import now, refusals, require_entitled, store, today
 
 PURPOSE = "billing.payment"
 PAY = "billing.public.pay"
@@ -265,9 +265,9 @@ def summary(ctx: Context) -> dict[str, Any]:
     """By currency: what open invoices are owed and what of it is overdue, and what came in over 30 days."""
     from datetime import timedelta
 
-    today = now().date()
-    owed = store().invoices.totals(ctx.container.id, today)
-    came = store().payments.counted_since(ctx.container.id, today - timedelta(days=30))
+    day = today(ctx)
+    owed = store().invoices.totals(ctx.container.id, day)
+    came = store().payments.counted_since(ctx.container.id, day - timedelta(days=30))
     out: dict[str, Any] = {}
     for cur in sorted(set(owed) | set(came)):
         o = owed.get(cur, {})

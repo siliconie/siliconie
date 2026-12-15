@@ -9,7 +9,7 @@ from siliconie.kernel import Context
 
 from ..domain import entities as e
 from . import events as ev
-from .ports import now, store
+from .ports import now, store, today
 
 
 def _open(instalment_id: UUID) -> tuple[e.Invoice, e.Instalment] | None:
@@ -43,7 +43,7 @@ def overdue(ctx: Context, instalment_id: UUID) -> str:
     inv, i = found
     if i.overdue_at is not None:
         return "done"
-    if i.due_date >= now().date():
+    if i.due_date >= today(ctx):
         return "not_due"  # its due date moved later
     i.overdue_at = now()
     store().instalments.save(i)

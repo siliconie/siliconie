@@ -7,7 +7,7 @@ it; voiding cancels it, and is refused while counted payments remain on it.
 from __future__ import annotations
 
 import secrets
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
@@ -17,7 +17,7 @@ from siliconie.kernel import Conflict, Context, NotFound, jobs, new_id
 from ..domain import entities as e
 from ..domain import rules
 from . import events as ev
-from .ports import now, refusals, require_entitled, store
+from .ports import now, refusals, require_entitled, store, today, zone
 
 REMIND = "billing.instalment.remind"
 OVERDUE = "billing.instalment.overdue"
@@ -42,7 +42,7 @@ def _draft(ctx: Context, invoice_id: UUID) -> e.Invoice:
     return inv
 
 
-def _apply(inv: e.Invoice, given: dict[str, Any]) -> None:
+def _apply(ctx: Context, inv: e.Invoice, given: dict[str, Any]) -> None:
     """Change a draft by what was given (a missing key keeps its value)."""
     with refusals():
         if "currency" in given:
@@ -76,7 +76,7 @@ def _apply(inv: e.Invoice, given: dict[str, Any]) -> None:
         if "source_id" in given:
             inv.source_id = rules.text(given["source_id"], "source_id", 64)
         if inv.schedule:  # check it adds up now, not only when issuing
-            rules.schedule(inv.total, inv.schedule, inv.due_date or date.today())
+            rules.schedule(inv.total, inv.schedule, inv.due_date or today(ctx))
 
 
 def create(ctx: Context, given: dict[str, Any]) -> e.Invoice:
@@ -84,14 +84,14 @@ def create(ctx: Context, given: dict[str, Any]) -> e.Invoice:
     at = now()
     inv = e.Invoice(id=new_id(), container_id=ctx.container.id, currency="", created_by=ctx.actor.id,
                     created_at=at, updated_at=at)
-    _apply(inv, given)
+    _apply(ctx, inv, given)
     store().invoices.add(inv)
     return inv
 
 
 def update(ctx: Context, invoice_id: UUID, given: dict[str, Any]) -> e.Invoice:
     inv = _draft(ctx, invoice_id)
-    _apply(inv, given)
+    _apply(ctx, inv, given)
     inv.updated_at = now()
     store().invoices.save(inv)
     return inv
@@ -112,8 +112,7 @@ def issue(ctx: Context, invoice_id: UUID) -> e.Invoice:
     if not inv.lines or inv.total <= 0:
         raise Conflict(code="invoice_empty")
     at = now()
-    today = at.date()
-    inv.issue_date = inv.issue_date or today
+    inv.issue_date = inv.issue_date or today(ctx)
     inv.due_date = inv.due_date or inv.issue_date
     with refusals():
         rules.dates(inv.issue_date, inv.due_date)
@@ -135,12 +134,12 @@ def issue(ctx: Context, invoice_id: UUID) -> e.Invoice:
 
 
 def _plan_reminders(ctx: Context, inv: e.Invoice, items: list[e.Instalment]) -> None:
-    from datetime import datetime, time, timezone
+    from datetime import datetime, time
 
     days = int(ctx.settings("billing.remind_days"))
-    at = now()
+    at, here = now(), zone(ctx)
     for i in items:
-        morning = datetime.combine(i.due_date, time(6), tzinfo=timezone.utc)
+        morning = datetime.combine(i.due_date, time(6), tzinfo=here)  # six in the morning where the place is
         if days and morning - timedelta(days=days) > at:
             jobs.schedule(REMIND, {"id": str(i.id)}, container=inv.container_id, at=morning - timedelta(days=days),
                           key=f"billing:remind:{i.id}")
