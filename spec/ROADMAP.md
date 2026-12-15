@@ -326,8 +326,10 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
 - No real payment has run locally: a provider's sandbox keys (e.g. AzamPay) are needed for a test business.
 - Alpha's build review window has never been checked in a browser (needs the owner's staff sign-in).
 - Pushes across several server processes need Redis (`ALPHA_REDIS_URL`); none is installed locally.
-- Logistics: trips, proof of delivery, cash on delivery, balances, claims and the fleet, crew and rate cards have
-  no screens yet (operations only). An approved claim by a recipient (a person) is not paid out through the app. The rider's live location is kept (tracking) but no screen shows it on a
+- Logistics: Alpha Logistics (`../alphalogistics`, alphalogistics.localhost:5185) has screens for a company's
+  deliveries, riders and zones, trips, fleet, crew and shifts, rates, timetables, freight, warehouse, customs,
+  balances, claims and documents. Shops and recipients cannot yet book freight, ask for releases, follow their
+  declarations or file claims from their own app. An approved claim by a recipient (a person) is not paid out through the app. The rider's live location is kept (tracking) but no screen shows it on a
   map yet, and it is not pushed live.
 - Commerce: online refunds aren't built.
 - Inventory: no catalogue templates, no picture per variant, no booking slots for services.
