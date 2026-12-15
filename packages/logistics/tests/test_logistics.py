@@ -102,7 +102,12 @@ class OwnRiders(Base):
         done = self.call("logistics.delivery.record", {"id": sent["id"], "status": "delivered", "code": code,
                                                        "received_by": "Asha", "lat": -3.37, "lng": 36.68},
                          token=rider_token)
-        self.assertEqual((done["status"], done["proof"]), ("delivered", {"received_by": "Asha"}))
+        self.assertEqual((done["status"], done["proof"]["received_by"]), ("delivered", "Asha"))
+        from siliconie.documents.interface import api as documents
+
+        pod = documents.about(None, "logistics.shipment", sent["id"])
+        self.assertEqual([(d["number"], d["data"]["received_by"]) for d in pod], [(done["proof"]["number"], "Asha")])
+        self.assertTrue(done["proof"]["number"].startswith("POD-"))
         self.assertEqual([x["status"] for x in done["steps"]], ["unassigned", "assigned", "picked_up", "delivered"])
         self.assertEqual(self.call("logistics.delivery.mine", token=rider_token)["items"], [])
 
@@ -147,6 +152,31 @@ class OwnRiders(Base):
         self.assertNotIn("0712", str(shown))
         with self.assertRaises(NotFound):
             self.call("logistics.track", {"code": "NOPE"})
+
+    def test_a_round_of_shipments_is_one_trip_whose_stops_follow_the_shipments(self):
+        from siliconie.routing.interface import api as routing
+
+        self.zones()
+        rider, rider_token = self.rider()
+        first, second = self.send(), self.send()
+        trip = self.manage("logistics.trip.plan", {"driver": rider["id"], "shipments": [first["id"], second["id"]],
+                                                   "name": "Morning"})
+        self.assertEqual([s["kind"] for s in trip["stops"]], ["dropoff", "dropoff"])  # the shop gave no address
+        self.assertEqual({str(s["id"]) for s in self.call("logistics.delivery.mine", token=rider_token)["items"]},
+                         {str(first["id"]), str(second["id"])})
+        self.assertEqual([t["name"] for t in self.call("routing.trip.mine", token=rider_token)], ["Morning"])
+        for sent in (first, second):
+            self.call("logistics.delivery.record", {"id": sent["id"], "status": "picked_up"}, token=rider_token)
+        self.call("logistics.delivery.record", {"id": first["id"], "status": "delivered",
+                                                "code": first["delivery_code"], "received_by": "Asha"},
+                  token=rider_token)
+        self.assertEqual(routing.trip(trip["id"])["status"], "started")
+        self.call("logistics.delivery.record", {"id": second["id"], "status": "failed", "note": "Nobody home"},
+                  token=rider_token)
+        done = routing.trip(trip["id"])
+        self.assertEqual((done["status"], [s["status"] for s in done["stops"]]), ("finished", ["done", "skipped"]))
+        with self.assertRaises(Invalid):
+            self.manage("logistics.trip.plan", {"driver": rider["id"], "shipments": []})
 
     def test_zones_drivers_and_vehicles_are_kept_by_pricing_roster_and_assets(self):
         from siliconie.assets.interface import api as assets

@@ -7,4 +7,6 @@ INSTALLED_APPS = [*INSTALLED_APPS, "siliconie.service", "siliconie.notifications
                   "siliconie.vodacom", "siliconie.flutterwave", "siliconie.paylink", "siliconie.subscriptions",
                   "siliconie.billing", "siliconie.engagement", "siliconie.thread", "siliconie.http",
                   "siliconie.realtime", "siliconie.inventory", "siliconie.geo", "siliconie.tracking",
-                  "siliconie.assets", "siliconie.roster", "siliconie.pricing", "siliconie.surfacing", "siliconie.commerce", "siliconie.logistics"]  # noqa: F405
+                  "siliconie.assets", "siliconie.roster", "siliconie.pricing", "siliconie.documents",
+                  "siliconie.routing", "siliconie.surfacing", "siliconie.commerce",
+                  "siliconie.logistics"]  # noqa: F405

@@ -10,7 +10,10 @@ from uuid import UUID, uuid4
 
 from siliconie.kernel import Conflict, Context, Forbidden, Invalid, NotFound
 
+from siliconie.documents.interface import api as documents
 from siliconie.geo.interface import api as geo
+from siliconie.kernel.isolation import system_context
+from siliconie.routing.interface import api as routing
 from siliconie.tracking.interface import api as tracking
 
 from ..domain import entities as e
@@ -220,12 +223,45 @@ def step(ctx: Context, s: e.Shipment, status: str, *, note: str = "", code: str 
         if status == e.DELIVERED:
             received_by = rules.text(received_by, "received_by", 120)
             rules.check_proof(s, code, received_by, file)
-    if status == e.DELIVERED:
-        s.proof = {"received_by": received_by, **({"file": str(file)} if file else {})}
-        s.delivered_at = now()
     geo.point(lat, lng)  # checked before anything is kept
+    if status == e.DELIVERED:
+        s.proof = _proof(ctx, s, received_by, file, lat, lng)
+        s.delivered_at = now()
     _record(ctx, s, status, note, lat=lat, lng=lng)
+    _settle(ctx, s, status, note)
     return s
+
+
+def _proof(ctx: Context, s: e.Shipment, received_by: str, file: Any, lat: Any, lng: Any) -> dict[str, Any]:
+    """The carrier's numbered proof of delivery (documents), with the picture when one was taken."""
+    data = {"tracking_code": s.tracking_code, "received_by": received_by, "code_checked": s.code_required,
+            "recorded_by": str(ctx.actor.id) if ctx.actor else "", "reference": s.reference,
+            **({"lat": lat, "lng": lng} if lat is not None and lng is not None else {})}
+    with system_context(s.carrier_id) as there:
+        pod = documents.issue(there, documents.PROOF_OF_DELIVERY, subject_type=SHIPMENT, subject_id=s.id,
+                              title=f"Delivery {s.tracking_code}", data=data, files=[file] if file else [])
+    return {"received_by": received_by, "document": str(pod["id"]), "number": pod["number"],
+            **({"file": str(file)} if file else {})}
+
+
+_STOPS = {e.PICKED_UP: (routing.PICKUP, routing.DONE), e.DELIVERED: (routing.DROPOFF, routing.DONE),
+          e.FAILED: (routing.DROPOFF, routing.SKIPPED), e.CANCELLED: (routing.DROPOFF, routing.SKIPPED)}
+
+
+def _settle(ctx: Context, s: e.Shipment, status: str, note: str) -> None:
+    """Move on the stops for this shipment on its carrier's trips (routing)."""
+    if s.carrier_id and status in _STOPS:
+        kind, moved = _STOPS[status]
+        routing.settle(ctx, s.carrier_id, SHIPMENT, s.id, kind, moved, note or status)
+
+
+def upload_proof(ctx: Context, s: e.Shipment, name: str, content_type: str, size: int
+                 ) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Start uploading a picture of the delivery, kept by the carrier; give its id when recording delivered."""
+    if s.status not in e.LIVE:
+        raise Conflict(code="shipment_not_with_driver")
+    with system_context(s.carrier_id) as there:
+        return documents.upload(there, name, content_type, size, person=ctx.actor.id if ctx.actor else None)
 
 
 def cancel(ctx: Context, s: e.Shipment, reason: str) -> e.Shipment:
@@ -237,6 +273,7 @@ def cancel(ctx: Context, s: e.Shipment, reason: str) -> e.Shipment:
         reason = rules.text(reason, "reason", 300, required=True)
     s.offered_to = None
     _record(ctx, s, e.CANCELLED, reason)
+    _settle(ctx, s, e.CANCELLED, reason)
     return s
 
 

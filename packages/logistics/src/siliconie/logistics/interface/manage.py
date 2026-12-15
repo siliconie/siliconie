@@ -8,7 +8,7 @@ from uuid import UUID
 
 from siliconie.kernel import Context, NotFound, Page, command, page_of, query
 
-from ..application import carriers, shipments
+from ..application import carriers, rounds, shipments
 from ..application.ports import store
 from . import shapes
 
@@ -313,7 +313,43 @@ def shipment_record(ctx: Context, data: Record) -> dict[str, Any]:
     return _full(_step(ctx, s, data))
 
 
-OPERATIONS = [shipment_send, shipment_sent, shipment_show, shipment_offer, shipment_cancel, carrier_show,
-              carrier_update, zone_create, zone_update, zone_remove, driver_create, driver_update, vehicle_create,
+@dataclass
+class Round:
+    driver: UUID
+    shipments: list[UUID]
+    vehicle: UUID | None = None
+    name: str = ""
+    optimise: bool = True
+
+
+@command("logistics.trip.plan", permission=DISPATCH, audiences=MANAGE)
+def trip_plan(ctx: Context, data: Round) -> dict[str, Any]:
+    """Give several shipments to one driver and plan their trip: pick-ups first, then each drop-off nearest the one
+    before. The trip is routing's (``routing.trip.show``); its stops move on as the shipments do."""
+    return rounds.plan(ctx, data.driver, data.shipments, vehicle=data.vehicle, name=data.name,
+                       optimise=data.optimise)
+
+
+@dataclass
+class Picture:
+    id: UUID
+    name: str
+    content_type: str
+    size: int
+
+
+@command("logistics.shipment.picture", permission=DISPATCH, audiences=MANAGE)
+def shipment_picture(ctx: Context, data: Picture) -> dict[str, Any]:
+    """Start uploading a picture of a delivery by one of the place's drivers; give its file id when recording
+    delivered."""
+    s = shipments.find(data.id)
+    if s.carrier_id != ctx.container.id:
+        raise NotFound(code="shipment_not_found")
+    file, upload = shipments.upload_proof(ctx, s, data.name, data.content_type, data.size)
+    return {"file": file, "upload": upload}
+
+
+OPERATIONS = [trip_plan, shipment_picture, shipment_send, shipment_sent, shipment_show, shipment_offer,
+              shipment_cancel, carrier_show, carrier_update, zone_create, zone_update, zone_remove, driver_create, driver_update, vehicle_create,
               vehicle_update, shipment_carried, shipment_offered, shipment_pool, shipment_accept, shipment_decline,
               shipment_claim, shipment_assign, shipment_record]

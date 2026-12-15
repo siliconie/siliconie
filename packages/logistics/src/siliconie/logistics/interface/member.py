@@ -59,4 +59,21 @@ def parcel_mine(ctx: Context, data: Page) -> dict[str, Any]:
                    lambda s: shapes.shipment(s, code=True))
 
 
-OPERATIONS = [delivery_mine, delivery_record, parcel_mine]
+@dataclass
+class Picture:
+    id: UUID
+    name: str
+    content_type: str
+    size: int
+
+
+@command("logistics.delivery.picture", permission=DRIVE, audiences=MEMBER)
+def delivery_picture(ctx: Context, data: Picture) -> dict[str, Any]:
+    """Start uploading a picture of a delivery given to you; give its file id when you record it delivered. It
+    becomes part of the carrier's numbered proof of delivery."""
+    file, upload = shipments.upload_proof(ctx, shipments.driving(ctx, data.id), data.name, data.content_type,
+                                          data.size)
+    return {"file": file, "upload": upload}
+
+
+OPERATIONS = [delivery_picture, delivery_mine, delivery_record, parcel_mine]

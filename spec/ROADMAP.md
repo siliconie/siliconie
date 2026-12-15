@@ -28,7 +28,7 @@ Plans live in `framework/spec/plans/`:
 | Group | Packages |
 | --- | --- |
 | Core | `kernel` (0.3.6), `actor` (0.1.3), `identity` (0.1.5), `service` (0.1.0), `container` (0.1.8), `authority`, `http`, `realtime` |
-| Places and work | `geo` (0.1.0), `tracking` (0.1.0), `assets` (0.1.0), `roster` (0.1.0), `pricing` (0.1.0) |
+| Places and work | `geo` (0.1.0), `tracking` (0.1.0), `assets` (0.1.0), `roster` (0.1.0), `pricing` (0.1.0), `routing` (0.1.0), `documents` (0.1.0) |
 | Files and messages | `storage` (+ `local_disk`, `s3_store`), `notifications` (+ `firebase_push`, `smtp_mail`) |
 | Money | `payments` (+ providers `azampay`, `selcom`, `vodacom`, `flutterwave`, `gateway`), `finance`, `paylink`, `subscriptions`, `billing` |
 | People and content | `form`, `engagement`, `thread` |
@@ -70,7 +70,7 @@ sys.exit(subprocess.run(sys.argv[1:], env=env).returncode)
 ```bash
 cd /d/apps/siliconie/framework
 PY="$(pwd -W)/.venv/Scripts/python.exe"; W=<path to your with_pg.py>
-"$PY" $W "$PY" tools/run_tests.py kernel        # one package; no argument = all 36 (~5 min)
+"$PY" $W "$PY" tools/run_tests.py kernel        # one package; no argument = all 38 (~6 min)
 "$PY" tools/check_metadata.py                    # manifests: summaries, categories, tags
 "$PY" tools/compile_messages.py --check          # message texts compile and agree across packages
 "$PY" -m pyflakes packages/<name>/src packages/<name>/tests
@@ -235,7 +235,7 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
      documents, proof of delivery), `claims`, `settlement` (payouts, cash on delivery);
    - logistics-only: `freight` (sea and air bookings), `warehouse`, `customs`;
    - modes (road, sea, air, rail) are subtypes of a `leg` base, not packages.
-   Suggested order: ~~geo and tracking~~; ~~assets, roster, pricing~~; routing and documents; settlement and
+   Suggested order: ~~geo and tracking~~; ~~assets, roster, pricing~~; ~~routing and documents~~; settlement and
    claims; schedules and freight; warehouse and customs.
    - ~~`geo`~~ (done, 0.1.0, supporting): addresses checked one way (`geo.address`, `geo.public`), distance and
      a bounding box, areas a service covers (regions and districts, or a circle round a point; `geo.covers` says
@@ -267,6 +267,20 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
      `logistics 0003` copied them with their ids (shipments still point at the same driver and vehicle) and
      dropped `logistics_driver`, `logistics_vehicle` and `logistics_zone`. Quotes go through `pricing.quote`,
      so a carrier may also price by circle, distance or surcharge through `pricing.rate.*`.
+   - ~~`documents`~~ (done, 0.1.0, supporting): numbered documents a place issues about something
+     (`subject_type`, `subject_id`): kinds are types under `documents.document` (`proof_of_delivery`,
+     `delivery_note`, or a package's own). Numbers run per place, prefix and year (`POD-2026-000017`); files are
+     storage uploads for `documents.file`; a document is never changed, only voided with a reason.
+     `documents.document.list/show/void`; packages issue through the api.
+   - ~~`routing`~~ (done, 0.1.0, supporting): trips with ordered stops (pickup, dropoff, visit), a crew member
+     (roster) and an asset. `optimise` puts pick-ups first, then each stop nearest the one before; the length is
+     measured between stops with points. Stops are arrived at, done or skipped (with a reason); the first one
+     starts the trip and the last finishes it. Staff use `routing.trip.*`; the person going uses
+     `routing.trip.mine` and `routing.stop.record`; events `routing.stop.recorded`, `routing.trip.finished`.
+   - Logistics (0.1.3): delivering issues the carrier's proof of delivery (number on the shipment's `proof`,
+     with the picture: `logistics.delivery.picture` / `logistics.shipment.picture` start the upload).
+     `logistics.trip.plan` gives several shipments to one driver and plans their trip; each shipment's pick-up
+     and drop-off stops move on as it is picked up, delivered, failed or cancelled.
 6. Make commerce sell any `offer` (inventory item, plan, ticket, booking), not only inventory items.
 
 ## 7. Known gaps
@@ -274,8 +288,9 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
 - No real payment has run locally: a provider's sandbox keys (e.g. AzamPay) are needed for a test business.
 - Alpha's build review window has never been checked in a browser (needs the owner's staff sign-in).
 - Pushes across several server processes need Redis (`ALPHA_REDIS_URL`); none is installed locally.
-- Logistics: no trips with several stops, no delivery photo upload, no carrier payouts or cash on delivery. The
-  rider's live location is kept (tracking) but no screen shows it on a map yet, and it is not pushed live.
+- Logistics: no carrier payouts or cash on delivery. Trips, proof of delivery and the fleet, crew and rate cards
+  have no screens yet (operations only). The rider's live location is kept (tracking) but no screen shows it on a
+  map yet, and it is not pushed live.
 - Commerce: online refunds aren't built.
 - Inventory: no catalogue templates, no picture per variant, no booking slots for services.
 - Surfacing: subscription plans and PayLink requests can't be listed yet.
