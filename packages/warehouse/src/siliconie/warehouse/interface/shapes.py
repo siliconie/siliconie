@@ -30,3 +30,17 @@ def release(x: e.Release) -> dict[str, Any]:
     return {"id": x.id, "warehouse": x.container_id, "client": x.client_id, "lines": x.lines,
             "deliver_to": x.deliver_to, "reference": x.reference, "note": x.note, "status": x.status,
             "charge": str(x.charge), "created_at": x.created_at, "dispatched_at": x.dispatched_at}
+
+
+def named(found: Any, *fields: str) -> Any:
+    """Adds each place's name beside its id (``<field>_name``), where the platform keeps places: one lookup."""
+    from siliconie.kernel import ConfigurationError, registry
+
+    try:
+        registry.contract("container.store")  # declared only where the container package is installed
+    except ConfigurationError:
+        return found
+    from siliconie.container.interface import api as containers
+
+    add = getattr(containers, "with_names", None)
+    return add(found, *fields) if add else found

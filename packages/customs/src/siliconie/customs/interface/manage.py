@@ -16,6 +16,7 @@ MANAGE = ["manage"]
 CLEAR = "customs.clear"
 READ = "customs.read"
 PERMISSIONS = [CLEAR, READ]
+PLACES = ("agent", "client")  # the places named beside their ids in each answer
 
 
 @query("customs.tariff.list", permission=CLEAR, audiences=MANAGE)
@@ -66,7 +67,8 @@ class Create:
 @command("customs.declaration.create", permission=CLEAR, audiences=MANAGE)
 def declaration_create(ctx: Context, data: Create) -> dict[str, Any]:
     """A draft, with the duties worked out from the tariff so far."""
-    return shapes.declaration(work.create(ctx, vars(data)))
+    found = shapes.declaration(work.create(ctx, vars(data)))
+    return shapes.named(found, *PLACES)
 
 
 @dataclass
@@ -83,7 +85,8 @@ class Change:
 @command("customs.declaration.update", permission=CLEAR, audiences=MANAGE)
 def declaration_update(ctx: Context, data: Change) -> dict[str, Any]:
     given = {k: v for k, v in vars(data).items() if k != "id" and v is not None}
-    return shapes.declaration(work.change(ctx, data.id, given))
+    found = shapes.declaration(work.change(ctx, data.id, given))
+    return shapes.named(found, *PLACES)
 
 
 @dataclass
@@ -94,7 +97,8 @@ class One:
 @command("customs.declaration.submit", permission=CLEAR, audiences=MANAGE)
 def declaration_submit(ctx: Context, data: One) -> dict[str, Any]:
     """Lodged with customs; every HS code needs a rate in the tariff."""
-    return shapes.declaration(work.submit(ctx, data.id))
+    found = shapes.declaration(work.submit(ctx, data.id))
+    return shapes.named(found, *PLACES)
 
 
 @dataclass
@@ -107,7 +111,8 @@ class Assess:
 @command("customs.declaration.assess", permission=CLEAR, audiences=MANAGE)
 def declaration_assess(ctx: Context, data: Assess) -> dict[str, Any]:
     """Customs assessed it: the client then owes the duties and the agent's fee (settlement)."""
-    return shapes.declaration(work.assess(ctx, data.id, data.entry_number, data.duties))
+    found = shapes.declaration(work.assess(ctx, data.id, data.entry_number, data.duties))
+    return shapes.named(found, *PLACES)
 
 
 @dataclass
@@ -119,18 +124,21 @@ class Reason:
 @command("customs.declaration.hold", permission=CLEAR, audiences=MANAGE)
 def declaration_hold(ctx: Context, data: Reason) -> dict[str, Any]:
     """Customs stopped it, for an inspection or a query."""
-    return shapes.declaration(work.hold(ctx, data.id, data.reason))
+    found = shapes.declaration(work.hold(ctx, data.id, data.reason))
+    return shapes.named(found, *PLACES)
 
 
 @command("customs.declaration.clear", permission=CLEAR, audiences=MANAGE)
 def declaration_clear(ctx: Context, data: Reason) -> dict[str, Any]:
     """Customs let the goods go; a warehouse holding them in bond lets them out."""
-    return shapes.declaration(work.clear(ctx, data.id, data.reason))
+    found = shapes.declaration(work.clear(ctx, data.id, data.reason))
+    return shapes.named(found, *PLACES)
 
 
 @command("customs.declaration.withdraw", permission=CLEAR, audiences=MANAGE)
 def declaration_withdraw(ctx: Context, data: Reason) -> dict[str, Any]:
-    return shapes.declaration(work.withdraw(ctx, data.id, data.reason))
+    found = shapes.declaration(work.withdraw(ctx, data.id, data.reason))
+    return shapes.named(found, *PLACES)
 
 
 @dataclass
@@ -141,20 +149,23 @@ class Listing(Page):
 @query("customs.declaration.list", permission=CLEAR, audiences=MANAGE)
 def declaration_list(ctx: Context, data: Listing) -> dict[str, Any]:
     """The declarations the place makes, newest first."""
-    return page_of(ctx, lambda after, limit: work.listed(ctx.container.id, "agent", data.status, after, limit),
-                   data, shapes.declaration)
+    found = page_of(ctx, lambda after, limit: work.listed(ctx.container.id, "agent", data.status, after, limit),
+                    data, shapes.declaration)
+    return shapes.named(found, *PLACES)
 
 
 @query("customs.declaration.show", permission=CLEAR, audiences=MANAGE)
 def declaration_show(ctx: Context, data: One) -> dict[str, Any]:
-    return shapes.declaration(work.of_agent(ctx, data.id))
+    found = shapes.declaration(work.of_agent(ctx, data.id))
+    return shapes.named(found, *PLACES)
 
 
 @query("customs.declaration.mine", permission=READ, audiences=MANAGE)
 def declaration_mine(ctx: Context, data: Listing) -> dict[str, Any]:
     """Declarations agents lodged for the place, newest first (drafts are the agent's own)."""
-    return page_of(ctx, lambda after, limit: work.listed(ctx.container.id, "client", data.status, after, limit),
-                   data, shapes.declaration)
+    found = page_of(ctx, lambda after, limit: work.listed(ctx.container.id, "client", data.status, after, limit),
+                    data, shapes.declaration)
+    return shapes.named(found, *PLACES)
 
 
 OPERATIONS = [tariff_list, tariff_set, tariff_remove, declaration_create, declaration_update, declaration_submit,

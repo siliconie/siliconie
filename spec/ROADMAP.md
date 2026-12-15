@@ -27,8 +27,8 @@ Plans live in `framework/spec/plans/`:
 
 | Group | Packages |
 | --- | --- |
-| Core | `kernel` (0.3.6), `actor` (0.1.3), `identity` (0.1.5), `service` (0.1.0), `container` (0.1.8), `authority`, `http`, `realtime` |
-| Places and work | `geo` (0.1.0), `tracking` (0.1.0), `assets` (0.1.0), `roster` (0.1.0), `pricing` (0.1.0), `routing` (0.1.0), `documents` (0.1.0), `settlement` (0.1.0), `claims` (0.1.0), `schedules` (0.1.0) |
+| Core | `kernel` (0.3.6), `actor` (0.1.3), `identity` (0.1.5), `service` (0.1.0), `container` (0.1.9), `authority`, `http`, `realtime` |
+| Places and work | `geo` (0.1.0), `tracking` (0.1.0), `assets` (0.1.0), `roster` (0.1.0), `pricing` (0.1.0), `routing` (0.1.0), `documents` (0.1.0), `settlement` (0.1.1), `claims` (0.1.1), `schedules` (0.1.1) |
 | Files and messages | `storage` (+ `local_disk`, `s3_store`), `notifications` (+ `firebase_push`, `smtp_mail`) |
 | Money | `payments` (+ providers `azampay`, `selcom`, `vodacom`, `flutterwave`, `gateway`), `finance`, `paylink`, `subscriptions`, `billing` |
 | People and content | `form`, `engagement`, `thread` |
@@ -328,8 +328,11 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
 - Pushes across several server processes need Redis (`ALPHA_REDIS_URL`); none is installed locally.
 - Logistics: Alpha Logistics (`../alphalogistics`, alphalogistics.localhost:5185) has screens for a company's
   deliveries, riders and zones, trips, fleet, crew and shifts, rates, timetables, freight, warehouse, customs,
-  balances, claims and documents. Shops and recipients cannot yet book freight, ask for releases, follow their
-  declarations or file claims from their own app. An approved claim by a recipient (a person) is not paid out through the app. The rider's live location is kept (tracking) but no screen shows it on a
+  balances, claims and documents. In Alpha Market a shop's Shipping tab books freight, asks a warehouse to send
+  goods out, follows customs declarations, files claims and shows balances; "Your parcels" shows a recipient
+  their parcels, the code for the rider, and their claims. Answers name the other places beside their ids
+  (`container.with_names`). Not tried yet: a carrier confirming a shop's booking, a release, a filed claim.
+  An approved claim by a recipient (a person) is not paid out through the app. The rider's live location is kept (tracking) but no screen shows it on a
   map yet, and it is not pushed live.
 - Commerce: online refunds aren't built.
 - Inventory: no catalogue templates, no picture per variant, no booking slots for services.

@@ -16,6 +16,7 @@ READ = "claims.read"
 DECIDE = "claims.decide"
 FILE = "claims.file"
 PERMISSIONS = [READ, DECIDE, FILE]
+PLACES = ("against", "for_place")  # the places named beside their ids in each answer
 
 
 @dataclass
@@ -26,8 +27,9 @@ class Listing(Page):
 @query("claims.claim.list", permission=READ, audiences=MANAGE)
 def claim_list(ctx: Context, data: Listing) -> dict[str, Any]:
     """Claims against the place, newest first, or those in one state."""
-    return page_of(ctx, lambda after, limit: store().claims.against(ctx.container.id, data.status, after, limit),
-                   data, shapes.claim)
+    found = page_of(ctx, lambda after, limit: store().claims.against(ctx.container.id, data.status, after, limit),
+                    data, shapes.claim)
+    return shapes.named(found, *PLACES)
 
 
 @dataclass
@@ -39,7 +41,8 @@ class ById:
 def claim_show(ctx: Context, data: ById) -> dict[str, Any]:
     """A claim against the place, with a short-lived link to each piece of evidence."""
     c = filing.get(data.id, place=ctx.container.id)
-    return {**shapes.claim(c), "evidence": filing.evidence(c)}
+    found = {**shapes.claim(c), "evidence": filing.evidence(c)}
+    return shapes.named(found, *PLACES)
 
 
 @dataclass
@@ -53,14 +56,16 @@ class Decide:
 @command("claims.claim.decide", permission=DECIDE, audiences=MANAGE)
 def claim_decide(ctx: Context, data: Decide) -> dict[str, Any]:
     """Approve a claim against the place (all that was asked, or less) or reject it, saying why."""
-    return shapes.claim(filing.decide(ctx, data.id, data.approve, amount=data.amount, decision=data.decision))
+    found = shapes.claim(filing.decide(ctx, data.id, data.approve, amount=data.amount, decision=data.decision))
+    return shapes.named(found, *PLACES)
 
 
 @query("claims.claim.filed", permission=FILE, audiences=MANAGE)
 def claim_filed(ctx: Context, data: Page) -> dict[str, Any]:
     """Claims filed for this place against others, newest first."""
-    return page_of(ctx, lambda after, limit: store().claims.by_place(ctx.container.id, after, limit), data,
-                   shapes.claim)
+    found = page_of(ctx, lambda after, limit: store().claims.by_place(ctx.container.id, after, limit), data,
+                    shapes.claim)
+    return shapes.named(found, *PLACES)
 
 
 OPERATIONS = [claim_list, claim_show, claim_decide, claim_filed]

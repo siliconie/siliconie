@@ -14,6 +14,7 @@ from . import shapes
 
 LOOK = "schedules.public"
 LOOK_LIMIT = (Limit(60, 60, per="address"),)
+PLACES = ("place",)  # the places named beside their ids in each answer
 
 
 @dataclass
@@ -33,7 +34,8 @@ def departure_search(ctx: Context, data: Search) -> list[dict[str, Any]]:
         room = rules.amounts(data.room, "room")
     found = timetables.departures(data.start, data.end, service=data.service, public=True,
                                   origin=data.origin or None, destination=data.destination or None, room=room)
-    return [shapes.departure(d, public=True) for d in found]
+    found = [shapes.departure(d, public=True) for d in found]
+    return shapes.named(found, *PLACES)
 
 
 OPERATIONS = [departure_search]

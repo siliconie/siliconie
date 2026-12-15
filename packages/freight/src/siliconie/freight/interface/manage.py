@@ -16,6 +16,7 @@ MANAGE = ["manage"]
 BOOK = "freight.book"
 OPERATE = "freight.operate"
 PERMISSIONS = [BOOK, OPERATE]
+PLACES = ("carrier", "shipper")  # the places named beside their ids in each answer
 
 
 @dataclass
@@ -38,7 +39,8 @@ class Request:
 def booking_request(ctx: Context, data: Request) -> dict[str, Any]:
     """Book space on a freight departure (found with ``schedules.departure.search``); its weight and volume are
     held for you until the carrier answers."""
-    return shapes.booking(bookings.request(ctx, vars(data)))
+    found = shapes.booking(bookings.request(ctx, vars(data)))
+    return shapes.named(found, *PLACES)
 
 
 @dataclass
@@ -49,8 +51,9 @@ class Listing(Page):
 @query("freight.booking.list", permission=BOOK, audiences=MANAGE)
 def booking_list(ctx: Context, data: Listing) -> dict[str, Any]:
     """The place's bookings, newest first."""
-    return page_of(ctx, lambda after, limit: bookings.listed(ctx.container.id, "shipper", data.status, after, limit),
-                   data, shapes.booking)
+    found = page_of(ctx, lambda after, limit: bookings.listed(ctx.container.id, "shipper", data.status, after, limit),
+                    data, shapes.booking)
+    return shapes.named(found, *PLACES)
 
 
 @dataclass
@@ -60,7 +63,8 @@ class One:
 
 @query("freight.booking.show", permission=BOOK, audiences=MANAGE)
 def booking_show(ctx: Context, data: One) -> dict[str, Any]:
-    return shapes.booking(bookings.of_shipper(ctx, data.id))
+    found = shapes.booking(bookings.of_shipper(ctx, data.id))
+    return shapes.named(found, *PLACES)
 
 
 @dataclass
@@ -72,14 +76,16 @@ class Reason:
 @command("freight.booking.cancel", permission=BOOK, audiences=MANAGE)
 def booking_cancel(ctx: Context, data: Reason) -> dict[str, Any]:
     """Call a booking off before it is loaded."""
-    return shapes.booking(bookings.cancel(ctx, data.id, data.reason))
+    found = shapes.booking(bookings.cancel(ctx, data.id, data.reason))
+    return shapes.named(found, *PLACES)
 
 
 @query("freight.booking.received", permission=OPERATE, audiences=MANAGE)
 def booking_received(ctx: Context, data: Listing) -> dict[str, Any]:
     """Bookings on the place's departures, newest first."""
-    return page_of(ctx, lambda after, limit: bookings.listed(ctx.container.id, "carrier", data.status, after, limit),
-                   data, shapes.booking)
+    found = page_of(ctx, lambda after, limit: bookings.listed(ctx.container.id, "carrier", data.status, after, limit),
+                    data, shapes.booking)
+    return shapes.named(found, *PLACES)
 
 
 @dataclass
@@ -92,13 +98,15 @@ class Confirm:
 @command("freight.booking.confirm", permission=OPERATE, audiences=MANAGE)
 def booking_confirm(ctx: Context, data: Confirm) -> dict[str, Any]:
     """Take a booking, with its charge: it gets its bill number (a bill of lading or air waybill)."""
-    return shapes.booking(bookings.confirm(ctx, data.id, data.charge, data.currency))
+    found = shapes.booking(bookings.confirm(ctx, data.id, data.charge, data.currency))
+    return shapes.named(found, *PLACES)
 
 
 @command("freight.booking.reject", permission=OPERATE, audiences=MANAGE)
 def booking_reject(ctx: Context, data: Reason) -> dict[str, Any]:
     """Turn a booking down saying why; its space goes back."""
-    return shapes.booking(bookings.reject(ctx, data.id, data.reason))
+    found = shapes.booking(bookings.reject(ctx, data.id, data.reason))
+    return shapes.named(found, *PLACES)
 
 
 @dataclass
@@ -112,7 +120,8 @@ class Move:
 def booking_record(ctx: Context, data: Move) -> dict[str, Any]:
     """Say the cargo was loaded, left, arrived or was released, in that order. Once loaded, the shipper owes the
     charge (settlement)."""
-    return shapes.booking(bookings.move(ctx, data.id, data.status, data.note))
+    found = shapes.booking(bookings.move(ctx, data.id, data.status, data.note))
+    return shapes.named(found, *PLACES)
 
 
 OPERATIONS = [booking_request, booking_list, booking_show, booking_cancel, booking_received, booking_confirm,

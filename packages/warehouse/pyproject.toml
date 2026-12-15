@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-warehouse"
-version = "0.1.0"
+version = "0.1.1"
 description = "Storage for others: locations, goods received for clients, moves, counts and release orders."
 readme = "README.md"
 license = "Apache-2.0"

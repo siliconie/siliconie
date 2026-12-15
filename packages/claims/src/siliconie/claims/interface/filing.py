@@ -14,6 +14,7 @@ from .manage import FILE
 
 BOTH = ["member", "manage"]
 MEMBER = ["member"]
+PLACES = ("against", "for_place")  # the places named beside their ids in each answer
 
 
 @dataclass
@@ -47,14 +48,16 @@ class File:
 def claim_file(ctx: Context, data: File) -> dict[str, Any]:
     """Claim for something that went wrong: what, how much, and the evidence. One open claim per thing."""
     given = {k: v for k, v in vars(data).items() if k not in ("subject_type", "subject_id")}
-    return shapes.claim(filing.file(ctx, data.subject_type, data.subject_id, given))
+    found = shapes.claim(filing.file(ctx, data.subject_type, data.subject_id, given))
+    return shapes.named(found, *PLACES)
 
 
 @query("claims.claim.mine", permission=FILE, audiences=MEMBER)
 def claim_mine(ctx: Context, data: Page) -> dict[str, Any]:
     """Claims you filed, newest first, and what became of them."""
-    return page_of(ctx, lambda after, limit: store().claims.by_person(ctx.actor.id, after, limit), data,
-                   shapes.claim)
+    found = page_of(ctx, lambda after, limit: store().claims.by_person(ctx.actor.id, after, limit), data,
+                    shapes.claim)
+    return shapes.named(found, *PLACES)
 
 
 OPERATIONS = [evidence_upload, claim_file, claim_mine]

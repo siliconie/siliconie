@@ -17,3 +17,17 @@ def declaration(d: e.Declaration) -> dict[str, Any]:
             "insurance": str(d.insurance), "fee": str(d.fee), "duties": d.duties,
             "subject_type": d.subject_type or None, "subject_id": d.subject_id or None, "status": d.status,
             "entry_number": d.entry_number or None, "steps": d.steps, "note": d.note, "created_at": d.created_at}
+
+
+def named(found: Any, *fields: str) -> Any:
+    """Adds each place's name beside its id (``<field>_name``), where the platform keeps places: one lookup."""
+    from siliconie.kernel import ConfigurationError, registry
+
+    try:
+        registry.contract("container.store")  # declared only where the container package is installed
+    except ConfigurationError:
+        return found
+    from siliconie.container.interface import api as containers
+
+    add = getattr(containers, "with_names", None)
+    return add(found, *fields) if add else found

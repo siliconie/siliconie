@@ -86,6 +86,40 @@ def containers_of(ids: Iterable[UUID]) -> dict[UUID, ContainerSummary]:
     return {c.id: _summary(c) for c in store().containers.many(wanted)}
 
 
+def names(ids: Iterable[Any]) -> dict[UUID, str]:
+    """Each place's name as others see it: its display name, else its name. Ids not found are left out."""
+    wanted = [as_id for as_id in (_uuid(i) for i in ids) if as_id is not None]
+    found: dict[UUID, str] = {}
+    for start in range(0, len(wanted), MAX_BATCH):
+        for c in containers_of(wanted[start:start + MAX_BATCH]).values():
+            found[c.id] = c.display_name or c.name
+    return found
+
+
+def with_names(found: Any, *fields: str) -> Any:
+    """Adds ``<field>_name`` beside each of these place-id fields: in one answer, a list of them, or a page's
+    items. One lookup for all of them. A place not found gets an empty name."""
+    rows = found["items"] if isinstance(found, dict) and isinstance(found.get("items"), list) else (
+        found if isinstance(found, list) else [found])
+    rows = [r for r in rows if isinstance(r, dict)]
+    known = names(r.get(f) for r in rows for f in fields)
+    for r in rows:
+        for f in fields:
+            if f in r:
+                place = _uuid(r[f])
+                r[f"{f}_name"] = known.get(place, "") if place else None
+    return found
+
+
+def _uuid(value: Any) -> UUID | None:
+    if value is None or value == "":
+        return None
+    try:
+        return value if isinstance(value, UUID) else UUID(str(value))
+    except ValueError:
+        return None
+
+
 def root() -> ContainerSummary | None:
     """The platform's root: the first root made."""
     roots = store().containers.roots()

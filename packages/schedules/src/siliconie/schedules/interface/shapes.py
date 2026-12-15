@@ -26,3 +26,17 @@ def departure(d: e.Departure, *, public: bool = False) -> dict[str, Any]:
             "destination": where(d.destination), "departs_at": d.departs_at, "arrives_at": d.arrives_at,
             "capacity": _amounts(d.capacity), "room": _amounts(rules.room(d)), "status": d.status,
             "public": d.public, "timetable": d.timetable_id, "note": d.note}
+
+
+def named(found: Any, *fields: str) -> Any:
+    """Adds each place's name beside its id (``<field>_name``), where the platform keeps places: one lookup."""
+    from siliconie.kernel import ConfigurationError, registry
+
+    try:
+        registry.contract("container.store")  # declared only where the container package is installed
+    except ConfigurationError:
+        return found
+    from siliconie.container.interface import api as containers
+
+    add = getattr(containers, "with_names", None)
+    return add(found, *fields) if add else found

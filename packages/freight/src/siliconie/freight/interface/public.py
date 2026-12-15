@@ -10,6 +10,7 @@ from ..application import bookings
 from . import shapes
 
 LOOK = "freight.public"
+PLACES = ("carrier", "shipper")  # the places named beside their ids in each answer
 
 
 @dataclass
@@ -20,7 +21,8 @@ class ByBill:
 @query("freight.track", permission=LOOK, anonymous=True, limits=(Limit(60, 60, per="address"),))
 def track(ctx: Context, data: ByBill) -> dict[str, Any]:
     """Where a booking is, by its bill of lading or air waybill number. No names, cargo or money."""
-    return shapes.tracked(bookings.track(data.bill_number))
+    found = shapes.tracked(bookings.track(data.bill_number))
+    return shapes.named(found, *PLACES)
 
 
 OPERATIONS = [track]

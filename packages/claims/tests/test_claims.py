@@ -83,6 +83,8 @@ class Claims(KernelTestCase):
             self.claim()
         self.assertEqual([c["id"] for c in self.op("claims.claim.list", {"status": "open"})["items"]], [filed["id"]])
         self.assertEqual([c["id"] for c in self.op("claims.claim.filed", place=self.shop)["items"]], [filed["id"]])
+        listed = self.op("claims.claim.filed", place=self.shop)["items"][0]  # each place named beside its id
+        self.assertEqual((listed["against_name"], listed["for_place_name"]), ("", ""))  # these places have no row
         with self.assertRaises(Invalid):
             self.op("claims.claim.decide", {"id": str(filed["id"]), "approve": True, "amount": "30000"})
         decided = self.op("claims.claim.decide", {"id": str(filed["id"]), "approve": True, "amount": "15000"})

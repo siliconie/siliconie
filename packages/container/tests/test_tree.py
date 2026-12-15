@@ -207,6 +207,22 @@ class Platform(ContainerTestCase):
     def staff_call(self, op, data=None):
         return self.call(op, data, token=self.token, audience="platform")
 
+    def test_answers_get_each_places_name_in_one_lookup(self):
+        from siliconie.container.interface import api
+
+        shop = start(self, "organisation", "Corner Shop")
+        carrier = start(self, "organisation", "Fast Carrier")
+        page = {"items": [{"carrier": carrier["id"], "shipper": shop["id"]}, {"carrier": None, "shipper": "nope"}],
+                "next": None}
+        api.with_names(page, "carrier", "shipper")
+        self.assertEqual(page["items"][0], {"carrier": carrier["id"], "shipper": shop["id"],
+                                            "carrier_name": "Fast Carrier", "shipper_name": "Corner Shop"})
+        self.assertEqual(page["items"][1]["carrier_name"], None)
+        self.assertEqual(page["items"][1]["shipper_name"], None)
+        one = api.with_names({"agent": UUID(carrier["id"])}, "agent", "missing")
+        self.assertEqual(one, {"agent": UUID(carrier["id"]), "agent_name": "Fast Carrier"})
+        self.assertEqual(api.names([]), {})
+
     def test_kinds_are_managed_and_shipped_ones_kept(self):
         self.staff_call("container.kind.create", {"code": "school", "name": "School", "can_be_root": True,
                                                   "isolates": True,
@@ -277,3 +293,4 @@ class DirectoryConforms(ContainerDirectoryConformance, ContainerTestCase):
 
     def existing(self):
         return self.root.id
+
