@@ -22,52 +22,6 @@ class Carrier(models.Model):
         db_table = "logistics_carrier"
 
 
-class Zone(models.Model):
-    id = models.UUIDField(primary_key=True)
-    container_id = models.UUIDField(db_index=True)
-    name = models.CharField(max_length=120)
-    regions = models.JSONField(default=list)
-    districts = models.JSONField(default=list, blank=True)
-    currency = models.CharField(max_length=3, default="TZS")
-    fee = models.DecimalField(**MONEY, default=0)
-    per_kg = models.DecimalField(**MONEY, default=0)
-    free_over = models.DecimalField(**MONEY, null=True, blank=True)
-    eta_days = models.IntegerField(null=True, blank=True)
-    active = models.BooleanField(default=True)
-
-    class Meta:
-        app_label = LABEL
-        db_table = "logistics_zone"
-
-
-class Driver(models.Model):
-    id = models.UUIDField(primary_key=True)
-    container_id = models.UUIDField(db_index=True)
-    person = models.UUIDField(db_index=True)
-    name = models.CharField(max_length=120)
-    phone = models.CharField(max_length=30, blank=True, default="")
-    mode = models.CharField(max_length=20, default="motorcycle")
-    active = models.BooleanField(default=True)
-    created_at = models.DateTimeField(null=True)
-
-    class Meta:
-        app_label = LABEL
-        db_table = "logistics_driver"
-
-
-class Vehicle(models.Model):
-    id = models.UUIDField(primary_key=True)
-    container_id = models.UUIDField(db_index=True)
-    mode = models.CharField(max_length=20)
-    plate = models.CharField(max_length=20, blank=True, default="")
-    capacity_kg = models.DecimalField(**MONEY, null=True, blank=True)
-    active = models.BooleanField(default=True)
-
-    class Meta:
-        app_label = LABEL
-        db_table = "logistics_vehicle"
-
-
 class Shipment(models.Model):
     id = models.UUIDField(primary_key=True)
     tracking_code = models.CharField(max_length=12, unique=True)

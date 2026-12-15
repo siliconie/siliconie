@@ -5,8 +5,6 @@ from siliconie.kernel.isolation import system_context
 from siliconie.kernel.testing import LayerTests
 
 from siliconie.logistics.application import personal
-from siliconie.logistics.application.carriers import zone_for
-from siliconie.logistics.domain import entities as e
 from siliconie.logistics.domain import rules
 from siliconie.logistics.interface import api as logistics
 from support import LogisticsTestCase
@@ -17,23 +15,6 @@ class Layers(LayerTests):
 
 
 class Rules(LogisticsTestCase):
-    def zone(self, **extra):
-        return e.Zone(id=None, container_id=None, name="z", **{"regions": ["Arusha"], "fee": Decimal("3000"),
-                                                               **extra})
-
-    def test_the_zone_naming_the_district_wins_then_the_cheapest(self):
-        city = self.zone(districts=["Arusha City"], fee=Decimal("2000"))
-        region = self.zone(fee=Decimal("5000"))
-        cheaper = self.zone(fee=Decimal("4000"))
-        self.assertIs(zone_for([region, city], {"region": "arusha", "district": "Arusha City"}), city)
-        self.assertIs(zone_for([region, city, cheaper], {"region": "Arusha", "district": "Meru"}), cheaper)
-        self.assertIsNone(zone_for([city], {"region": "Arusha", "district": "Meru"}))
-
-    def test_delivery_costs_its_fee_and_each_kilogram_begun_unless_worth_enough(self):
-        z = self.zone(per_kg=Decimal("500"), free_over=Decimal("100000"))
-        self.assertEqual(rules.cost(z, 1200, Decimal("1000")), Decimal("4000.00"))
-        self.assertEqual(rules.cost(z, 0, Decimal("100000")), Decimal("0.00"))
-
     def test_a_shipment_only_moves_forward(self):
         self.assertEqual(rules.move("assigned", "picked_up"), "picked_up")
         self.assertEqual(rules.move("in_transit", "failed"), "failed")
@@ -166,6 +147,26 @@ class OwnRiders(Base):
         self.assertNotIn("0712", str(shown))
         with self.assertRaises(NotFound):
             self.call("logistics.track", {"code": "NOPE"})
+
+    def test_zones_drivers_and_vehicles_are_kept_by_pricing_roster_and_assets(self):
+        from siliconie.assets.interface import api as assets
+        from siliconie.pricing.interface import api as pricing
+        from siliconie.roster.interface import api as roster
+
+        self.zones()
+        rider, _ = self.rider()
+        boat = self.manage("logistics.vehicle.create", {"mode": "inland_water", "plate": "MV 1"})
+        place = self.shop["id"]
+        self.assertEqual([(r["name"], r["base"]) for r in pricing.of_place(place, "logistics.delivery")],
+                         [("Arusha", "3000.00")])
+        self.assertEqual(roster.member(rider["id"])["skills"], ["driver", "motorcycle"])
+        shown = assets.asset(boat["id"])
+        self.assertEqual((shown["kind"], shown["name"]), ("assets.vessel", "MV 1"))
+        self.manage("logistics.vehicle.update", {"id": boat["id"], "active": False})
+        self.assertEqual(assets.asset(boat["id"])["status"], "retired")
+        self.manage("logistics.driver.update", {"id": rider["id"], "mode": "bicycle", "active": False})
+        self.assertEqual((roster.member(rider["id"])["skills"], roster.member(rider["id"])["active"]),
+                         (["bicycle", "driver"], False))
 
     def test_a_driver_must_be_a_member_and_a_failed_delivery_says_why(self):
         self.zones()

@@ -28,7 +28,7 @@ Plans live in `framework/spec/plans/`:
 | Group | Packages |
 | --- | --- |
 | Core | `kernel` (0.3.6), `actor` (0.1.3), `identity` (0.1.5), `service` (0.1.0), `container` (0.1.8), `authority`, `http`, `realtime` |
-| Places | `geo` (0.1.0), `tracking` (0.1.0) |
+| Places and work | `geo` (0.1.0), `tracking` (0.1.0), `assets` (0.1.0), `roster` (0.1.0), `pricing` (0.1.0) |
 | Files and messages | `storage` (+ `local_disk`, `s3_store`), `notifications` (+ `firebase_push`, `smtp_mail`) |
 | Money | `payments` (+ providers `azampay`, `selcom`, `vodacom`, `flutterwave`, `gateway`), `finance`, `paylink`, `subscriptions`, `billing` |
 | People and content | `form`, `engagement`, `thread` |
@@ -70,7 +70,7 @@ sys.exit(subprocess.run(sys.argv[1:], env=env).returncode)
 ```bash
 cd /d/apps/siliconie/framework
 PY="$(pwd -W)/.venv/Scripts/python.exe"; W=<path to your with_pg.py>
-"$PY" $W "$PY" tools/run_tests.py kernel        # one package; no argument = all 33 (~4 min)
+"$PY" $W "$PY" tools/run_tests.py kernel        # one package; no argument = all 36 (~5 min)
 "$PY" tools/check_metadata.py                    # manifests: summaries, categories, tags
 "$PY" tools/compile_messages.py --check          # message texts compile and agree across packages
 "$PY" -m pyflakes packages/<name>/src packages/<name>/tests
@@ -235,7 +235,7 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
      documents, proof of delivery), `claims`, `settlement` (payouts, cash on delivery);
    - logistics-only: `freight` (sea and air bookings), `warehouse`, `customs`;
    - modes (road, sea, air, rail) are subtypes of a `leg` base, not packages.
-   Suggested order: ~~geo and tracking~~; assets, roster, pricing; routing and documents; settlement and
+   Suggested order: ~~geo and tracking~~; ~~assets, roster, pricing~~; routing and documents; settlement and
    claims; schedules and freight; warehouse and customs.
    - ~~`geo`~~ (done, 0.1.0, supporting): addresses checked one way (`geo.address`, `geo.public`), distance and
      a bounding box, areas a service covers (regions and districts, or a circle round a point; `geo.covers` says
@@ -252,6 +252,21 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
      `logistics_step`), the driver reports where it is while it is with them, and the shop, carrier and
      recipient see it; the public tracking page shows no position. Live pushes to a map are not built yet
      (clients ask `tracking.position.show`).
+   - ~~`assets`~~ (done, 0.1.0, supporting): what a place works with. Kinds are types under `assets.asset`
+     (`assets.vehicle`, `assets.vessel`, `assets.aircraft`, `assets.machine`; a package adds its own), each with
+     an identifier (plate, registration, serial), how it moves, capacity (kg, cubic metres, seats) and a state
+     (available, in use, maintenance, retired). `assets.asset.list/show/create/update`.
+   - ~~`roster`~~ (done, 0.1.0, supporting): a place's crew (members only, once each; taking someone off keeps
+     the record), their skills (`driver`, `captain`...), and shifts (at most 24 hours, never overlapping, maybe
+     with an asset). `roster.crew.*`, `roster.shift.add/list/cancel`; people see theirs with `roster.shift.mine`.
+   - ~~`pricing`~~ (done, 0.1.0, supporting): rate cards. A rate is for a service (`logistics.delivery`) in a
+     `geo` area, with a base, per kilogram begun, per kilometre, surcharges (amount or percent), a minimum, and
+     free above a value. `pricing.quote` takes the closest-fitting area, then the cheapest, and lists the lines.
+   - Logistics (0.1.2) now keeps its drivers in roster (crew with the skill `driver` and their mode), its
+     vehicles in assets and its zones in pricing; its own operations and screens did not change. Migration
+     `logistics 0003` copied them with their ids (shipments still point at the same driver and vehicle) and
+     dropped `logistics_driver`, `logistics_vehicle` and `logistics_zone`. Quotes go through `pricing.quote`,
+     so a carrier may also price by circle, distance or surcharge through `pricing.rate.*`.
 6. Make commerce sell any `offer` (inventory item, plan, ticket, booking), not only inventory items.
 
 ## 7. Known gaps

@@ -2,9 +2,8 @@
 covers one, are geo's."""
 from __future__ import annotations
 
-import math
 import secrets
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from . import entities as e
@@ -61,14 +60,6 @@ def tracking_code() -> str:
 
 def delivery_code() -> str:
     return f"{secrets.randbelow(10_000):04d}"
-
-
-def cost(zone: e.Zone, weight_grams: int, value: Decimal) -> Decimal:
-    """The zone's fee, plus its rate for each kilogram begun, unless the goods are worth enough to go free."""
-    if zone.free_over is not None and value >= zone.free_over:
-        return e.ZERO
-    kilos = math.ceil(max(weight_grams, 0) / 1000)
-    return (zone.fee + zone.per_kg * kilos).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def can_cancel(status: str) -> bool:

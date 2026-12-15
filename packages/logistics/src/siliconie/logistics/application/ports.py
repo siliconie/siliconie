@@ -57,3 +57,4 @@ def refusals() -> Iterator[None]:
 
 
 SHIPMENT = "logistics.shipment"  # the type tracking follows
+DELIVERY = "logistics.delivery"  # the pricing service a carrier's zones are rates of

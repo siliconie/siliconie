@@ -2,12 +2,17 @@
 from __future__ import annotations
 
 from dataclasses import fields
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import plugin
+from siliconie.kernel import Conflict, plugin
 
-from ..application.ports import Store
+from siliconie.assets.interface import api as assets
+from siliconie.pricing.interface import api as pricing
+from siliconie.roster.interface import api as roster
+
+from ..application.ports import DELIVERY, Store
 from ..domain import entities as e
 from . import models as m
 
@@ -60,31 +65,118 @@ class Carriers:
         return [_record(e.Carrier, r) for r in rows.order_by("container_id")[:limit]]
 
 
-class Zones(_Simple):
-    model, entity = m.Zone, e.Zone
+# Zones, drivers and vehicles live in pricing, roster and assets; logistics sees them as its own entities.
+
+def _money(value) -> Decimal | None:
+    return None if value is None else Decimal(str(value))
+
+
+def _zone(r: dict) -> e.Zone:
+    area = r["area"] or {}
+    return e.Zone(id=r["id"], container_id=r["place"], name=r["name"], regions=list(area.get("regions") or []),
+                  districts=list(area.get("districts") or []), currency=r["currency"], fee=_money(r["base"]),
+                  per_kg=_money(r["per_kg"]), free_over=_money(r["free_over"]), eta_days=r["eta_days"],
+                  active=r["active"])
+
+
+def _rate(z: e.Zone) -> dict:
+    return {"name": z.name, "area": {"regions": z.regions, "districts": z.districts}, "currency": z.currency,
+            "base": z.fee, "per_kg": z.per_kg, "free_over": z.free_over, "eta_days": z.eta_days, "active": z.active}
+
+
+class Zones:
+    def get(self, zone_id: UUID) -> e.Zone | None:
+        found = pricing.rate(zone_id)
+        return _zone(found) if found and found["service"] == DELIVERY else None
+
+    def add(self, item: e.Zone) -> None:
+        pricing.add(item.container_id, DELIVERY, _rate(item), rate_id=item.id)
+
+    def save(self, item: e.Zone) -> None:
+        pricing.change(item.id, _rate(item))
 
     def delete(self, zone_id: UUID) -> None:
-        m.Zone.objects.filter(id=zone_id).delete()
+        pricing.remove(zone_id)
 
     def of(self, container_id: UUID) -> list[e.Zone]:
-        return self._all(m.Zone.objects.filter(container_id=container_id).order_by("name", "id"))
+        return [_zone(r) for r in pricing.of_place(container_id, DELIVERY)]
 
 
-class Drivers(_Simple):
-    model, entity = m.Driver, e.Driver
+DRIVER = "driver"  # the roster skill that makes a crew member one of the place's drivers
+
+
+def _driver(c: dict) -> e.Driver | None:
+    if DRIVER not in c["skills"]:
+        return None
+    mode = next((s for s in c["skills"] if s in e.MODES), "motorcycle")
+    return e.Driver(id=c["id"], container_id=c["place"], person=c["person"], name=c["name"], phone=c["phone"],
+                    mode=mode, active=c["active"], created_at=c["created_at"])
+
+
+def _skills(kept: list[str], mode: str) -> list[str]:
+    return [*(s for s in kept if s not in e.MODES), DRIVER, mode]
+
+
+class Drivers:
+    def get(self, driver_id: UUID) -> e.Driver | None:
+        found = roster.member(driver_id)
+        return _driver(found) if found else None
+
+    def add(self, item: e.Driver) -> None:
+        """Puts them on the place's crew as a driver (or makes the crew member they are a driver); ``item.id``
+        becomes their crew id."""
+        given = {"name": item.name, "phone": item.phone}
+        try:
+            found = roster.add(item.container_id, item.person, {**given, "skills": _skills([], item.mode)},
+                               crew_id=item.id)
+        except Conflict:
+            crew = next(c for c in roster.of_person(item.person) if c["place"] == item.container_id)
+            found = roster.change(crew["id"], {**given, "skills": _skills(crew["skills"], item.mode)})
+        item.id = found["id"]
+
+    def save(self, item: e.Driver) -> None:
+        crew = roster.member(item.id)
+        roster.change(item.id, {"name": item.name, "phone": item.phone, "active": item.active,
+                                "skills": _skills(crew["skills"] if crew else [], item.mode)})
 
     def of(self, container_id: UUID) -> list[e.Driver]:
-        return self._all(m.Driver.objects.filter(container_id=container_id).order_by("name", "id"))
+        return [d for d in map(_driver, roster.of_place(container_id, DRIVER)) if d]
 
     def of_person(self, person: UUID) -> list[e.Driver]:
-        return self._all(m.Driver.objects.filter(person=person))
+        return [d for d in map(_driver, roster.of_person(person)) if d]
 
 
-class Vehicles(_Simple):
-    model, entity = m.Vehicle, e.Vehicle
+_KINDS = {"air": assets.AIRCRAFT, "sea": assets.VESSEL, "inland_water": assets.VESSEL}
+
+
+def _vehicle(a: dict) -> e.Vehicle:
+    return e.Vehicle(id=a["id"], container_id=a["place"], mode=a["mode"], plate=a["identifier"],
+                     capacity_kg=_money(a["capacity_kg"]), active=a["active"])
+
+
+def _asset(v: e.Vehicle, status: str) -> dict:
+    return {"kind": _KINDS.get(v.mode, assets.VEHICLE), "name": v.plate or v.mode.replace("_", " ").capitalize(),
+            "identifier": v.plate, "mode": v.mode, "capacity_kg": v.capacity_kg,
+            "status": status if v.active else assets.RETIRED}
+
+
+class Vehicles:
+    KINDS = [assets.VEHICLE, assets.VESSEL, assets.AIRCRAFT]
+
+    def get(self, vehicle_id: UUID) -> e.Vehicle | None:
+        found = assets.asset(vehicle_id)
+        return _vehicle(found) if found and found["kind"] in self.KINDS else None
+
+    def add(self, item: e.Vehicle) -> None:
+        given = _asset(item, assets.AVAILABLE)
+        assets.add(item.container_id, given.pop("kind"), given, asset_id=item.id)
+
+    def save(self, item: e.Vehicle) -> None:
+        now = (assets.asset(item.id) or {}).get("status", assets.AVAILABLE)
+        assets.change(item.id, _asset(item, assets.AVAILABLE if now == assets.RETIRED else now))
 
     def of(self, container_id: UUID) -> list[e.Vehicle]:
-        return self._all(m.Vehicle.objects.filter(container_id=container_id).order_by("plate", "id"))
+        return [_vehicle(a) for a in assets.of_place(container_id, self.KINDS)]
 
 
 class Shipments(_Simple):
