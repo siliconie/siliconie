@@ -22,6 +22,8 @@ PACKAGES = {  # package -> its test settings
     "pricing": "testproject.pricing_settings",
     "documents": "testproject.documents_settings",
     "routing": "testproject.routing_settings",
+    "settlement": "testproject.settlement_settings",
+    "claims": "testproject.claims_settings",
     "container": "testproject.container_settings",
     "authority": "testproject.authority_settings",
     "form": "testproject.form_settings",

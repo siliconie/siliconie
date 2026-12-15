@@ -28,7 +28,7 @@ Plans live in `framework/spec/plans/`:
 | Group | Packages |
 | --- | --- |
 | Core | `kernel` (0.3.6), `actor` (0.1.3), `identity` (0.1.5), `service` (0.1.0), `container` (0.1.8), `authority`, `http`, `realtime` |
-| Places and work | `geo` (0.1.0), `tracking` (0.1.0), `assets` (0.1.0), `roster` (0.1.0), `pricing` (0.1.0), `routing` (0.1.0), `documents` (0.1.0) |
+| Places and work | `geo` (0.1.0), `tracking` (0.1.0), `assets` (0.1.0), `roster` (0.1.0), `pricing` (0.1.0), `routing` (0.1.0), `documents` (0.1.0), `settlement` (0.1.0), `claims` (0.1.0) |
 | Files and messages | `storage` (+ `local_disk`, `s3_store`), `notifications` (+ `firebase_push`, `smtp_mail`) |
 | Money | `payments` (+ providers `azampay`, `selcom`, `vodacom`, `flutterwave`, `gateway`), `finance`, `paylink`, `subscriptions`, `billing` |
 | People and content | `form`, `engagement`, `thread` |
@@ -70,7 +70,7 @@ sys.exit(subprocess.run(sys.argv[1:], env=env).returncode)
 ```bash
 cd /d/apps/siliconie/framework
 PY="$(pwd -W)/.venv/Scripts/python.exe"; W=<path to your with_pg.py>
-"$PY" $W "$PY" tools/run_tests.py kernel        # one package; no argument = all 38 (~6 min)
+"$PY" $W "$PY" tools/run_tests.py kernel        # one package; no argument = all 40 (~6 min)
 "$PY" tools/check_metadata.py                    # manifests: summaries, categories, tags
 "$PY" tools/compile_messages.py --check          # message texts compile and agree across packages
 "$PY" -m pyflakes packages/<name>/src packages/<name>/tests
@@ -235,8 +235,8 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
      documents, proof of delivery), `claims`, `settlement` (payouts, cash on delivery);
    - logistics-only: `freight` (sea and air bookings), `warehouse`, `customs`;
    - modes (road, sea, air, rail) are subtypes of a `leg` base, not packages.
-   Suggested order: ~~geo and tracking~~; ~~assets, roster, pricing~~; ~~routing and documents~~; settlement and
-   claims; schedules and freight; warehouse and customs.
+   Suggested order: ~~geo and tracking~~; ~~assets, roster, pricing~~; ~~routing and documents~~; ~~settlement and
+   claims~~; schedules and freight; warehouse and customs.
    - ~~`geo`~~ (done, 0.1.0, supporting): addresses checked one way (`geo.address`, `geo.public`), distance and
      a bounding box, areas a service covers (regions and districts, or a circle round a point; `geo.covers` says
      how closely one fits), and an address book per person (`geo.address.list/add/update/remove`, up to 50, one
@@ -281,6 +281,20 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
      with the picture: `logistics.delivery.picture` / `logistics.shipment.picture` start the upload).
      `logistics.trip.plan` gives several shipments to one driver and plans their trip; each shipment's pick-up
      and drop-off stops move on as it is picked up, delivered, failed or cancelled.
+   - ~~`settlement`~~ (done, 0.1.0, supporting): what places owe each other. Packages record entries
+     (`api.owe`, once per kind and source; `api.withdraw` before payout); entries between two places in one
+     currency net off (`settlement.balance.list`, `settlement.entry.list`). The place that owes pays the net
+     (`settlement.payout.create`): cash, bank or other is recorded as paid; mobile money goes through payments
+     (purpose `settlement.payout`) and counts on `payments.payment.succeeded`, giving its entries back on failure.
+   - ~~`claims`~~ (done, 0.1.0, supporting): claims for lost, damaged or late goods, against the place that
+     answers, by a person or for a place, with evidence uploaded through storage (`claims.evidence.upload`).
+     A package makes its type claimable with a `claims.subject` plugin (who answers, who may claim, at most how
+     much). The place approves (all or less) or rejects saying why (`claims.claim.decide`); event
+     `claims.claim.decided`. People see theirs (`claims.claim.mine`), shops theirs (`claims.claim.filed`).
+   - Logistics (0.1.4): a shipment may carry cash to collect (`collect`); delivering it needs `collected`. On
+     delivery by another place's carrier, the carrier owes the shop the cash and the shop owes the carrier the
+     fee (settlement). Shipments are claimable: against the carrier, by the shop's staff or the recipient, up to
+     the goods' value; an approved shop claim is owed by the carrier. Migration `logistics 0004` adds `collect`.
 6. Make commerce sell any `offer` (inventory item, plan, ticket, booking), not only inventory items.
 
 ## 7. Known gaps
@@ -288,8 +302,8 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
 - No real payment has run locally: a provider's sandbox keys (e.g. AzamPay) are needed for a test business.
 - Alpha's build review window has never been checked in a browser (needs the owner's staff sign-in).
 - Pushes across several server processes need Redis (`ALPHA_REDIS_URL`); none is installed locally.
-- Logistics: no carrier payouts or cash on delivery. Trips, proof of delivery and the fleet, crew and rate cards
-  have no screens yet (operations only). The rider's live location is kept (tracking) but no screen shows it on a
+- Logistics: trips, proof of delivery, cash on delivery, balances, claims and the fleet, crew and rate cards have
+  no screens yet (operations only). An approved claim by a recipient (a person) is not paid out through the app. The rider's live location is kept (tracking) but no screen shows it on a
   map yet, and it is not pushed live.
 - Commerce: online refunds aren't built.
 - Inventory: no catalogue templates, no picture per variant, no booking slots for services.

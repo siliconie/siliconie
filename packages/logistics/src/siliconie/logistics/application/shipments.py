@@ -14,6 +14,7 @@ from siliconie.documents.interface import api as documents
 from siliconie.geo.interface import api as geo
 from siliconie.kernel.isolation import system_context
 from siliconie.routing.interface import api as routing
+from siliconie.settlement.interface import api as settlement
 from siliconie.tracking.interface import api as tracking
 
 from ..domain import entities as e
@@ -88,6 +89,7 @@ def send(ctx: Context, given: dict[str, Any], *, source_type: str = "", source_i
             recipient_phone=rules.text(given.get("recipient_phone"), "recipient_phone", 30, required=True),
             currency=rules.text(given.get("currency"), "currency", 3).upper(),
             fee=rules.money(given.get("fee") or 0, "fee"), value=rules.money(given.get("value") or 0, "value"),
+            collect=rules.money(given.get("collect") or 0, "collect"),
             note=rules.text(given.get("note"), "note", 500), created_at=now())
     if given.get("recipient"):
         ship.recipient = as_uuid(given["recipient"])
@@ -213,7 +215,7 @@ def driving(ctx: Context, shipment_id: Any) -> e.Shipment:
 
 
 def step(ctx: Context, s: e.Shipment, status: str, *, note: str = "", code: str = "", received_by: str = "",
-         file: Any = None, lat: Any = None, lng: Any = None) -> e.Shipment:
+         file: Any = None, lat: Any = None, lng: Any = None, collected: bool = False) -> e.Shipment:
     """The driver (or the carrier's dispatcher) moves a shipment on: picked up, in transit, delivered (with the
     recipient's code, and who took it or a picture) or failed (saying why)."""
     s = store().shipments.locked(s.id)
@@ -222,19 +224,39 @@ def step(ctx: Context, s: e.Shipment, status: str, *, note: str = "", code: str 
         note = rules.text(note, "note", 300, required=status == e.FAILED)
         if status == e.DELIVERED:
             received_by = rules.text(received_by, "received_by", 120)
-            rules.check_proof(s, code, received_by, file)
+            rules.check_proof(s, code, received_by, file, collected)
     geo.point(lat, lng)  # checked before anything is kept
     if status == e.DELIVERED:
         s.proof = _proof(ctx, s, received_by, file, lat, lng)
         s.delivered_at = now()
     _record(ctx, s, status, note, lat=lat, lng=lng)
     _settle(ctx, s, status, note)
+    if status == e.DELIVERED:
+        _owe(s)
     return s
+
+
+COD, FEE, CLAIM = "logistics.cash_on_delivery", "logistics.delivery_fee", "logistics.claim"
+
+
+def _owe(s: e.Shipment) -> None:
+    """A carrier delivering for a shop owes it the cash it collected; the shop owes the carrier its fee
+    (settlement nets them off). A shop delivering itself owes nobody."""
+    if not s.carrier_id or s.carrier_id == s.shipper_id:
+        return
+    currency = s.currency or "TZS"
+    if s.collect:
+        settlement.owe(s.carrier_id, s.shipper_id, s.collect, currency, COD, source_type=SHIPMENT, source_id=s.id,
+                       memo=f"Cash collected for {s.tracking_code}")
+    if s.fee:
+        settlement.owe(s.shipper_id, s.carrier_id, s.fee, currency, FEE, source_type=SHIPMENT, source_id=s.id,
+                       memo=f"Delivering {s.tracking_code}")
 
 
 def _proof(ctx: Context, s: e.Shipment, received_by: str, file: Any, lat: Any, lng: Any) -> dict[str, Any]:
     """The carrier's numbered proof of delivery (documents), with the picture when one was taken."""
     data = {"tracking_code": s.tracking_code, "received_by": received_by, "code_checked": s.code_required,
+            "collected": str(s.collect) if s.collect else None,
             "recorded_by": str(ctx.actor.id) if ctx.actor else "", "reference": s.reference,
             **({"lat": lat, "lng": lng} if lat is not None and lng is not None else {})}
     with system_context(s.carrier_id) as there:

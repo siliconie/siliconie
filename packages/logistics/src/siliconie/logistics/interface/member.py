@@ -41,6 +41,7 @@ class Record:
     file: str = ""
     lat: float | None = None
     lng: float | None = None
+    collected: bool = False  # you took the cash, for a cash-on-delivery shipment
 
 
 @command("logistics.delivery.record", permission=DRIVE, audiences=MEMBER)
@@ -48,7 +49,8 @@ def delivery_record(ctx: Context, data: Record) -> dict[str, Any]:
     """Move a shipment given to you: picked up, on its way, delivered (with the recipient's code and who took it,
     or a picture) or failed (saying why)."""
     s = shipments.step(ctx, shipments.driving(ctx, data.id), data.status, note=data.note, code=data.code,
-                       received_by=data.received_by, file=data.file or None, lat=data.lat, lng=data.lng)
+                       received_by=data.received_by, file=data.file or None, lat=data.lat, lng=data.lng,
+                       collected=data.collected)
     return shapes.shipment(s, full=True)
 
 

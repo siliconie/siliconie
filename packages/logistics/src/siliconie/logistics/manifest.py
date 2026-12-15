@@ -9,7 +9,8 @@ from . import __version__
 from .application import personal
 from .application.events import ALL as EVENTS
 from .application.ports import Store
-from .infrastructure import listening
+from .infrastructure import claiming, listening
+from .infrastructure.claiming import ShipmentClaims
 from .infrastructure.following import Shipments
 from .infrastructure.store import DjangoStore
 from .interface import manage, member, public
@@ -32,16 +33,17 @@ manifest = Manifest(
     requires={"kernel": ">=0.3.6,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2",
               "authority": ">=0.1,<0.2", "notifications": ">=0.1,<0.2", "geo": ">=0.1,<0.2",
               "tracking": ">=0.1,<0.2", "assets": ">=0.1,<0.2", "roster": ">=0.1,<0.2", "pricing": ">=0.1,<0.2",
-              "documents": ">=0.1,<0.2", "routing": ">=0.1,<0.2"},
+              "documents": ">=0.1,<0.2", "routing": ">=0.1,<0.2", "settlement": ">=0.1,<0.2",
+              "claims": ">=0.1,<0.2"},
     types=[TypeSpec("logistics.shipment", summary="Goods on their way from a place to someone")],
-    implements={"logistics.shipment": ["tracking.subject"]},
+    implements={"logistics.shipment": ["tracking.subject", "claims.subject"]},
     commands=[*manage.OPERATIONS, *member.OPERATIONS, *public.OPERATIONS],
     events=EVENTS,
-    listeners=[*listening.LISTENERS],
+    listeners=[*listening.LISTENERS, *claiming.LISTENERS],
     permissions=[*manage.PERMISSIONS, *member.PERMISSIONS, public.LOOK],
     settings=settings,
     contracts=[Store],
-    plugins=[DjangoStore, Shipments],
+    plugins=[DjangoStore, Shipments, ShipmentClaims],
     roles=[
         Role("owner", "manage", manage.PERMISSIONS, label="Owner"),
         Role("manager", "manage", manage.PERMISSIONS, label="Manager"),

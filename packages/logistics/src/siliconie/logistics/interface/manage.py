@@ -40,6 +40,7 @@ class Send:
     value: str = "0"
     currency: str = ""
     fee: str = ""
+    collect: str = ""  # cash the driver takes from the recipient for the shop
     reference: str = ""
     note: str = ""
     origin: dict[str, Any] = field(default_factory=dict)
@@ -297,11 +298,12 @@ class Record:
     file: str = ""  # a picture of the delivery, uploaded through storage
     lat: float | None = None
     lng: float | None = None
+    collected: bool = False  # the cash was taken, for a cash-on-delivery shipment
 
 
 def _step(ctx: Context, s, data: Record):
     return shipments.step(ctx, s, data.status, note=data.note, code=data.code, received_by=data.received_by,
-                          file=data.file or None, lat=data.lat, lng=data.lng)
+                          file=data.file or None, lat=data.lat, lng=data.lng, collected=data.collected)
 
 
 @command("logistics.shipment.record", permission=DISPATCH, audiences=MANAGE)
@@ -350,6 +352,6 @@ def shipment_picture(ctx: Context, data: Picture) -> dict[str, Any]:
 
 
 OPERATIONS = [trip_plan, shipment_picture, shipment_send, shipment_sent, shipment_show, shipment_offer,
-              shipment_cancel, carrier_show, carrier_update, zone_create, zone_update, zone_remove, driver_create, driver_update, vehicle_create,
-              vehicle_update, shipment_carried, shipment_offered, shipment_pool, shipment_accept, shipment_decline,
-              shipment_claim, shipment_assign, shipment_record]
+              shipment_cancel, carrier_show, carrier_update, zone_create, zone_update, zone_remove, driver_create,
+              driver_update, vehicle_create, vehicle_update, shipment_carried, shipment_offered, shipment_pool,
+              shipment_accept, shipment_decline, shipment_claim, shipment_assign, shipment_record]

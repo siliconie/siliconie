@@ -104,6 +104,7 @@ class Shipment:
     value: Decimal = ZERO
     currency: str = ""
     fee: Decimal = ZERO
+    collect: Decimal = ZERO  # cash the driver takes from the recipient for the shop (cash on delivery)
     delivery_code: str = ""
     code_required: bool = True
     proof: dict[str, Any] = field(default_factory=dict)  # received by, note, file

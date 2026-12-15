@@ -81,10 +81,12 @@ def move(status: str, to: str) -> str:
     return to
 
 
-def check_proof(shipment: e.Shipment, code: str, received_by: str, file: Any) -> None:
-    """Delivered means the recipient's code matched, when one is asked for, and someone is named or a picture
-    was taken."""
+def check_proof(shipment: e.Shipment, code: str, received_by: str, file: Any, collected: bool = False) -> None:
+    """Delivered means the recipient's code matched, when one is asked for, someone is named or a picture was
+    taken, and the cash was taken when the shipment is cash on delivery."""
     if shipment.code_required and code.strip() != shipment.delivery_code:
         raise Refused("wrong_delivery_code")
     if not received_by and not file:
         raise Rejected("received_by", "required")
+    if shipment.collect and not collected:
+        raise Rejected("collected", "required")

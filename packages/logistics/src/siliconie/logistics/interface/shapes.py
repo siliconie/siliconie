@@ -53,7 +53,8 @@ def shipment(s: e.Shipment, *, full: bool = False, code: bool = False) -> dict[s
            "reference": s.reference, "source_type": s.source_type or None, "origin": s.origin,
            "destination": s.destination, "recipient_name": s.recipient_name, "recipient_phone": s.recipient_phone,
            "items": s.items, "weight_grams": s.weight_grams, "value": money(s.value), "currency": s.currency,
-           "fee": money(s.fee), "code_required": s.code_required, "proof": s.proof, "note": s.note,
+           "fee": money(s.fee), "collect": money(s.collect),
+           "code_required": s.code_required, "proof": s.proof, "note": s.note,
            "created_at": s.created_at, "delivered_at": s.delivered_at}
     if full:
         out["steps"] = steps(s)

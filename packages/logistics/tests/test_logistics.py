@@ -1,4 +1,5 @@
 from decimal import Decimal
+from uuid import UUID
 
 from siliconie.kernel import Conflict, Forbidden, Invalid, NotFound, registry
 from siliconie.kernel.isolation import system_context
@@ -260,6 +261,35 @@ class Carriers(Base):
         shown = self.manage("logistics.shipment.show", {"id": sent["id"]})
         self.assertEqual(shown["carrier"], self.fleet["id"])
         self.assertEqual(self.call("logistics.track", {"code": sent["tracking_code"]})["carrier"], "Fleet Express")
+
+    def test_cash_on_delivery_fees_and_claims_are_what_the_carrier_and_shop_owe_each_other(self):
+        from siliconie.settlement.interface import api as settlement
+
+        sent = self.send(carrier=self.fleet["id"], collect="25000", fee="3000", value="40000", currency="TZS")
+        self.fleet_manage("logistics.shipment.accept", {"id": sent["id"]})
+        rider, rider_token = self.rider(place=self.fleet, token=self.fleet_token)
+        self.fleet_manage("logistics.shipment.assign", {"id": sent["id"], "driver": rider["id"]})
+        self.call("logistics.delivery.record", {"id": sent["id"], "status": "picked_up"}, token=rider_token)
+        delivered = {"id": sent["id"], "status": "delivered", "code": sent["delivery_code"], "received_by": "Asha"}
+        with self.assertRaises(Invalid) as caught:  # the cash must be taken
+            self.call("logistics.delivery.record", delivered, token=rider_token)
+        self.assertEqual(caught.exception.fields, {"collected": "required"})
+        self.call("logistics.delivery.record", {**delivered, "collected": True}, token=rider_token)
+        owed = settlement.balances(UUID(str(self.fleet["id"])))
+        self.assertEqual([(str(b["place"]), b["owed"]) for b in owed], [(str(self.shop["id"]), Decimal("22000.00"))])
+
+        claim = {"subject_type": "logistics.shipment", "subject_id": str(sent["id"]), "kind": "damaged",
+                 "description": "The screen was cracked"}
+        with self.assertRaises(Invalid):  # more than the goods were worth
+            self.manage("claims.claim.file", {**claim, "amount": "50000"})
+        filed = self.manage("claims.claim.file", {**claim, "amount": "10000"})
+        self.assertEqual(filed["against"], self.fleet["id"])
+        self.fleet_manage("claims.claim.decide", {"id": filed["id"], "approve": True, "amount": "8000"})
+        owed = settlement.balances(UUID(str(self.fleet["id"])))
+        self.assertEqual(owed[0]["owed"], Decimal("30000.00"))
+        paid = self.fleet_manage("settlement.payout.create", {"other": self.shop["id"], "currency": "TZS",
+                                                              "method": "cash", "reference": "Handed over"})
+        self.assertEqual((paid["amount"], paid["status"]), ("30000.00", "paid"))
 
     def test_a_declined_shipment_goes_to_the_pool_and_the_first_claim_wins(self):
         sent = self.send(carrier=self.fleet["id"])

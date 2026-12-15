@@ -44,6 +44,7 @@ class Shipment(models.Model):
     value = models.DecimalField(**MONEY, default=0)
     currency = models.CharField(max_length=3, blank=True, default="")
     fee = models.DecimalField(**MONEY, default=0)
+    collect = models.DecimalField(**MONEY, default=0)
     delivery_code = models.CharField(max_length=10, blank=True, default="")
     code_required = models.BooleanField(default=True)
     proof = models.JSONField(default=dict, blank=True)
