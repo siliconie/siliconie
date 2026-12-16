@@ -7,7 +7,7 @@ from unittest import mock
 from django.test import override_settings
 from django.utils import timezone
 
-from siliconie.kernel import Conflict, Forbidden, Invalid, NotFound, registry
+from siliconie.kernel import Conflict, Forbidden, Invalid, NotFound, plugin, registry
 from siliconie.kernel.isolation import system_context
 from siliconie.kernel.testing import LayerTests
 
@@ -15,6 +15,7 @@ from siliconie.commerce.application import personal
 from siliconie.commerce.application.ports import Shipping
 from siliconie.commerce.domain import rules
 from siliconie.commerce.interface import api as commerce
+from siliconie.payments.interface.providers import Outcome, Provider, Started
 from support import CommerceTestCase
 
 
@@ -389,3 +390,92 @@ class After(Base):
         self.assertEqual((shown["buyer_name"], shown["total"]), ("", "2000.00"))
         self.assertEqual(self.call("commerce.reviews", {"item": soda["id"]})["count"], 0)
 
+
+
+@plugin("drawer")
+class Drawer(Provider):
+    """A provider that takes charges at once, and answers refunds at once or later."""
+
+    label = "Drawer"
+    methods = ("mobile_money",)
+    refunds = True
+
+    def __init__(self):
+        self.refund_answer, self.later, self.refunds_ = "succeeded", None, []
+
+    def collect(self, ctx, charge):
+        return Started(provider_ref=f"c-{charge.id[:8]}", status="succeeded")
+
+    def refund(self, ctx, refund):
+        self.refunds_.append(refund)
+        return Started(provider_ref=f"r-{refund.id[:8]}", status=self.refund_answer)
+
+    def check(self, ctx, payment):
+        return None if self.later is None else Outcome(succeeded=self.later, id=payment.id, detail="Wallet closed")
+
+
+class OnlineRefunds(Base):
+    def setUp(self):
+        super().setUp()
+        self.drawer = Drawer()
+        stack = registry.use("payments.provider", self.drawer)
+        stack.__enter__()
+        self.addCleanup(stack.__exit__, None, None, None)
+
+    def paid_online(self, quantity="2", key="k1"):
+        order = self.buy(self.item(), quantity=quantity, key=key)[0]
+        token = self.mine("commerce.order.show", {"id": order["id"]})["invoice_token"]
+        self.call("billing.public.pay", {"token": token, "phone": "0754000123"})
+        return self.manage("commerce.order.get", {"id": order["id"]})
+
+    def test_a_cancelled_order_is_refunded_online_and_the_buyer_told(self):
+        order = self.paid_online()
+        self.assertEqual((order["status"], order["refundable_online"]), ("paid", "2000.00"))
+        order = self.manage("commerce.order.call_off", {"id": order["id"], "reason": "Out of stock"})
+        out = self.manage("commerce.refund.send", {"order": order["id"]})
+        self.assertEqual((out["refunded"], out["refund_due"], out["refundable_online"]), ("2000.00", "0.00", "0.00"))
+        self.assertEqual([(r["status"], r["online"], r["amount"]) for r in out["refunds"]], [("done", True, "2000.00")])
+        self.assertEqual(self.drawer.refunds_[0].account, "0754000123")
+        self.assertIn(f"Refund on order {order['number']}", self.inbox(self.asha_token))
+        with self.assertRaises(Conflict) as caught:
+            self.manage("commerce.refund.send", {"order": order["id"]})
+        self.assertEqual(caught.exception.code, "nothing_to_refund_online")
+
+    def test_a_refund_waits_for_the_provider_and_one_that_fails_can_be_sent_again(self):
+        order = self.paid_online(quantity="3")
+        self.drawer.refund_answer = "sent"
+        with self.assertRaises(Invalid):
+            self.manage("commerce.refund.send", {"order": order["id"], "amount": "3001"})
+        out = self.manage("commerce.refund.send", {"order": order["id"], "amount": "1000"})
+        self.assertEqual((out["refunded"], out["refundable_online"]), ("0.00", "2000.00"))
+        sent = out["refunds"][0]
+        self.assertEqual(sent["status"], "sent")
+        with self.assertRaises(Invalid):  # what is on its way back cannot be recorded again
+            self.manage("commerce.refund.record", {"order": order["id"], "amount": "2500", "method": "cash"})
+        refund_payment = self._refund_payments()[0]
+        self.drawer.later = False
+        self.manage("payments.place.check", {"id": refund_payment})
+        self.settle()
+        out = self.manage("commerce.order.get", {"id": order["id"]})
+        self.assertEqual([(r["status"], r["detail"]) for r in out["refunds"]], [("failed", "Wallet closed")])
+        self.assertEqual((out["refunded"], out["refundable_online"]), ("0.00", "3000.00"))
+        self.drawer.later = True
+        self.manage("commerce.refund.send", {"order": order["id"], "amount": "1000"})
+        self.manage("payments.place.check", {"id": self._refund_payments()[0]})
+        self.settle()
+        out = self.manage("commerce.order.get", {"id": order["id"]})
+        self.assertEqual(sorted(r["status"] for r in out["refunds"]), ["done", "failed"])
+        self.assertEqual((out["refunded"], out["refundable_online"]), ("1000.00", "2000.00"))
+
+    def test_an_order_paid_by_hand_cannot_be_refunded_online(self):
+        order = self.buy(self.item())[0]
+        self.pay(order)
+        shown = self.manage("commerce.order.get", {"id": order["id"]})
+        self.assertEqual(shown["refundable_online"], "0.00")
+        with self.assertRaises(Conflict):
+            self.manage("commerce.refund.send", {"order": order["id"]})
+
+    def _refund_payments(self):
+        from siliconie.payments.models import Payment
+
+        return [str(p.id) for p in Payment.objects.filter(kind="refund", status="sent").order_by("-created_at")]

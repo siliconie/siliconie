@@ -23,8 +23,9 @@ class ById:
 
 def _order(o) -> dict[str, Any]:
     s = store()
-    return shapes.order(o, s.lines.of(o.id), buyer=False, refunds=s.refunds.of(o.id),
-                        returns=s.returns.of_order(o.id))
+    return {**shapes.order(o, s.lines.of(o.id), buyer=False, refunds=s.refunds.of(o.id),
+                           returns=s.returns.of_order(o.id)),
+            "refundable_online": shapes.money(after.refundable_online(o))}
 
 
 @dataclass
@@ -80,6 +81,21 @@ class RecordRefund:
     amount: str
     method: str = ""  # such as mobile money, bank or cash
     reference: str = ""
+
+
+@dataclass
+class SendRefund:
+    order: UUID
+    amount: str = ""  # empty: what is owed back, else all that may go back online
+
+
+@command("commerce.refund.send", permission=SELL, audiences=MANAGE)
+def refund_send(ctx: Context, data: SendRefund) -> dict[str, Any]:
+    """Send money back to the buyer through the payments that paid the order online. Each refund shows as sent
+    until the provider answers; the order counts it once it went through."""
+    order = orders.find(data.order, place=ctx.container.id)
+    after.send_refund(ctx, order, data.amount)
+    return _order(orders.find(data.order))
 
 
 @command("commerce.refund.record", permission=SELL, audiences=MANAGE)
@@ -148,5 +164,5 @@ def review_reply(ctx: Context, data: Reply) -> dict[str, Any]:
     return shapes.review(after.reply(ctx, data.id, data.text))
 
 
-OPERATIONS = [order_list, order_get, order_call_off, line_step, refund_record, return_list, return_decide,
+OPERATIONS = [order_list, order_get, order_call_off, line_step, refund_send, refund_record, return_list, return_decide,
               return_receive, return_refund, review_reply]

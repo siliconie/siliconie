@@ -36,7 +36,10 @@ class Lines(Protocol):
 
 class Refunds(Protocol):
     def add(self, item: Refund) -> None: ...
+    def save(self, item: Refund) -> None: ...
     def of(self, order_id: UUID) -> list[Refund]: ...
+    def by_payment(self, payment_id: UUID) -> Refund | None:
+        """The refund sent online as this payment, locked for the transaction."""
 
 
 class Returns(Protocol):

@@ -94,6 +94,9 @@ class Refund(models.Model):
     return_id = models.UUIDField(null=True, blank=True)
     by = models.UUIDField(null=True, blank=True)
     at = models.DateTimeField(null=True)
+    status = models.CharField(max_length=10, default="done")
+    payment_id = models.UUIDField(null=True, blank=True, db_index=True)
+    detail = models.CharField(max_length=500, blank=True, default="")
 
     class Meta:
         app_label = "siliconie_commerce"

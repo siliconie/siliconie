@@ -43,7 +43,8 @@ def order(o: e.Order, lines: list[e.OrderLine], *, buyer: bool, refunds: list[e.
 
 def refund(r: e.Refund) -> dict[str, Any]:
     return {"id": r.id, "amount": money(r.amount), "method": r.method, "reference": r.reference,
-            "return": r.return_id, "at": r.at}
+            "return": r.return_id, "at": r.at, "status": r.status, "online": r.payment_id is not None,
+            "detail": r.detail}
 
 
 def ret(r: e.Return) -> dict[str, Any]:

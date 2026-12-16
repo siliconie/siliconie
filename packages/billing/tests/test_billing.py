@@ -26,13 +26,18 @@ class Till(Provider):
 
     label = "Till"
     methods = ("mobile_money",)
+    refunds = True
 
     def __init__(self):
-        self.answer, self.charges = "succeeded", []
+        self.answer, self.charges, self.refunds_ = "succeeded", [], []
 
     def collect(self, ctx, charge):
         self.charges.append(charge)
         return Started(provider_ref=f"t-{charge.id[:8]}", status=self.answer)
+
+    def refund(self, ctx, refund):
+        self.refunds_.append(refund)
+        return Started(provider_ref=f"r-{refund.id[:8]}", status="succeeded")
 
 
 class Base(BillingTestCase):
@@ -201,6 +206,27 @@ class Payments(Base):
         self.assertEqual((shown["status"], shown["balance"]), ("partially_paid", "100000.00"))
         with self.assertRaises(NotFound):
             self.call("billing.public.show", {"token": "nope"})
+
+    def test_what_was_paid_online_goes_back_through_the_payments_that_took_it(self):
+        from decimal import Decimal
+
+        from siliconie.billing.interface import api
+        from siliconie.kernel.isolation import system_context
+
+        inv = self.issued()
+        token = self.mine("billing.invoice.view", {"id": inv["id"]})["token"]
+        self.call("billing.public.pay", {"token": token, "phone": "0754000111", "amount": "33000"})
+        self.call("billing.public.pay", {"token": token, "phone": "0754000222", "amount": "20000"})
+        self.manage("billing.payment.record", {"invoice": inv["id"], "amount": "10000", "method": "cash"})
+        with system_context(self.org["id"]) as there:
+            self.assertEqual(api.refundable(there, inv["id"]), Decimal("53000.00"))  # not the cash
+            sent = api.refund(there, inv["id"], Decimal("25000"), "Order called off")
+            self.assertEqual([(r["amount"], r["status"]) for r in sent],
+                             [("20000.00", "succeeded"), ("5000.00", "succeeded")])  # newest first
+            self.assertEqual([r.account for r in self.till.refunds_], ["0754000222", "0754000111"])
+            self.assertEqual(api.refundable(there, inv["id"]), Decimal("28000.00"))
+            self.assertEqual(api.refund(there, inv["id"], Decimal("90000"), "Rest")[0]["amount"], "28000.00")
+            self.assertEqual(api.refund(there, inv["id"], Decimal("1"), "Nothing left"), [])
 
     def test_an_answer_that_comes_later_settles_the_payment(self):
         inv = self.issued()

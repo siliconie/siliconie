@@ -1,16 +1,18 @@
 """After a sale: returns (asked by the buyer within the place's days, approved or refused by the place, the goods
-received back onto the shelf or digital goods taken back), refunds the place records, and reviews of what was
-bought (one per line, with one reply from the place)."""
+received back onto the shelf or digital goods taken back), refunds (recorded by the place once it gave the money
+back, or sent online through the payments that paid the order), and reviews of what was bought (one per line, with
+one reply from the place)."""
 from __future__ import annotations
 
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from siliconie.kernel import Conflict, Context, Invalid, NotFound
 from siliconie.kernel.isolation import system_context
 
+from siliconie.billing.interface import api as billing
 from siliconie.inventory.interface import api as inventory
 
 from ..domain import entities as e
@@ -32,20 +34,88 @@ def record_refund(ctx: Context, order: e.Order, amount: Any, method: str = "", r
         value = rules.money(Decimal(str(amount)))
     except Exception:
         raise Invalid(fields={"amount": "invalid_amount"}) from None
-    if order.status not in (e.PAID, e.FULFILLED, e.CANCELLED) or order.paid_at is None:
-        raise Conflict(code="order_not_paid")
-    if value <= 0 or value > order.total - order.refunded:
+    _paid(order)
+    if value <= 0 or value > _left(order):
         raise Invalid(fields={"amount": "more_than_paid" if value > 0 else "invalid_amount"})
-    s = store()
     refund = e.Refund(id=uuid4(), order_id=order.id, container_id=order.container_id, amount=value, method=method,
                       reference=ref, return_id=return_id, by=None if ctx.actor.system else ctx.actor.id, at=now())
-    s.refunds.add(refund)
-    order.refunded += value
-    order.refund_due = max(e.ZERO, order.refund_due - value)
+    store().refunds.add(refund)
+    _given(ctx, refund)
+    return refund
+
+
+def _paid(order: e.Order) -> None:
+    if order.status not in (e.PAID, e.FULFILLED, e.CANCELLED) or order.paid_at is None:
+        raise Conflict(code="order_not_paid")
+
+
+def _left(order: e.Order) -> Decimal:
+    """What may still be given back: what was paid, less what was given and what is on its way online."""
+    sending = sum((r.amount for r in store().refunds.of(order.id) if r.status == e.REFUND_SENT), e.ZERO)
+    return order.total - order.refunded - sending
+
+
+def _given(ctx: Context, refund: e.Refund) -> None:
+    """The money is back with the buyer: count it on the order, and tell them."""
+    s = store()
+    order = s.orders.locked(refund.order_id)
+    order.refunded += refund.amount
+    order.refund_due = max(e.ZERO, order.refund_due - refund.amount)
     order.updated_at = now()
     s.orders.save(order)
     ctx.emit(ev.RefundRecorded(refund=refund.id, order=order.id, container=order.container_id, buyer=order.buyer,
-                               number=order.number, amount=str(value), currency=order.currency))
+                               number=order.number, amount=str(refund.amount), currency=order.currency))
+
+
+def refundable_online(order: e.Order) -> Decimal:
+    """What may be sent back online: what was paid online and not yet given or on its way back."""
+    if not order.invoice_id or order.paid_at is None:
+        return e.ZERO
+    with system_context(order.container_id) as there:
+        online = billing.refundable(there, order.invoice_id)
+    return max(e.ZERO, min(online, _left(order)))
+
+
+def send_refund(ctx: Context, order: e.Order, amount: Any = None, return_id: Any = None) -> list[e.Refund]:
+    """Send money back to the buyer through the payments that paid the order: ``amount``, or else what is owed back,
+    or else all that may go back. Each refund stays ``sent`` until its provider answers."""
+    _paid(order)
+    can = refundable_online(order)
+    if can <= 0:
+        raise Conflict(code="nothing_to_refund_online")
+    try:
+        value = rules.money(Decimal(str(amount))) if amount not in (None, "") else (order.refund_due or can)
+    except Exception:
+        raise Invalid(fields={"amount": "invalid_amount"}) from None
+    if value <= 0 or value > can:
+        raise Invalid(fields={"amount": "more_than_paid_online" if value > 0 else "invalid_amount"})
+    s, out = store(), []
+    with system_context(order.container_id) as there:
+        started = billing.refund(there, order.invoice_id, value, f"Refund on {order.number}")
+        for found in started:
+            refund = e.Refund(id=uuid4(), order_id=order.id, container_id=order.container_id,
+                              amount=Decimal(str(found["amount"])), method="online", reference=order.number,
+                              return_id=return_id, by=None if ctx.actor.system else ctx.actor.id, at=now(),
+                              status=e.REFUND_SENT, payment_id=UUID(str(found["id"])))
+            s.refunds.add(refund)
+            if found["status"] in ("succeeded", "failed"):
+                refund = settle_refund(there, refund.payment_id, found["status"] == "succeeded",
+                                       found.get("detail") or "") or refund
+            out.append(refund)
+    return out
+
+
+def settle_refund(ctx: Context, payment_id: UUID, succeeded: bool, detail: str = "") -> e.Refund | None:
+    """The provider answered a refund sent online. Answers come at least once: a settled refund stays so."""
+    s = store()
+    refund = s.refunds.by_payment(payment_id)
+    if refund is None or refund.status != e.REFUND_SENT:
+        return refund
+    refund.status = e.REFUND_DONE if succeeded else e.REFUND_FAILED
+    refund.detail = "" if succeeded else (detail or "The refund did not go through.")[:500]
+    s.refunds.save(refund)
+    if succeeded:
+        _given(ctx, refund)
     return refund
 
 

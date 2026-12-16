@@ -30,6 +30,7 @@ OPEN_LINES = (PENDING, IN_PROGRESS, READY, FAILED)
 REQUESTED, APPROVED, REJECTED, RECEIVED, REFUNDED = "requested", "approved", "rejected", "received", "refunded"
 
 ORDER = "commerce.order"  # billing's source type for an order's invoice
+REFUND_SENT, REFUND_DONE, REFUND_FAILED = "sent", "done", "failed"  # a refund sent online, given, or refused
 
 
 @dataclass
@@ -99,7 +100,8 @@ class OrderLine:
 
 @dataclass
 class Refund:
-    """Money the place gave back, as it recorded it (the platform does not move it)."""
+    """Money given back to the buyer: recorded by the place once it gave it (``done``), or sent online through the
+    payments that paid the order (``sent`` until the provider answers, then ``done`` or ``failed``)."""
 
     id: UUID
     order_id: UUID
@@ -110,6 +112,9 @@ class Refund:
     return_id: UUID | None = None
     by: UUID | None = None
     at: datetime | None = None
+    status: str = "done"
+    payment_id: UUID | None = None  # the payments package's refund, for one sent online
+    detail: str = ""  # why one sent online failed
 
 
 @dataclass

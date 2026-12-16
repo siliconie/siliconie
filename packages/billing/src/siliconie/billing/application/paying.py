@@ -206,6 +206,40 @@ def payment_failed(ctx: Context, event: Any) -> None:
             _follow(there, p, "failed", found.get("detail") or "")
 
 
+# -- Giving back what was paid online ------------------------------------------
+
+def _online(there: Context, invoice_id: UUID) -> list[tuple[e.Payment, Decimal]]:
+    """The invoice's counted online payments, newest first, with what each may still give back."""
+    out = []
+    for p in reversed(store().payments.of(invoice_id)):
+        if p.method != e.ONLINE or not p.counted or p.payment_id is None:
+            continue
+        found = payments.payment(there, p.payment_id) or {}
+        left = Decimal(str(found.get("refundable") or "0"))
+        if left > 0:
+            out.append((p, left))
+    return out
+
+
+def refundable(there: Context, invoice_id: UUID) -> Decimal:
+    """What may still be sent back of what was paid online on an invoice (by hand it cannot be)."""
+    return sum((left for _p, left in _online(there, invoice_id)), Decimal("0"))
+
+
+def refund(there: Context, invoice_id: UUID, amount: Decimal, description: str) -> list[dict[str, Any]]:
+    """Send back up to ``amount`` of what was paid online on an invoice, through the payments that took it, newest
+    first. Answers each refund the payments package started (its id, amount and status); ask ``refundable`` first,
+    as nothing is sent past it."""
+    left, out = amount, []
+    for p, can in _online(there, invoice_id):
+        part = min(left, can)
+        if part <= 0:
+            break
+        out.append(payments.refund(there, p.payment_id, part, description))
+        left -= part
+    return out
+
+
 # -- Pay For Me -----------------------------------------------------------------
 
 def ask_others(token: str, person: UUID, *, amount: Any = None, instalment: UUID | None = None,

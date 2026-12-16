@@ -96,6 +96,10 @@ class Refunds(_Simple):
     def of(self, order_id: UUID) -> list[e.Refund]:
         return self._all(m.Refund.objects.filter(order_id=order_id).order_by("at"))
 
+    def by_payment(self, payment_id: UUID) -> e.Refund | None:
+        row = m.Refund.objects.select_for_update().filter(payment_id=payment_id).first()
+        return _record(e.Refund, row) if row else None
+
 
 class Returns(_Simple):
     model, entity = m.Return, e.Return

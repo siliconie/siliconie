@@ -7,15 +7,17 @@
                                  "source_type": "commerce.order", "source_id": str(order_id)})
     found["token"]                      # the link anyone may pay it by: the apps' /invoice/<token>
     billing.void(there, found["id"], "The order was cancelled.")
+    billing.refund(there, found["id"], Decimal("5000"), "Refund")  # back through the payments that paid it
 """
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 from siliconie.kernel import Conflict, Context
 
-from ..application import invoices
+from ..application import invoices, paying
 from ..application.ports import store
 from . import shapes
 
@@ -44,3 +46,15 @@ def void(there: Context, invoice_id: UUID, reason: str) -> bool:
 def invoice(invoice_id: UUID) -> dict[str, Any] | None:
     found = store().invoices.get(invoice_id)
     return None if found is None else _out(found)
+
+
+def refundable(there: Context, invoice_id: UUID) -> Decimal:
+    """What may still be sent back of what was paid online on an invoice of the place in ``there``."""
+    return paying.refundable(there, invoice_id)
+
+
+def refund(there: Context, invoice_id: UUID, amount: Decimal, description: str) -> list[dict[str, Any]]:
+    """Send back up to ``amount`` of what was paid online on an invoice, through the payments that took it. Answers
+    each refund started (``id``, ``amount``, ``status``: sent, succeeded or failed); its end comes as the payments
+    package's ``payments.payment.succeeded`` or ``.failed`` event, with ``kind`` refund."""
+    return paying.refund(there, invoice_id, amount, description)

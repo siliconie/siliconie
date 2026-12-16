@@ -18,6 +18,9 @@ Invoices a place issues, the instalments they are paid in, and the payments made
   received, confirms what a customer reported, verifies, reconciles or cancels.
 - **Paying online.** Anyone with the link pays all or part by mobile money or card, through the payments package
   (purpose `billing.payment`); the payment follows the provider's answer.
+- **Giving back what was paid online.** For other packages, `api.refundable` says what of an invoice's online
+  payments may still go back, and `api.refund` sends it back through those payments, newest first. What was paid
+  by hand cannot be sent back here.
 - **Reminders.** When an invoice is issued, jobs are planned to remind its customer a few days before each
   instalment is due (`billing.remind_days`, 3 by default) and to tell them and the person who issued it, once, the
   day after it was due.

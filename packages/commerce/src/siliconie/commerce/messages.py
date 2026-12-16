@@ -16,6 +16,7 @@ MESSAGES = {
     "order_not_open": _("This order is already closed."),
     "order_not_ready": _("This order cannot take that step now."),
     "order_not_paid": _("This order is not paid yet."),
+    "nothing_to_refund_online": _("Nothing paid online on this order is left to send back."),
     "line_cannot_start": _("This line cannot start now."),
     "line_cannot_ready": _("Only goods are made ready to collect, before they are handed over."),
     "line_cannot_complete": _("This line cannot be completed now."),
@@ -44,6 +45,7 @@ FIELD_MESSAGES = {
     "invalid_quantity": _("Give a quantity above zero."),
     "invalid_amount": _("Give an amount above zero, with at most two decimals."),
     "more_than_paid": _("This is more than was paid."),
+    "more_than_paid_online": _("This is more than was paid online and may still go back."),
     "more_than_bought": _("This is more than was bought."),
     "invalid_rating": _("Give a rating from 1 to 5."),
 }

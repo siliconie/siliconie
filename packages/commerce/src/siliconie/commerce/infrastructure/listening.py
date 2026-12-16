@@ -10,8 +10,9 @@ from django.utils.translation import gettext as _
 from siliconie.kernel import Context, on
 from siliconie.kernel.isolation import system_context
 from siliconie.notifications.interface import api as notifications
+from siliconie.payments.interface import api as payments
 
-from ..application import orders
+from ..application import after, orders
 from ..domain import entities as e
 
 SELLERS = {"owner", "manager", "seller"}
@@ -24,6 +25,23 @@ def invoice_paid(ctx: Context, event: Any) -> None:
     if event.source_type == e.ORDER and event.source_id:
         with system_context(event.container) as there:
             orders.pay(there, event.source_id)
+
+
+def _refund_answered(event: Any, succeeded: bool) -> None:
+    if event.kind == "refund":
+        with system_context(event.container) as there:
+            found = None if succeeded else payments.payment(there, event.payment)
+            after.settle_refund(there, event.payment, succeeded, (found or {}).get("detail") or "")
+
+
+@on("payments.payment.succeeded")
+def refund_succeeded(ctx: Context, event: Any) -> None:
+    _refund_answered(event, True)
+
+
+@on("payments.payment.failed")
+def refund_failed(ctx: Context, event: Any) -> None:
+    _refund_answered(event, False)
 
 
 def _sellers(place: UUID) -> list[UUID]:
@@ -93,4 +111,5 @@ def refunded(ctx: Context, event: Any) -> None:
            _("%(amount)s %(currency)s was given back.") % {"amount": event.amount, "currency": event.currency})
 
 
-LISTENERS = [invoice_paid, paid, fulfilled, cancelled, line_changed, return_requested, return_decided, refunded]
+LISTENERS = [invoice_paid, refund_succeeded, refund_failed, paid, fulfilled, cancelled, line_changed, return_requested,
+             return_decided, refunded]
