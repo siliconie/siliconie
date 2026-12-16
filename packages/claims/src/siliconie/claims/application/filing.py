@@ -60,6 +60,7 @@ def file(ctx: Context, subject_type: str, subject_id: Any, given: dict[str, Any]
                     claimant_place=by_place, description=rules.text(given.get("description"), "description", 2000,
                                                                      required=True),
                     files=rules.files(given.get("files")), created_at=now())
+    c.subject_label = str(subject_of(subject_type).label(subject_id) or "")[:120]
     worth = subject_of(subject_type).worth(subject_id)
     if worth is not None and (c.currency != worth[1] or c.amount > worth[0]):
         raise Invalid(fields={"amount": "over_claimed"})
@@ -101,6 +102,25 @@ def decide(ctx: Context, claim_id: Any, approve: bool, *, amount: Any = None, de
     ctx.emit(ev.ClaimDecided(claim=c.id, place=c.container_id, subject_type=c.subject_type, subject_id=c.subject_id,
                              approved=approve, amount=str(c.approved_amount or 0), currency=c.currency,
                              claimant_person=c.claimant_person, claimant_place=c.claimant_place))
+    return c
+
+
+def pay(ctx: Context, claim_id: Any, reference: str = "") -> e.Claim:
+    """Record that the place paid a person the claim it approved. A place's claim is settled between the two
+    places instead, through their balance."""
+    c = get(claim_id, place=ctx.container.id, locked=True)
+    if c.status != e.APPROVED:
+        raise Conflict(code="claim_not_approved")
+    if c.claimant_person is None or c.claimant_place is not None:
+        raise Conflict(code="claim_settled_by_balance")
+    if c.paid_at is not None:
+        raise Conflict(code="claim_paid_already")
+    with refusals():
+        c.paid_reference = rules.text(reference, "reference", 120)
+    c.paid_at, c.paid_by = now(), ctx.actor.id if ctx.actor else None
+    store().claims.save(c)
+    ctx.emit(ev.ClaimPaid(claim=c.id, place=c.container_id, claimant_person=c.claimant_person,
+                          amount=str(c.approved_amount or 0), currency=c.currency))
     return c
 
 

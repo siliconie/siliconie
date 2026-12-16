@@ -25,6 +25,10 @@ class ShipmentClaims(Subject):
         s = _shipment(subject_id)
         return s.carrier_id if s else None
 
+    def label(self, subject_id: str) -> str:
+        s = _shipment(subject_id)
+        return s.tracking_code if s else ""
+
     def claimant(self, ctx: Any, subject_id: str) -> str | None:
         s = _shipment(subject_id)
         if s is None or ctx.actor.anonymous or s.carrier_id is None:

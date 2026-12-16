@@ -8,10 +8,11 @@ from ..domain import entities as e
 
 def claim(c: e.Claim) -> dict[str, Any]:
     return {"id": c.id, "against": c.container_id, "subject_type": c.subject_type, "subject_id": c.subject_id,
-            "kind": c.kind, "amount": str(c.amount), "currency": c.currency, "description": c.description,
-            "files": c.files, "status": c.status, "for_place": c.claimant_place,
+            "subject_label": c.subject_label, "kind": c.kind, "amount": str(c.amount), "currency": c.currency,
+            "description": c.description, "files": c.files, "status": c.status, "for_place": c.claimant_place,
             "approved_amount": None if c.approved_amount is None else str(c.approved_amount),
-            "decision": c.decision, "decided_at": c.decided_at, "created_at": c.created_at}
+            "decision": c.decision, "decided_at": c.decided_at, "paid_at": c.paid_at,
+            "paid_reference": c.paid_reference, "created_at": c.created_at}
 
 
 def named(found: Any, *fields: str) -> Any:

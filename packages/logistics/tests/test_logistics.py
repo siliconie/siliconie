@@ -283,7 +283,7 @@ class Carriers(Base):
         with self.assertRaises(Invalid):  # more than the goods were worth
             self.manage("claims.claim.file", {**claim, "amount": "50000"})
         filed = self.manage("claims.claim.file", {**claim, "amount": "10000"})
-        self.assertEqual(filed["against"], self.fleet["id"])
+        self.assertEqual((filed["against"], filed["subject_label"]), (self.fleet["id"], sent["tracking_code"]))
         self.fleet_manage("claims.claim.decide", {"id": filed["id"], "approve": True, "amount": "8000"})
         owed = settlement.balances(UUID(str(self.fleet["id"])))
         self.assertEqual(owed[0]["owed"], Decimal("30000.00"))

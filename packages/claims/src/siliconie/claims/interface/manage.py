@@ -60,6 +60,18 @@ def claim_decide(ctx: Context, data: Decide) -> dict[str, Any]:
     return shapes.named(found, *PLACES)
 
 
+@dataclass
+class Pay:
+    id: UUID
+    reference: str = ""  # the payment's own reference, such as a mobile money receipt
+
+
+@command("claims.claim.pay", permission=DECIDE, audiences=MANAGE)
+def claim_pay(ctx: Context, data: Pay) -> dict[str, Any]:
+    """Record that the place paid a person the claim it approved (a place's claim is settled through balances)."""
+    return shapes.named(shapes.claim(filing.pay(ctx, data.id, data.reference)), *PLACES)
+
+
 @query("claims.claim.filed", permission=FILE, audiences=MANAGE)
 def claim_filed(ctx: Context, data: Page) -> dict[str, Any]:
     """Claims filed for this place against others, newest first."""
@@ -68,4 +80,4 @@ def claim_filed(ctx: Context, data: Page) -> dict[str, Any]:
     return shapes.named(found, *PLACES)
 
 
-OPERATIONS = [claim_list, claim_show, claim_decide, claim_filed]
+OPERATIONS = [claim_list, claim_show, claim_decide, claim_pay, claim_filed]

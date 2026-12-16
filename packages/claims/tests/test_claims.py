@@ -32,6 +32,9 @@ class Parcels(claims.Subject):
             return "place"
         return "person" if ctx.actor.id == found["recipient"] else None
 
+    def label(self, subject_id):
+        return f"PARCEL-{subject_id}"
+
     def worth(self, subject_id):
         return Decimal("50000"), "TZS"
 
@@ -105,6 +108,31 @@ class Claims(KernelTestCase):
             self.op("claims.claim.decide", {"id": str(mine["id"]), "approve": False})
         self.op("claims.claim.decide", {"id": str(mine["id"]), "approve": False, "decision": "It was delivered"})
         self.claim(place=self.home, token=self.asha_token)  # decided: she may claim again
+
+    def test_the_carrier_records_paying_a_persons_claim(self):
+        mine = self.claim(place=self.home, token=self.asha_token)
+        self.assertEqual(mine["subject_label"], "PARCEL-p-1")  # how people know the thing, kept on the claim
+        pay = {"id": str(mine["id"]), "reference": "MPESA QX12"}
+        with self.assertRaises(Conflict):  # not approved yet
+            self.op("claims.claim.pay", pay)
+        self.op("claims.claim.decide", {"id": str(mine["id"]), "approve": True})
+        paid = self.op("claims.claim.pay", pay)
+        self.assertEqual(paid["paid_reference"], "MPESA QX12")
+        self.assertIsNotNone(paid["paid_at"])
+        told = OutboxEvent.objects.filter(name="claims.claim.paid").last()
+        self.assertEqual((told.payload["amount"], told.payload["claimant_person"]), ("20000.00", str(self.asha.id)))
+        seen = self.op("claims.claim.mine", place=self.home, token=self.asha_token)["items"][0]
+        self.assertIsNotNone(seen["paid_at"])  # she sees it was paid
+        with self.assertRaises(Conflict):
+            self.op("claims.claim.pay", pay)
+
+    def test_a_places_claim_is_settled_by_balance_not_paid(self):
+        filed = self.claim()
+        self.op("claims.claim.decide", {"id": str(filed["id"]), "approve": True})
+        with self.assertRaises(Conflict):
+            self.op("claims.claim.pay", {"id": str(filed["id"])})
+        with self.assertRaises(NotFound):  # nor by another place
+            self.op("claims.claim.pay", {"id": str(filed["id"])}, place=self.shop)
 
     def test_who_may_claim_how_much_and_with_what(self):
         stranger_token, stranger = self.auth.issue()

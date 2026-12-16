@@ -28,4 +28,15 @@ class ClaimDecided:
     claimant_place: UUID | None = None
 
 
-EVENTS = [ClaimFiled, ClaimDecided]
+@event("claims.claim.paid")
+class ClaimPaid:
+    """The place paid a person the claim it approved."""
+
+    claim: UUID
+    place: UUID
+    claimant_person: UUID
+    amount: str
+    currency: str
+
+
+EVENTS = [ClaimFiled, ClaimDecided, ClaimPaid]

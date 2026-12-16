@@ -39,6 +39,10 @@ class BookingClaims(Subject):
         b = _booking(subject_id)
         return b.container_id if b else None
 
+    def label(self, subject_id: str) -> str:
+        b = _booking(subject_id)
+        return (b.bill_number or b.reference) if b else ""
+
     def claimant(self, ctx: Any, subject_id: str) -> str | None:
         b = _booking(subject_id)
         if b is None or ctx.actor.anonymous or b.status in (e.REQUESTED, e.REJECTED, e.CANCELLED):

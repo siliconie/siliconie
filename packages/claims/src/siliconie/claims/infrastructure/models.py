@@ -8,6 +8,7 @@ class Claim(models.Model):
     container_id = models.UUIDField()
     subject_type = models.CharField(max_length=80)
     subject_id = models.CharField(max_length=80)
+    subject_label = models.CharField(max_length=120, blank=True)
     kind = models.CharField(max_length=20)
     amount = models.DecimalField(max_digits=16, decimal_places=2)
     currency = models.CharField(max_length=3)
@@ -20,6 +21,9 @@ class Claim(models.Model):
     decision = models.CharField(max_length=1000, blank=True)
     decided_by = models.UUIDField(null=True, blank=True)
     decided_at = models.DateTimeField(null=True, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+    paid_reference = models.CharField(max_length=120, blank=True)
+    paid_by = models.UUIDField(null=True, blank=True)
     created_at = models.DateTimeField()
 
     class Meta:

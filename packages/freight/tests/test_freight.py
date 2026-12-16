@@ -84,6 +84,7 @@ class Freight(KernelTestCase):
         claim = {"subject_type": "freight.booking", "subject_id": str(b["id"]), "kind": "damaged",
                  "description": "Wet bags", "amount": "2000000"}
         filed = self.as_shop("claims.claim.file", claim)
+        self.assertEqual(filed["subject_label"], confirmed["bill_number"])
         self.as_line("claims.claim.decide", {"id": str(filed["id"]), "approve": True, "amount": "500000"})
         self.assertEqual(settlement.balances(self.shop.id)[0]["owed"], Decimal("1000000.00"))
 

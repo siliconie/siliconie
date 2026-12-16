@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-claims"
-version = "0.1.1"
+version = "0.1.2"
 description = "Claims for lost, damaged or late goods: filed with evidence, decided, and settled."
 readme = "README.md"
 license = "Apache-2.0"

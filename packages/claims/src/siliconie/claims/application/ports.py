@@ -44,6 +44,10 @@ class Subject(Contract):
         """Who may claim: ``"person"`` (the person themself), ``"place"`` (for ``ctx.container``), or None."""
         raise NotImplementedError
 
+    def label(self, subject_id: str) -> str:
+        """How people know it, such as a tracking code: kept on the claim and shown beside it."""
+        return ""
+
     def worth(self, subject_id: str) -> tuple[Decimal, str] | None:
         """At most how much may be claimed, and in what currency; None for no limit."""
         return None
