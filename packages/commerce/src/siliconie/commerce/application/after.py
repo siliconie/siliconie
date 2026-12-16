@@ -116,6 +116,8 @@ def settle_refund(ctx: Context, payment_id: UUID, succeeded: bool, detail: str =
     s.refunds.save(refund)
     if succeeded:
         _given(ctx, refund)
+    if refund.return_id is not None:
+        _close_return(ctx, refund.return_id)
     return refund
 
 
@@ -205,16 +207,36 @@ def receive_return(ctx: Context, ret: e.Return) -> e.Return:
     return ret
 
 
-def refund_return(ctx: Context, ret: e.Return, method: str = "", ref: str = "") -> e.Return:
-    """The place paid back what it approved for a return it received."""
+def refund_return(ctx: Context, ret: e.Return, method: str = "", ref: str = "", *, online: bool = False) -> e.Return:
+    """Give back what the place approved for a return it received: say it paid it back (``method``, ``ref``), or
+    send it back ``online`` through the payments that paid the order. Sent online, the return is refunded once every
+    refund for it went through; one that failed may be sent again, or paid back by hand."""
     if ret.status != e.RECEIVED:
         raise Conflict(code="return_not_received")
     order = find(ret.order_id)
-    if ret.amount > 0:
-        record_refund(ctx, order, ret.amount, method, ref, return_id=ret.id)
-    ret.status, ret.refunded_at = e.REFUNDED, now()
-    _decided(ctx, ret, find(ret.order_id))
-    return ret
+    mine = [r for r in store().refunds.of(order.id) if r.return_id == ret.id]
+    if any(r.status == e.REFUND_SENT for r in mine):
+        raise Conflict(code="refund_on_its_way")
+    left = ret.amount - sum((r.amount for r in mine if r.status == e.REFUND_DONE), e.ZERO)
+    if left > 0:
+        if online:
+            send_refund(ctx, order, left, return_id=ret.id)
+        else:
+            record_refund(ctx, order, left, method, ref, return_id=ret.id)
+    _close_return(ctx, ret.id)
+    return store().returns.get(ret.id)
+
+
+def _close_return(ctx: Context, return_id: UUID) -> None:
+    """A return is refunded once what was approved for it was given back, with nothing still on its way."""
+    ret = store().returns.get(return_id)
+    if ret is None or ret.status != e.RECEIVED:
+        return
+    mine = [r for r in store().refunds.of(ret.order_id) if r.return_id == ret.id]
+    given = sum((r.amount for r in mine if r.status == e.REFUND_DONE), e.ZERO)
+    if given >= ret.amount and not any(r.status == e.REFUND_SENT for r in mine):
+        ret.status, ret.refunded_at = e.REFUNDED, now()
+        _decided(ctx, ret, find(ret.order_id))
 
 
 # Reviews.

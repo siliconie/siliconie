@@ -467,6 +467,33 @@ class OnlineRefunds(Base):
         self.assertEqual(sorted(r["status"] for r in out["refunds"]), ["done", "failed"])
         self.assertEqual((out["refunded"], out["refundable_online"]), ("1000.00", "2000.00"))
 
+    def test_a_return_is_refunded_online_once_the_money_went_back(self):
+        order = self.paid_online()
+        mine = self.mine("commerce.order.show", {"id": order["id"]})
+        self.manage("commerce.line.step", {"id": mine["lines"][0]["id"], "action": "complete",
+                                           "pickup_code": mine["pickup_code"]})
+        ret = self.mine("commerce.return.ask", {"line": mine["lines"][0]["id"], "quantity": "1", "reason": "Flat"})
+        self.manage("commerce.return.decide", {"id": ret["id"], "approve": True})
+        self.manage("commerce.return.receive", {"id": ret["id"]})
+        self.drawer.refund_answer = "sent"
+        sent = self.manage("commerce.return.refund", {"id": ret["id"], "online": True})
+        self.assertEqual(sent["status"], "received")  # until the money went back
+        with self.assertRaises(Conflict) as caught:
+            self.manage("commerce.return.refund", {"id": ret["id"], "method": "cash"})
+        self.assertEqual(caught.exception.code, "refund_on_its_way")
+        self.drawer.later = False
+        self.manage("payments.place.check", {"id": self._refund_payments()[0]})
+        self.settle()
+        self.assertEqual(self.manage("commerce.return.list", {"status": "received"})["items"][0]["id"], ret["id"])
+        self.drawer.later = True
+        self.manage("commerce.return.refund", {"id": ret["id"], "online": True})
+        self.manage("payments.place.check", {"id": self._refund_payments()[0]})
+        self.settle()
+        self.assertEqual(self.manage("commerce.return.list", {"status": "refunded"})["items"][0]["id"], ret["id"])
+        shown = self.manage("commerce.order.get", {"id": order["id"]})
+        self.assertEqual((shown["refunded"], shown["refundable_online"]), ("1000.00", "1000.00"))
+        self.assertIn(f"Your return on order {order['number']} was refunded", self.inbox(self.asha_token))
+
     def test_an_order_paid_by_hand_cannot_be_refunded_online(self):
         order = self.buy(self.item())[0]
         self.pay(order)

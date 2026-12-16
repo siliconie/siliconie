@@ -17,6 +17,7 @@ MESSAGES = {
     "order_not_ready": _("This order cannot take that step now."),
     "order_not_paid": _("This order is not paid yet."),
     "nothing_to_refund_online": _("Nothing paid online on this order is left to send back."),
+    "refund_on_its_way": _("A refund for this is still on its way; wait for it to go through or fail."),
     "line_cannot_start": _("This line cannot start now."),
     "line_cannot_ready": _("Only goods are made ready to collect, before they are handed over."),
     "line_cannot_complete": _("This line cannot be completed now."),

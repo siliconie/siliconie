@@ -347,7 +347,7 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
   rider's live location is kept (tracking) but no screen shows it on a map, and it is not pushed live; a rate's
   surcharges apply to every job (no per-parcel extras); a delivery sent by hand names no account, so it never
   reaches anyone's "Your parcels"; the Documents tab has not been tried.
-- Commerce: a return's refund is still recorded by hand; only an order's refund can be sent online.
+- Commerce: refunds go back online (an order's or a return's), but AlphaPay's invoice page does not show them yet.
 - Inventory: no catalogue templates, no picture per variant, no booking slots for services.
 - Surfacing: subscription plans and PayLink requests can't be listed yet.
 - Small UI items: removing someone from a group has no confirmation; a Pay For Me request's page doesn't show

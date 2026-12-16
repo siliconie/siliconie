@@ -143,13 +143,14 @@ class RefundReturn:
     id: UUID
     method: str = ""
     reference: str = ""
+    online: bool = False  # send it back through the payments that paid the order, instead of saying it was paid
 
 
 @command("commerce.return.refund", permission=SELL, audiences=MANAGE)
 def return_refund(ctx: Context, data: RefundReturn) -> dict[str, Any]:
-    """Say the approved amount was paid back."""
+    """Say the approved amount was paid back, or send it back online (``online``)."""
     found = after.find_return(data.id, ctx.container.id)
-    return shapes.ret(after.refund_return(ctx, found, data.method, data.reference))
+    return shapes.ret(after.refund_return(ctx, found, data.method, data.reference, online=data.online))
 
 
 @dataclass
