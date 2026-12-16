@@ -170,6 +170,25 @@ class OwnRiders(Base):
         with self.assertRaises(Invalid):
             self.call("logistics.delivery.here", {"lat": 95, "lng": 39.28}, token=rider_token)
 
+    def test_someone_given_both_codes_adds_a_parcel_sent_by_hand_to_their_parcels(self):
+        self.zones()
+        sent = self.send(recipient=None)
+        mine = lambda token: [str(p["id"]) for p in self.call("logistics.parcel.mine", token=token)["items"]]  # noqa
+        self.assertEqual(mine(self.asha_token), [])
+        add = lambda token, door: self.call("logistics.parcel.add", {  # noqa: E731
+            "tracking_code": sent["tracking_code"].lower(), "delivery_code": door}, token=token)
+        for wrong in ("0000", ""):
+            with self.assertRaises(NotFound):
+                add(self.asha_token, wrong)
+        added = add(self.asha_token, sent["delivery_code"])
+        self.assertEqual((str(added["id"]), added["delivery_code"]), (str(sent["id"]), sent["delivery_code"]))
+        self.assertEqual(mine(self.asha_token), [str(sent["id"])])
+        add(self.asha_token, sent["delivery_code"])  # again: still theirs
+        other = self.person("Juma")[1]
+        with self.assertRaises(NotFound):  # already someone's: not another's to take
+            add(other, sent["delivery_code"])
+        self.assertEqual(mine(other), [])
+
     def test_anyone_tracks_by_code_without_names_phones_or_streets(self):
         self.zones()
         sent = self.send()

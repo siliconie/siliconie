@@ -71,6 +71,20 @@ def delivery_here(ctx: Context, data: Here) -> dict[str, Any]:
     return riders.share(ctx, data.lat, data.lng, data.accuracy_m)
 
 
+@dataclass
+class Adopt:
+    tracking_code: str
+    delivery_code: str
+
+
+@command("logistics.parcel.add", permission=RECEIVE, audiences=MEMBER)
+def parcel_add(ctx: Context, data: Adopt) -> dict[str, Any]:
+    """Add a parcel someone sent you by hand, with its tracking code and the code you were given for the door.
+    It then shows in your parcels, and you hear as it moves."""
+    found = shapes.shipment(shipments.adopt(ctx, data.tracking_code, data.delivery_code), code=True)
+    return shapes.named(found, *PLACES)
+
+
 @query("logistics.parcel.mine", permission=RECEIVE, audiences=MEMBER)
 def parcel_mine(ctx: Context, data: Page) -> dict[str, Any]:
     """What is being delivered to you, with the code to give the driver."""
@@ -96,4 +110,4 @@ def delivery_picture(ctx: Context, data: Picture) -> dict[str, Any]:
     return {"file": file, "upload": upload}
 
 
-OPERATIONS = [delivery_picture, delivery_mine, delivery_record, delivery_here, parcel_mine]
+OPERATIONS = [delivery_picture, delivery_mine, delivery_record, delivery_here, parcel_add, parcel_mine]

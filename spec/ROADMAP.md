@@ -348,9 +348,9 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
   on a map. A shop says where its goods are picked up (`logistics.send_from`), which starts each trip.
   Riders share where they are from their Deliveries page (`logistics.delivery.here`, every 20 seconds while the
   page is open); the company sees its riders on a map (`logistics.rider.where`, asked every 15 seconds) and a
-  recipient sees their parcel's rider. Still open: a rate's
-  surcharges apply to every job (no per-parcel extras); a delivery sent by hand names no account, so it never
-  reaches anyone's "Your parcels"; the Documents tab has not been tried.
+  recipient sees their parcel's rider. Someone sent a parcel by hand adds it to "Your parcels" with its tracking
+  code and the code for the door. Still open: a rate's
+  surcharges apply to every job (no per-parcel extras); the Documents tab has not been tried.
 - Commerce: refunds go back online (an order's or a return's), and invoices show what went back.
 - Inventory: no catalogue templates, no picture per variant, no booking slots for services.
 - Surfacing: subscription plans and PayLink requests can't be listed yet.

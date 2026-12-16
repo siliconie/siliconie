@@ -5,6 +5,8 @@ recipient's code and a name or picture, or says it failed. Every step is kept as
 anyone with the tracking code can follow it."""
 from __future__ import annotations
 
+import hmac
+
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -299,6 +301,27 @@ def cancel(ctx: Context, s: e.Shipment, reason: str) -> e.Shipment:
     _record(ctx, s, e.CANCELLED, reason)
     _settle(ctx, s, e.CANCELLED, reason)
     return s
+
+
+def adopt(ctx: Context, tracking_code: str, delivery_code: str) -> e.Shipment:
+    """Someone given a parcel's tracking code and its code for the door adds it to their parcels: for a shipment
+    sent by hand, which names no account. Both codes must match, so nobody adds a parcel they were not told about;
+    a parcel already someone else's is not theirs to take."""
+    found = store().shipments.by_code(str(tracking_code or "").strip().upper()[:12])
+    given = str(delivery_code or "").strip()
+    if found is None or not given or not hmac.compare_digest(given, found.delivery_code):
+        raise NotFound(code="parcel_codes_wrong")
+    if found.recipient == ctx.actor.id:
+        return found
+    if found.recipient is not None:
+        raise NotFound(code="parcel_codes_wrong")
+    s = store()
+    locked = s.shipments.locked(found.id)
+    if locked is None or locked.recipient is not None:
+        raise NotFound(code="parcel_codes_wrong")
+    locked.recipient = ctx.actor.id
+    s.shipments.save(locked)
+    return locked
 
 
 def track(code: str) -> e.Shipment:

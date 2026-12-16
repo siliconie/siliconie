@@ -3,6 +3,7 @@ from django.utils.translation import gettext_lazy as _
 
 MESSAGES = {
     "shipment_not_found": _("There is no such shipment."),
+    "parcel_codes_wrong": _("No parcel matches these two codes. Check them with the sender."),
     "zone_not_found": _("There is no such delivery zone."),
     "driver_not_found": _("There is no such driver."),
     "vehicle_not_found": _("There is no such vehicle."),

@@ -14,7 +14,8 @@ Delivery on Siliconie.
   every shipment they carry; dispatchers see each rider's latest place (`logistics.rider.where`), and recipients
   see their own parcel's.
 - **Tracking:** anyone with the tracking code sees the status and steps, from and to which district and region,
-  never names, phones or streets. Recipients see their own deliveries with the code to give at the door.
+  never names, phones or streets. Recipients see their own deliveries with the code to give at the door; someone
+  sent a parcel by hand adds it with its tracking code and that code (`logistics.parcel.add`).
 - **With commerce:** delivery quotes come from the shop's carrier, a paid order's goods become a shipment, and each
   step is reported back to the order.
 
