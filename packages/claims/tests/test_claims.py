@@ -112,6 +112,9 @@ class Claims(KernelTestCase):
     def test_the_carrier_records_paying_a_persons_claim(self):
         mine = self.claim(place=self.home, token=self.asha_token)
         self.assertEqual(mine["subject_label"], "PARCEL-p-1")  # how people know the thing, kept on the claim
+        from siliconie.claims.infrastructure.models import Claim as Row
+        Row.objects.filter(id=mine["id"]).update(subject_label="")  # filed before labels were kept
+        self.assertEqual(self.op("claims.claim.show", {"id": str(mine["id"])})["subject_label"], "PARCEL-p-1")
         pay = {"id": str(mine["id"]), "reference": "MPESA QX12"}
         with self.assertRaises(Conflict):  # not approved yet
             self.op("claims.claim.pay", pay)
