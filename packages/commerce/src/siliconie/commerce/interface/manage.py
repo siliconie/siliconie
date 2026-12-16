@@ -114,7 +114,12 @@ class ReturnFilter(Page):
 @query("commerce.return.list", permission=SELL, audiences=MANAGE)
 def return_list(ctx: Context, data: ReturnFilter) -> dict[str, Any]:
     return page_of(ctx, lambda after_, limit: store().returns.of_place(ctx.container.id, after_, limit,
-                                                                       status=data.status), data, shapes.ret)
+                                                                       status=data.status), data, _ret)
+
+
+def _ret(r) -> dict[str, Any]:
+    """A return; one received back also says how its refund may go (see ``after.return_refund_state``)."""
+    return {**shapes.ret(r), **(after.return_refund_state(r) if r.status == "received" else {})}
 
 
 @dataclass
@@ -150,7 +155,7 @@ class RefundReturn:
 def return_refund(ctx: Context, data: RefundReturn) -> dict[str, Any]:
     """Say the approved amount was paid back, or send it back online (``online``)."""
     found = after.find_return(data.id, ctx.container.id)
-    return shapes.ret(after.refund_return(ctx, found, data.method, data.reference, online=data.online))
+    return _ret(after.refund_return(ctx, found, data.method, data.reference, online=data.online))
 
 
 @dataclass

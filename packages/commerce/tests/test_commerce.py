@@ -476,15 +476,19 @@ class OnlineRefunds(Base):
         self.manage("commerce.return.decide", {"id": ret["id"], "approve": True})
         self.manage("commerce.return.receive", {"id": ret["id"]})
         self.drawer.refund_answer = "sent"
+        listed = self.manage("commerce.return.list", {"status": "received"})["items"][0]
+        self.assertEqual((listed["refund_online"], listed["refund_on_its_way"]), (True, False))
         sent = self.manage("commerce.return.refund", {"id": ret["id"], "online": True})
-        self.assertEqual(sent["status"], "received")  # until the money went back
+        self.assertEqual((sent["status"], sent["refund_on_its_way"]), ("received", True))  # until it went back
         with self.assertRaises(Conflict) as caught:
             self.manage("commerce.return.refund", {"id": ret["id"], "method": "cash"})
         self.assertEqual(caught.exception.code, "refund_on_its_way")
         self.drawer.later = False
         self.manage("payments.place.check", {"id": self._refund_payments()[0]})
         self.settle()
-        self.assertEqual(self.manage("commerce.return.list", {"status": "received"})["items"][0]["id"], ret["id"])
+        listed = self.manage("commerce.return.list", {"status": "received"})["items"][0]
+        self.assertEqual((listed["id"], listed["refund_failed"], listed["refund_online"]),
+                         (ret["id"], "Wallet closed", True))
         self.drawer.later = True
         self.manage("commerce.return.refund", {"id": ret["id"], "online": True})
         self.manage("payments.place.check", {"id": self._refund_payments()[0]})

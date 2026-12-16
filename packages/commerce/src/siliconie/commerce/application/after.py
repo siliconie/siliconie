@@ -227,6 +227,18 @@ def refund_return(ctx: Context, ret: e.Return, method: str = "", ref: str = "", 
     return store().returns.get(ret.id)
 
 
+def return_refund_state(ret: e.Return) -> dict[str, Any]:
+    """For a return received back: whether its refund may be sent online, whether one is on its way, and why the
+    last one sent online failed, if it did."""
+    order = find(ret.order_id)
+    mine = [r for r in store().refunds.of(order.id) if r.return_id == ret.id]
+    left = ret.amount - sum((r.amount for r in mine if r.status == e.REFUND_DONE), e.ZERO)
+    failed = [r for r in mine if r.status == e.REFUND_FAILED]
+    return {"refund_on_its_way": any(r.status == e.REFUND_SENT for r in mine),
+            "refund_online": left > 0 and refundable_online(order) >= left,
+            "refund_failed": failed[-1].detail if failed else ""}
+
+
 def _close_return(ctx: Context, return_id: UUID) -> None:
     """A return is refunded once what was approved for it was given back, with nothing still on its way."""
     ret = store().returns.get(return_id)
