@@ -326,7 +326,12 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
 
 ## 7. Known gaps
 
-- No real payment has run locally: a provider's sandbox keys (e.g. AzamPay) are needed for a test business.
+- No real provider has run locally: a provider's sandbox keys (e.g. AzamPay) are needed for a test business. For
+  trying things, the `testpay` package (development only: `ALPHA_TEST_PAYMENTS=1` and `ALPHAPAY_TEST_PAYMENTS=1`)
+  settles payments without money; a Market order was paid through it in December 2026.
+- Apps sharing Alpha's database (AlphaPay, Form) never deliver events themselves (`"events": "relay"`): Alpha's
+  worker or relay delivers them, as Alpha installs every package they have. A new app sharing the database must do
+  the same, and Alpha must keep installing everything it has.
 - Alpha's build review window has never been checked in a browser (needs the owner's staff sign-in).
 - Pushes across several server processes need Redis (`ALPHA_REDIS_URL`); none is installed locally.
 - Logistics: Alpha Logistics (`../alphalogistics`, alphalogistics.localhost:5185) has screens for a company's
