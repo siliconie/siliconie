@@ -3,7 +3,12 @@ own riders, offered to a carrier or claimed from the open pool; tracking by code
 and areas are geo's; steps and where a driver is are kept by tracking, which follows shipments as subjects."""
 from django.utils.translation import gettext_lazy as _
 
-from siliconie.kernel import CONTAINER, Integration, Manifest, PersonalData, Role, Settings, Text, TypeSpec
+from typing import Any
+
+from siliconie.kernel import (CONTAINER, Integration, Invalid, Json, Manifest, PersonalData, Role, Settings, Text,
+                              TypeSpec)
+
+from siliconie.geo.interface import api as geo
 
 from . import __version__
 from .application import personal
@@ -16,9 +21,23 @@ from .infrastructure.store import DjangoStore
 from .interface import manage, member, public
 from .messages import FIELD_MESSAGES, MESSAGES
 
+class Address(Json):
+    """An address, checked by geo; empty for none."""
+
+    def clean(self, value: Any) -> Any:
+        if not value:
+            return {}
+        try:
+            return geo.address(value, "address")
+        except Invalid:
+            raise ValueError("invalid_address") from None
+
+
 settings = Settings("logistics", [
     Text("carrier", default="", scope=CONTAINER, permission=manage.SHIP,
          label="The carrier that delivers the place's goods (a listed carrier's place); empty for its own riders"),
+    Address("send_from", default={}, scope=CONTAINER, permission=manage.SHIP,
+            label="Where the place's goods are picked up (an address); its name alone when empty"),
 ])
 
 manifest = Manifest(

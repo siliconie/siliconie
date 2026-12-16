@@ -179,6 +179,20 @@ class OwnRiders(Base):
         with self.assertRaises(Invalid):
             self.manage("logistics.trip.plan", {"driver": rider["id"], "shipments": []})
 
+    def test_a_shop_that_says_where_it_sends_from_gets_a_pickup_stop(self):
+        self.zones()
+        rider, _ = self.rider()
+        with self.assertRaises(Invalid):
+            self.manage("kernel.settings.set", {"key": "logistics.send_from", "value": {"notes": "back door"}})
+        self.manage("kernel.settings.set", {"key": "logistics.send_from", "value": {
+            "region": "Dar es Salaam", "district": "Ilala", "street": "Uhuru St", "lat": -6.816, "lng": 39.28}})
+        sent = self.send()
+        self.assertEqual((sent["origin"]["street"], sent["origin"]["lat"]), ("Uhuru St", -6.816))
+        self.assertTrue(sent["origin"]["label"])  # the shop's name
+        trip = self.manage("logistics.trip.plan", {"driver": rider["id"], "shipments": [sent["id"]]})
+        self.assertEqual([s["kind"] for s in trip["stops"]], ["pickup", "dropoff"])
+        self.assertGreater(trip["distance_km"], 400)  # Dar to Arusha, roughly
+
     def test_zones_drivers_and_vehicles_are_kept_by_pricing_roster_and_assets(self):
         from siliconie.assets.interface import api as assets
         from siliconie.pricing.interface import api as pricing

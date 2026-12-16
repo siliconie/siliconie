@@ -343,8 +343,10 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
   warehouse receipt and release (goods in bond held until customs clears them), customs from draft to cleared,
   claims by a shop and by a person (a person's approved claim is recorded paid with `claims.claim.pay`), a
   delivery to a person, fleet, crew and shifts, trips run by a rider, rates, cash on delivery and a payout.
-  Still open: stops have no map points when typed by hand, so trips cannot be put in order or measured; the
-  rider's live location is kept (tracking) but no screen shows it on a map, and it is not pushed live; a rate's
+  Addresses take a spot on the map (tap the map or "Use my location"); one typed without a spot is placed roughly
+  by its district or region (geo), so trips are put in order and measured either way, and a trip shows its stops
+  on a map. A shop says where its goods are picked up (`logistics.send_from`), which starts each trip.
+  Still open: the rider's live location is kept (tracking) but no screen shows it on a map, and it is not pushed live; a rate's
   surcharges apply to every job (no per-parcel extras); a delivery sent by hand names no account, so it never
   reaches anyone's "Your parcels"; the Documents tab has not been tried.
 - Commerce: refunds go back online (an order's or a return's), and invoices show what went back.

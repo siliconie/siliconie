@@ -61,6 +61,18 @@ class Distance(SimpleTestCase):
 
 
 class Areas(SimpleTestCase):
+    def test_an_address_with_no_point_has_a_rough_one_from_its_district_or_region(self):
+        self.assertEqual(geo.where({"region": "Dar", "lat": -6.7, "lng": 39.1}), ((-6.7, 39.1), True))
+        temeke, exact = geo.where({"region": "Dar es Salaam Region", "district": "Temeke Municipal"})
+        self.assertFalse(exact)
+        self.assertLess(geo.distance_km(temeke, DAR), 20)
+        self.assertEqual(geo.rough_point({"region": "mkoa wa Arusha"}), geo.rough_point({"region": "Arusha"}))
+        # a district far from the region given is not trusted: the region wins
+        self.assertEqual(geo.rough_point({"region": "Mwanza", "district": "Temeke"}),
+                         geo.rough_point({"region": "Mwanza"}))
+        self.assertEqual(geo.where({"region": "Atlantis", "street": "Main St"}), (None, False))
+        self.assertIsNone(geo.rough_point({}))
+
     def test_how_closely_an_area_fits(self):
         home = {"region": "dar es salaam", "district": "Kinondoni", "lat": DAR[0], "lng": DAR[1]}
         region = geo.area({"regions": ["Dar es Salaam"]})

@@ -18,7 +18,8 @@ from .ports import as_uuid, now, refusals, store
 
 
 def _where(s: e.Stop) -> tuple[float, float] | None:
-    return geo.point_of(s.address)
+    """The stop's own point, or a rough one from its district or region."""
+    return geo.where(s.address)[0]
 
 
 def get(trip_id: Any, place: UUID | None = None, *, locked: bool = False) -> e.Trip:

@@ -19,7 +19,7 @@ manifest = Manifest(
     links={"source": "https://github.com/siliconie/siliconie",
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
-    requires={"kernel": ">=0.3.6,<0.4", "geo": ">=0.1.0,<0.2", "roster": ">=0.1.0,<0.2", "assets": ">=0.1.0,<0.2"},
+    requires={"kernel": ">=0.3.6,<0.4", "geo": ">=0.1.1,<0.2", "roster": ">=0.1.0,<0.2", "assets": ">=0.1.0,<0.2"},
     commands=[*manage.OPERATIONS, *member.OPERATIONS],
     permissions=[*manage.PERMISSIONS, *member.PERMISSIONS],
     events=EVENTS,

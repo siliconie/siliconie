@@ -7,7 +7,8 @@ Delivery on Siliconie.
   value from which delivery is free; drivers (members of the place) and vehicles.
 - **Shipments:** a shop sends goods to its carrier (the `logistics.carrier` setting, or its own riders), offers
   them to a listed carrier that accepts or declines, or leaves them in the open pool where the first listed carrier
-  to claim them gets them. The carrier gives them to a driver, who records picked up, on its way, delivered (with
+  to claim them gets them. Goods are picked up where the shop says it sends from (`logistics.send_from`, an
+  address); a shop that says nothing gets no pick-up stop. The carrier gives them to a driver, who records picked up, on its way, delivered (with
   the recipient's code and who took it or a picture) or failed. Every step is kept.
 - **Tracking:** anyone with the tracking code sees the status and steps, from and to which district and region,
   never names, phones or streets. Recipients see their own deliveries with the code to give at the door.

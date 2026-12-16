@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-geo"
-version = "0.1.0"
+version = "0.1.1"
 description = "Places on the map: addresses checked one way, distances, areas a service covers, saved addresses."
 readme = "README.md"
 license = "Apache-2.0"

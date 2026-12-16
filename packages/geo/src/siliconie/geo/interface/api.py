@@ -15,6 +15,7 @@ from ..application.ports import refusals, store
 from ..domain import addresses as _addresses
 from ..domain import areas as _areas
 from ..domain import distance as _distance
+from ..domain import places as _places
 from ..domain.areas import CIRCLE, DISTRICT, NONE, REGION  # noqa: F401  how closely an area fits
 
 FIELDS = _addresses.FIELDS
@@ -39,6 +40,17 @@ def point(lat: Any, lng: Any, field: str = "") -> tuple[float, float] | None:
 
 def point_of(value: Mapping[str, Any]) -> tuple[float, float] | None:
     return _addresses.point_of(value)
+
+
+def rough_point(value: Mapping[str, Any]) -> tuple[float, float] | None:
+    """The middle of the address's district or region (Tanzania), for an address with no point of its own."""
+    return _places.rough_point(value)
+
+
+def where(value: Mapping[str, Any]) -> tuple[tuple[float, float] | None, bool]:
+    """The address's own point and True; else a rough one and False; else (None, False)."""
+    found = _addresses.point_of(value)
+    return (found, True) if found is not None else (_places.rough_point(value), False)
 
 
 def distance_km(a: tuple[float, float], b: tuple[float, float]) -> float:

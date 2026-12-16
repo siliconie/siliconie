@@ -15,7 +15,7 @@ SHIPMENT = "logistics.shipment"
 SHOP = {"region": "Dar es Salaam", "district": "Ilala", "street": "Uhuru St", "lat": -6.8160, "lng": 39.2800}
 FAR = {"region": "Dar es Salaam", "district": "Kinondoni", "street": "Bagamoyo Rd", "lat": -6.7200, "lng": 39.2300}
 NEAR = {"region": "Dar es Salaam", "district": "Ilala", "street": "Kariakoo", "lat": -6.8200, "lng": 39.2700}
-NOWHERE = {"region": "Dar es Salaam", "district": "Temeke", "street": "Somewhere"}
+NOWHERE = {"street": "Somewhere"}  # no region or district: not even a rough point
 
 
 class Layers(LayerTests):
@@ -56,6 +56,19 @@ class Routing(KernelTestCase):
         self.assertEqual([s["subject_ids"] for s in best["stops"]], [["a", "b", "c"], ["b"], ["a"], ["c"]])
         self.assertLess(best["distance_km"], kept["distance_km"])
         self.assertEqual(best["status"], "planned")
+
+    def test_stops_typed_without_a_point_are_placed_roughly_by_their_district_or_region(self):
+        trip = self.op("routing.trip.plan", {"crew": str(self.crew["id"]), "optimise": True, "stops": [
+            {"kind": "pickup", "address": {"region": "Dar es Salaam", "district": "Ilala", "street": "Uhuru St"}},
+            {"kind": "dropoff", "address": {"region": "Arusha", "street": "Sokoine Rd"}},
+            {"kind": "dropoff", "address": {"region": "Pwani", "street": "Kibaha stand"}},
+            {"kind": "dropoff", "address": {"region": "Atlantis"}}]})
+        regions = [s["address"]["region"] for s in trip["stops"]]
+        self.assertEqual(regions, ["Dar es Salaam", "Pwani", "Arusha", "Atlantis"])
+        self.assertGreater(trip["distance_km"], 400)
+        self.assertEqual([s["point"] and s["point"]["exact"] for s in trip["stops"]], [False, False, False, None])
+        exact = self.round()["stops"][0]["point"]
+        self.assertEqual((exact["lat"], exact["lng"], exact["exact"]), (FAR["lat"], FAR["lng"], True))
 
     def test_stops_move_on_and_the_trip_finishes(self):
         trip = self.round(optimise=True)

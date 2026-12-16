@@ -110,7 +110,9 @@ def send(ctx: Context, given: dict[str, Any], *, source_type: str = "", source_i
         from siliconie.container.interface import api as containers
 
         there = containers.containers_of([place]).get(place)
-        ship.origin = {"label": (there.display_name or there.name) if there else ""}
+        name = (there.display_name or there.name) if there else ""
+        kept = ctx.settings("logistics.send_from") or {}
+        ship.origin = {**kept, "label": kept.get("label") or name} if kept else {"label": name}
     chosen = given.get("carrier")
     if chosen == "pool":
         carrier = None
