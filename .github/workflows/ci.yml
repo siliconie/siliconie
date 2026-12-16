@@ -15,7 +15,7 @@ jobs:
         python: ["3.12", "3.14"]
     services:
       postgres:
-        image: postgres:16
+        image: public.ecr.aws/docker/library/postgres:16  # Docker Hub refuses unsigned pulls when busy
         env:
           POSTGRES_USER: siliconie
           POSTGRES_PASSWORD: siliconie
