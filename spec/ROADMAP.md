@@ -334,9 +334,14 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
   balances, claims and documents. In Alpha Market a shop's Shipping tab books freight, asks a warehouse to send
   goods out, follows customs declarations, files claims and shows balances; "Your parcels" shows a recipient
   their parcels, the code for the rider, and their claims. Answers name the other places beside their ids
-  (`container.with_names`). Not tried yet: a carrier confirming a shop's booking, a release, a filed claim.
-  An approved claim by a recipient (a person) is not paid out through the app. The rider's live location is kept (tracking) but no screen shows it on a
-  map yet, and it is not pushed live.
+  (`container.with_names`). Tried end to end in the apps (December 2026): freight booking and tracking,
+  warehouse receipt and release (goods in bond held until customs clears them), customs from draft to cleared,
+  claims by a shop and by a person (a person's approved claim is recorded paid with `claims.claim.pay`), a
+  delivery to a person, fleet, crew and shifts, trips run by a rider, rates, cash on delivery and a payout.
+  Still open: stops have no map points when typed by hand, so trips cannot be put in order or measured; the
+  rider's live location is kept (tracking) but no screen shows it on a map, and it is not pushed live; a rate's
+  surcharges apply to every job (no per-parcel extras); a delivery sent by hand names no account, so it never
+  reaches anyone's "Your parcels"; the Documents tab has not been tried.
 - Commerce: online refunds aren't built.
 - Inventory: no catalogue templates, no picture per variant, no booking slots for services.
 - Surfacing: subscription plans and PayLink requests can't be listed yet.
