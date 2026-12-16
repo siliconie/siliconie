@@ -221,6 +221,20 @@ def _online(there: Context, invoice_id: UUID) -> list[tuple[e.Payment, Decimal]]
     return out
 
 
+def refunded(container_id: UUID, paid: list[e.Payment]) -> dict[UUID, Decimal]:
+    """What went back (refunds that went through) of each online payment among ``paid``, by its id; others are
+    left out."""
+    out: dict[UUID, Decimal] = {}
+    with system_context(container_id) as there:
+        for p in paid:
+            if p.method == e.ONLINE and p.payment_id is not None:
+                found = payments.payment(there, p.payment_id) or {}
+                back = Decimal(str(found.get("refunded") or "0"))
+                if back > 0:
+                    out[p.id] = back
+    return out
+
+
 def refundable(there: Context, invoice_id: UUID) -> Decimal:
     """What may still be sent back of what was paid online on an invoice (by hand it cannot be)."""
     return sum((left for _p, left in _online(there, invoice_id)), Decimal("0"))

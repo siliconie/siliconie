@@ -227,6 +227,10 @@ class Payments(Base):
             self.assertEqual(api.refundable(there, inv["id"]), Decimal("28000.00"))
             self.assertEqual(api.refund(there, inv["id"], Decimal("90000"), "Rest")[0]["amount"], "28000.00")
             self.assertEqual(api.refund(there, inv["id"], Decimal("1"), "Nothing left"), [])
+        shown = self.call("billing.public.show", {"token": token})
+        self.assertEqual(shown["refunded"], "53000.00")
+        self.assertEqual(sorted(p["refunded"] for p in shown["payments"]), ["0.00", "20000.00", "33000.00"])
+        self.assertEqual(self.manage("billing.invoice.show", {"id": inv["id"]})["refunded"], "53000.00")
 
     def test_an_answer_that_comes_later_settles_the_payment(self):
         inv = self.issued()
