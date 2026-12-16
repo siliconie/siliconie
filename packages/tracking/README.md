@@ -10,4 +10,4 @@ Where things are, for anything a package declares trackable.
 A package makes its things trackable by declaring that their type implements `tracking.subject` and plugging in
 a `Subject` for that type: the place a thing belongs to, who may follow it, who may report where it is, and
 whether it is moving now. People then use `tracking.milestone.list`, `tracking.position.show` and
-`tracking.position.report`.
+`tracking.position.report`; a package that reports for many things at once uses `tracking.report(...)`.

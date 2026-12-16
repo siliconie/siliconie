@@ -26,6 +26,13 @@ def record(ctx: Context, subject_type: str, subject_id: Any, code: str, *, note:
                                              at=at))
 
 
+def report(ctx: Context, subject_type: str, subject_id: Any, lat: Any, lng: Any,
+           accuracy_m: Any = None) -> dict[str, Any] | None:
+    """Say where a moving thing is, as ``tracking.position.report`` would, for a package that reports for many
+    things at once. Raises ``NotFound`` when the caller may not, ``Conflict`` when it is not moving now."""
+    return shapes.position(following.report(ctx, subject_type, subject_id, lat, lng, accuracy_m))
+
+
 def history(subject_type: str, subject_id: Any, *, full: bool = True) -> list[dict[str, Any]]:
     """Its milestones, oldest first. ``full=False`` leaves out notes, who and where: for anyone to see."""
     return [shapes.milestone(x, full=full) for x in following.history(subject_type, str(subject_id))]

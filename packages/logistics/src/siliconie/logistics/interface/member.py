@@ -8,7 +8,7 @@ from uuid import UUID
 
 from siliconie.kernel import Context, Page, command, page_of, query
 
-from ..application import shipments
+from ..application import riders, shipments
 from ..application.ports import store
 from . import shapes
 
@@ -57,6 +57,20 @@ def delivery_record(ctx: Context, data: Record) -> dict[str, Any]:
     return shapes.named(found, *PLACES)
 
 
+@dataclass
+class Here:
+    lat: float
+    lng: float
+    accuracy_m: float | None = None
+
+
+@command("logistics.delivery.here", permission=DRIVE, audiences=MEMBER)
+def delivery_here(ctx: Context, data: Here) -> dict[str, Any]:
+    """Say where you are, as a driver on the road: kept for every shipment you carry now, so the people sending
+    and waiting see you coming. Send it every half minute or so while you ride."""
+    return riders.share(ctx, data.lat, data.lng, data.accuracy_m)
+
+
 @query("logistics.parcel.mine", permission=RECEIVE, audiences=MEMBER)
 def parcel_mine(ctx: Context, data: Page) -> dict[str, Any]:
     """What is being delivered to you, with the code to give the driver."""
@@ -82,4 +96,4 @@ def delivery_picture(ctx: Context, data: Picture) -> dict[str, Any]:
     return {"file": file, "upload": upload}
 
 
-OPERATIONS = [delivery_picture, delivery_mine, delivery_record, parcel_mine]
+OPERATIONS = [delivery_picture, delivery_mine, delivery_record, delivery_here, parcel_mine]

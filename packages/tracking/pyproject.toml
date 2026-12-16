@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-tracking"
-version = "0.1.0"
+version = "0.1.1"
 description = "Where things are: milestones and live positions for anything a package declares trackable."
 readme = "README.md"
 license = "Apache-2.0"

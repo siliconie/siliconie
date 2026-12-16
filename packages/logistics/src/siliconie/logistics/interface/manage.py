@@ -8,7 +8,7 @@ from uuid import UUID
 
 from siliconie.kernel import Context, NotFound, Page, command, page_of, query
 
-from ..application import carriers, rounds, shipments
+from ..application import carriers, riders, rounds, shipments
 from ..application.ports import store
 from . import shapes
 
@@ -243,6 +243,13 @@ def shipment_carried(ctx: Context, data: ShipmentFilter) -> dict[str, Any]:
     return shapes.named(found, *PLACES)
 
 
+@query("logistics.rider.where", permission=DISPATCH, audiences=MANAGE)
+def rider_where(ctx: Context, data: Page) -> dict[str, Any]:
+    """The place's riders carrying something now, each with where they were last seen (``position``, None until
+    they share it): for a live map, asked again every few seconds."""
+    return {"items": riders.where(ctx.container.id)}
+
+
 @query("logistics.shipment.offered", permission=DISPATCH, audiences=MANAGE)
 def shipment_offered(ctx: Context, data: Page) -> dict[str, Any]:
     """Shipments shops asked the place to take."""
@@ -360,4 +367,4 @@ def shipment_picture(ctx: Context, data: Picture) -> dict[str, Any]:
 OPERATIONS = [trip_plan, shipment_picture, shipment_send, shipment_sent, shipment_show, shipment_offer,
               shipment_cancel, carrier_show, carrier_update, zone_create, zone_update, zone_remove, driver_create,
               driver_update, vehicle_create, vehicle_update, shipment_carried, shipment_offered, shipment_pool,
-              shipment_accept, shipment_decline, shipment_claim, shipment_assign, shipment_record]
+              shipment_accept, shipment_decline, shipment_claim, shipment_assign, shipment_record, rider_where]

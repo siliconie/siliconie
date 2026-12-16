@@ -144,6 +144,32 @@ class OwnRiders(Base):
             report(rider_token)
         self.assertIsNone(self.manage("logistics.shipment.show", {"id": sent["id"]})["position"])
 
+    def test_a_rider_shares_where_they_are_once_for_all_they_carry_and_dispatch_sees_them_on_a_map(self):
+        self.zones()
+        rider, rider_token = self.rider()
+        idle, idle_token = self.rider(name="Idle")
+        first, second = self.send(), self.send()
+        self.assertEqual(self.call("logistics.delivery.here", {"lat": -6.8, "lng": 39.28}, token=rider_token),
+                         {"shipments": 0})  # carrying nothing yet
+        for sent in (first, second):
+            self.manage("logistics.shipment.assign", {"id": sent["id"], "driver": rider["id"]})
+        waiting = self.manage("logistics.rider.where")["items"]
+        self.assertEqual([(str(x["driver"]), x["carrying"], x["position"]) for x in waiting],
+                         [(str(rider["id"]), 2, None)])  # the idle rider carries nothing: not listed
+        self.assertEqual(self.call("logistics.delivery.here", {"lat": -6.8, "lng": 39.28, "accuracy_m": 12},
+                                   token=rider_token), {"shipments": 2})
+        seen = self.manage("logistics.rider.where")["items"][0]
+        self.assertEqual((seen["name"], seen["position"]["lat"], seen["position"]["lng"]), ("Baraka", -6.8, 39.28))
+        here = {"subject_type": "logistics.shipment", "subject_id": str(second["id"])}
+        self.assertEqual(self.call("tracking.position.show", here, token=self.asha_token,
+                                   container=self.shop["id"])["latest"]["lat"], -6.8)
+        self.assertEqual(self.call("logistics.delivery.here", {"lat": -6.8, "lng": 39.28}, token=idle_token),
+                         {"shipments": 0})
+        with self.assertRaises(Forbidden):  # only a place's dispatchers see its riders
+            self.manage("logistics.rider.where", token=rider_token)
+        with self.assertRaises(Invalid):
+            self.call("logistics.delivery.here", {"lat": 95, "lng": 39.28}, token=rider_token)
+
     def test_anyone_tracks_by_code_without_names_phones_or_streets(self):
         self.zones()
         sent = self.send()
