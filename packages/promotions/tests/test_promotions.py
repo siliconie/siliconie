@@ -75,7 +75,7 @@ class Pricing(SimpleTestCase):
         self.assertFalse(rules.price([free], [line("a", "9000")], "TZS", NOW).free_delivery)
         found = rules.price([free], [line("a", "5000", "2")], "TZS", NOW)
         self.assertTrue(found.free_delivery)
-        self.assertEqual(found.deals["a"], ["Free delivery"])
+        self.assertEqual(found.deals["a"], ["Free delivery over TZS 10,000"])
 
 
 class Courier(Shipping):

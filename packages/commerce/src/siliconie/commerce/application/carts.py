@@ -116,9 +116,9 @@ def clear(ctx: Context) -> int:
 def show(ctx: Context, codes: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """The cart by place, each with its lines at today's prices (less the place's sales) and what they come to,
     less what promotions and the code given for the place (``codes``, by place id) take off. A code that cannot
-    be used is said in ``code_error``, not refused."""
+    be used is said in ``code_error`` (and ``code_message``), not refused."""
     from siliconie.container.interface import api as containers
-    from siliconie.kernel import Conflict
+    from siliconie.kernel import Conflict, message_text
 
     from . import pricing
 
@@ -149,11 +149,11 @@ def show(ctx: Context, codes: dict[str, Any] | None = None) -> list[dict[str, An
                                  "categories": x.pop("categories", [])}, x["quantity"], x["unit_price"])
                  for x in selling]
         group.update({"discount": e.ZERO, "discount_note": "", "free_delivery": False, "code": wanted or None,
-                      "code_error": None})
+                      "code_error": None, "code_message": None})
         try:
             found = pricing.priced(place, ctx.actor.id, group["currency"], asked, wanted)
         except Conflict as exc:
-            group["code_error"] = exc.code
+            group["code_error"], group["code_message"] = exc.code, message_text(exc.code, ctx.locale)
             found = pricing.priced(place, ctx.actor.id, group["currency"], asked)
         subtotal = e.ZERO
         for x in group["lines"]:

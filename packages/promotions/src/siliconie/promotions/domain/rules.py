@@ -143,6 +143,8 @@ def label(p: e.Promotion) -> str:
         return f"{_amount(p.currency, p.value)} off"
     if p.benefit == e.BUNDLE:
         return f"{p.bundle_quantity} for {_amount(p.currency, p.bundle_price)}"
+    if p.min_subtotal > 0:
+        return f"Free delivery over {_amount(p.currency, p.min_subtotal)}"
     return "Free delivery"
 
 
