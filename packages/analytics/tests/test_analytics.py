@@ -174,6 +174,20 @@ class Analytics(CommerceTestCase):
         rollups.rollup(today)
         self.assertEqual(m.ItemDay.objects.get().counts, {"view": 1})
 
+    def test_one_browser_repeating_a_view_counts_as_one_viewer(self):
+        """Views come from browsers and can be made up: each person counts once a day, and a batch can say a
+        thing was viewed only once."""
+        one, other = uuid4(), uuid4()
+        view = {"kind": "view", "subject_type": LISTING, "subject_id": "rice"}
+        out = self.send([view] * 50, visitor=one)
+        self.assertEqual((out["accepted"], out["rejected"]), (1, 49))
+        for _ in range(5):
+            self.send([view], visitor=one)
+        self.send([view], visitor=other)
+        self.send([view], consent="essential")  # nobody we can tell apart: kept, never counted
+        rollups.rollup(timezone.now().date())
+        self.assertEqual(m.ItemDay.objects.get().counts, {"view": 2})
+
     def test_recommendations_follow_what_people_take_together_and_only_with_consent(self):
         # Two visits view a and b together; another views a and c. Someone bought b and d.
         for pair in (("a", "b"), ("a", "b"), ("a", "c")):

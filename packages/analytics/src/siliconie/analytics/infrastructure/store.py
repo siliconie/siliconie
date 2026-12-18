@@ -62,14 +62,23 @@ class Events:
 
     def item_days(self, day: date) -> list[e.ItemDay]:
         start, end = _span(day)
+        # What browsers report is counted once per person a day (their key, else their visitor, else their
+        # session); events from nobody we can tell apart are not counted. What the server saw counts in full.
+        anyone = Q(key="") & Q(visitor__isnull=True)
         rows = (m.Event.objects.filter(_BOTS, at__gte=start, at__lt=end).exclude(subject_id="")
                 .values("subject_type", "subject_id", "container_id", "kind")
-                .annotate(n=Count("id"), revenue=Sum("value")))
+                .annotate(server=Count("id", filter=Q(source=e.SERVER)), revenue=Sum("value"),
+                          keys=Count("key", distinct=True, filter=Q(source=e.BROWSER) & ~Q(key="")),
+                          visitors=Count("visitor", distinct=True, filter=Q(source=e.BROWSER, key="")),
+                          sessions=Count("session", distinct=True, filter=Q(source=e.BROWSER) & anyone)))
         out: dict[tuple[str, str, Any], e.ItemDay] = {}
         for r in rows:
+            n = r["server"] + r["keys"] + r["visitors"] + r["sessions"]
+            if not n:
+                continue
             k = (r["subject_type"], r["subject_id"], r["container_id"])
             item = out.setdefault(k, e.ItemDay(day=day, subject_type=k[0], subject_id=k[1], container_id=k[2]))
-            item.counts[r["kind"]] = r["n"]
+            item.counts[r["kind"]] = n
             if r["kind"] == e.PURCHASE and r["revenue"] is not None:
                 item.revenue += Decimal(r["revenue"])
         people = (m.Event.objects.filter(_BOTS, at__gte=start, at__lt=end).exclude(subject_id="")

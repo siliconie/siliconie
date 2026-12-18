@@ -65,6 +65,7 @@ def collect(ctx: Context, *, batch: UUID | None, visitor: UUID | None, consent: 
     verified: dict[UUID, bool] = {}
     kept: list[e.Event] = []
     rejected = 0
+    seen: set[tuple[str, str, str]] = set()  # one batch says each thing happened to each subject only once
     for raw in events:
         try:
             item = rules.clean(raw if isinstance(raw, dict) else {}, at)
@@ -73,6 +74,12 @@ def collect(ctx: Context, *, batch: UUID | None, visitor: UUID | None, consent: 
         except (Rejected, ValueError, TypeError, AttributeError):
             rejected += 1
             continue
+        if item.get("subject_id"):
+            once = (item["kind"], item.get("subject_type", ""), item["subject_id"])
+            if once in seen:
+                rejected += 1
+                continue
+            seen.add(once)
         if place is not None and person is not None and place not in verified:
             verified[place] = _member(person, place)
         kept.append(e.Event(id=new_id(), received_at=at, source=e.BROWSER, visitor=visitor if keeps_history else None,

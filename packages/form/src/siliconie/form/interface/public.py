@@ -92,7 +92,7 @@ class Uploaded:
     file: UUID
 
 
-@command("form.fill.uploaded", permission=GIVE, anonymous=True)
+@command("form.fill.uploaded", permission=GIVE, anonymous=True, limits=SUBMIT_LIMIT)
 def uploaded(ctx: Context, data: Uploaded) -> dict[str, Any]:
     """Finish an upload whose bytes went straight to the storage provider."""
     return answers.uploaded(ctx, data.id, data.file)

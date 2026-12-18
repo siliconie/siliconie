@@ -90,3 +90,14 @@ class PerContainer(KernelTestCase):
             self.call("sample.note.create", {"title": "x"}, token=self.token, container=self.team)
         with self.assertRaises(Limited):
             self.call("sample.note.create", {"title": "x"}, token=self.token, container=self.team)
+
+    def test_a_command_without_limits_of_its_own_has_the_default_ones(self):
+        from unittest import mock
+        from siliconie.kernel import pipeline
+        from siliconie.kernel.operations import Limit
+
+        with mock.patch.object(pipeline, "DEFAULT_COMMAND_LIMITS", (Limit(3, 60),)):
+            for _ in range(3):
+                self.call("sample.note.create", {"title": "x"}, token=self.token, container=self.team)
+            with self.assertRaises(Limited):
+                self.call("sample.note.create", {"title": "x"}, token=self.token, container=self.team)

@@ -172,12 +172,19 @@ def _input(op: Operation, raw: Mapping[str, Any] | None) -> Any:
     return load(op.input, raw or {})
 
 
+# A command that declares no limit of its own still has these, so no one can flood the platform through it.
+DEFAULT_COMMAND_LIMITS = (Limit(120, 60), Limit(3000, 3600))
+
+
 def _limits(ctx: Context, op: Operation) -> list[Limit]:
     """The operation's declared limits, plus a tighter one a container may set in ``kernel.rate_limits``:
-    ``{"notes.note.create": {"count": 10, "seconds": 60}}``. A container can tighten a limit, never loosen it."""
+    ``{"notes.note.create": {"count": 10, "seconds": 60}}``. A container can tighten a limit, never loosen it.
+    A command that declares none gets ``DEFAULT_COMMAND_LIMITS`` per actor; the system and internal jobs get none."""
     from .settings import resolve
 
     limits = list(op.limits)
+    if not limits and op.kind == "command" and not op.internal and not ctx.actor.system:
+        limits = list(DEFAULT_COMMAND_LIMITS)
     extra = (resolve("kernel.rate_limits", ctx.container) or {}).get(op.name)
     if isinstance(extra, dict) and isinstance(extra.get("count"), int) and isinstance(extra.get("seconds"), int):
         limits.append(Limit(max(extra["count"], 1), max(extra["seconds"], 1), "actor"))
@@ -196,7 +203,7 @@ def _limit(ctx: Context, op: Operation, request: Request) -> None:
             who = request.credentials.address or "unknown"
         else:
             who = str(ctx.actor.id)
-        if not limiter.hit(f"{op.name}|{limit.per}|{who}|{limit.seconds}", limit.count, limit.seconds):
+        if not limiter.hit(f"{op.name}|{limit.per}|{who}|{limit.count}/{limit.seconds}", limit.count, limit.seconds):
             raise Limited()
 
 
