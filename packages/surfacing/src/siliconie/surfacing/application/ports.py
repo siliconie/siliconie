@@ -66,6 +66,26 @@ class Space(Contract):
         return True
 
 
+@contract
+class Recommender(Contract):
+    """Where feeds learn what people do, such as the analytics package. With none installed, ``for_you`` follows
+    what the person saved and ``similar`` follows the listing's category. Each answers listing ids, best first,
+    or an empty list when it has nothing to say."""
+
+    name = "surfacing.recommender"
+    mode = Mode.FIRST
+
+    def for_person(self, ctx: Context, limit: int) -> list[str]:
+        raise NotImplementedError
+
+    def similar(self, listing_id: str, limit: int) -> list[str]:
+        raise NotImplementedError
+
+
+def recommenders() -> list[Recommender]:
+    return list(registry.active("surfacing.recommender"))
+
+
 def store() -> Store:
     return registry.one("surfacing.store")
 

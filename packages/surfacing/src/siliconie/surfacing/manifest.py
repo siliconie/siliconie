@@ -7,7 +7,7 @@ from siliconie.kernel import CONTAINER, Bool, Integration, Manifest, Number, Per
 from . import __version__
 from .application import personal
 from .application.events import ALL as EVENTS
-from .application.ports import SourceType, Space, Store
+from .application.ports import Recommender, SourceType, Space, Store
 from .infrastructure import engaging, spaces
 from .infrastructure.store import DjangoStore
 from .interface import jobs, manage, platform, public
@@ -54,7 +54,7 @@ manifest = Manifest(
     listeners=[*engaging.LISTENERS],
     permissions=[*manage.PERMISSIONS, *platform.PERMISSIONS, public.LOOK, *jobs.INTERNAL],
     settings=settings,
-    contracts=[Store, SourceType, Space],
+    contracts=[Store, SourceType, Space, Recommender],
     plugins=[DjangoStore, *spaces.PLUGINS, *engaging.PLUGINS],
     # Where inventory is installed, its items are listed.
     integrations=[Integration("inventory", "siliconie.surfacing.infrastructure.items", ">=0.1.4,<0.2",

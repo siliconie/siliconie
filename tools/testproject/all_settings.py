@@ -11,5 +11,5 @@ INSTALLED_APPS = [*INSTALLED_APPS, "siliconie.service", "siliconie.notifications
                   "siliconie.assets", "siliconie.roster", "siliconie.pricing", "siliconie.documents",
                   "siliconie.routing", "siliconie.settlement", "siliconie.claims", "siliconie.schedules",
                   "siliconie.freight", "siliconie.customs", "siliconie.warehouse", "siliconie.surfacing",
-                  "siliconie.commerce", "siliconie.promotions",
+                  "siliconie.commerce", "siliconie.promotions", "siliconie.analytics",
                   "siliconie.logistics"]  # noqa: F405

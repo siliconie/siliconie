@@ -4,6 +4,7 @@ product sold by several places put together; suggestions as people type; and fee
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 from uuid import UUID
 
 from siliconie.kernel import Context, Forbidden, Invalid
@@ -12,7 +13,7 @@ from siliconie.geo.interface import api as geo
 
 from ..domain import entities as e
 from ..domain import rules
-from .ports import now, space, store, weights
+from .ports import now, recommenders, space, store, weights
 
 FEEDS = ("new", "popular", "near", "following", "for_you", "similar")
 MAX_RESULTS = 1000
@@ -146,6 +147,9 @@ def feed(ctx: Context, name: str, q: e.Query, *, listing: e.Listing | None = Non
             return [], None
         q.places, order = places, "newest"
     elif name == "for_you":
+        learned = _learned(ctx, q, lambda r: r.for_person(ctx, 100), offset, limit)
+        if learned is not None:
+            return learned
         saved = store().listings.many([UUID(t) for t in engagement.bookmarked(ctx.actor.id, e.LISTING)])
         keys = _favourite_categories(list(saved.values()))
         if not keys:
@@ -156,6 +160,9 @@ def feed(ctx: Context, name: str, q: e.Query, *, listing: e.Listing | None = Non
         if listing is None:
             raise Invalid(fields={"listing": "required"})
         q.exclude = [listing.id]
+        learned = _learned(ctx, q, lambda r: r.similar(str(listing.id), 100), offset, limit)
+        if learned is not None:
+            return learned
         keys = [rules.category_key(listing.category)] if listing.category else []
         if not keys:
             q.text = " ".join(listing.tags[:3]) or listing.title
@@ -163,6 +170,26 @@ def feed(ctx: Context, name: str, q: e.Query, *, listing: e.Listing | None = Non
         else:
             return _merged(ctx, q, keys, offset, limit)
     return search(ctx, q, offset=offset, limit=limit, order=order)
+
+
+def _learned(ctx: Context, q: e.Query, ask: Any, offset: int, limit: int) -> tuple[list[Found], int | None] | None:
+    """Listings a recommender picked, in its order, filtered like any search. None when it picked nothing that can be
+    shown here, so the feed falls back to its own way."""
+    for recommender in recommenders():
+        try:
+            picked = [UUID(x) for x in ask(recommender)]
+        except Exception:  # a recommender that fails must not take the feed down
+            continue
+        picked = [x for x in picked if x not in q.exclude]
+        if not picked:
+            continue
+        _can_look(ctx, q)
+        q.listings = picked
+        order = {x: i for i, x in enumerate(picked)}
+        found = sorted(_ranked(ctx, q), key=lambda f: order.get(f.listing.id, len(order)))
+        if found:
+            return found[offset:offset + limit], (offset + limit if len(found) > offset + limit else None)
+    return None
 
 
 def _favourite_categories(saved: list[e.Listing]) -> list[str]:
