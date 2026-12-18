@@ -362,6 +362,15 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
   `inventory.time_zone`); commerce takes the slot in the cart, holds it while the order is paid for and books it
   once paid. Alpha Market books slots and sells plans from listings. Still open: no screen yet applies a starter
   catalogue, sets a variant's picture or lists the day's bookings; the market does not show variant pictures.
+- Media (inventory 0.1.8, surfacing 0.1.4): an item's `media` are pictures and videos in order, each with an
+  optional `match` such as `{"colour": "Red"}` tying it to every variant with those values (or the item's own
+  fields); `pictures` follows its images. A listing adds the place's own `branding` media (matched the same way)
+  and a shop page has `media` (its first is the banner). Alpha Market shows them, the chosen variant's first, and
+  sellers edit all three. Video posters and thumbnails are not made yet.
+- Pay For Me on market orders (commerce 0.1.5, billing 0.1.7): asking others to pay an order's invoice holds the
+  order and its stock or slots for the shop's `commerce.pay_for_me_days` (default 3, at most 7); a request that
+  closes short gives the buyer the usual minutes again; voiding the invoice (the order cancelled or expired) calls
+  its requests off and everyone is refunded. Alpha Market asks from the order page and shows the link.
 - Surfacing: PayLink requests can't be listed yet (plans can).
 - The small UI items are done: Alpha Chat asks before removing someone from a group; a Pay For Me request's page
   lists shares still collecting and lets its requester call it off (paylink 0.1.9). The signed-in parts were not
