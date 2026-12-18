@@ -105,6 +105,7 @@ class Variant(models.Model):
     reserved = models.DecimalField(**QTY, default=0)
     reorder_level = models.DecimalField(**QTY, null=True, blank=True)
     alerted = models.CharField(max_length=4, default="ok")
+    picture = models.CharField(max_length=36, blank=True, default="")
 
     class Meta:
         db_table = "inventory_variant"
@@ -169,6 +170,29 @@ class Batch(models.Model):
         db_table = "inventory_batch"
         indexes = [models.Index(fields=["container_id", "expiry_date"], name="inventory_batch_expiry")]
         constraints = [models.UniqueConstraint(fields=["variant_id", "lot"], name="inventory_batch_lot")]
+
+
+class Booking(models.Model):
+    id = models.UUIDField(primary_key=True, default=new_id, editable=False)
+    container_id = models.UUIDField()
+    item_id = models.UUIDField()
+    variant_id = models.UUIDField()
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    quantity = models.DecimalField(**QTY)
+    reference = models.CharField(max_length=80)
+    person = models.UUIDField(null=True, blank=True)
+    status = models.CharField(max_length=10, default="held")
+    expires_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(null=True)
+
+    class Meta:
+        db_table = "inventory_booking"
+        indexes = [
+            models.Index(fields=["item_id", "starts_at"], name="inventory_booking_slot"),
+            models.Index(fields=["container_id", "reference"], name="inventory_booking_ref"),
+            models.Index(fields=["container_id", "starts_at"], name="inventory_booking_day"),
+        ]
 
 
 class Reservation(models.Model):

@@ -3,11 +3,14 @@ draft."""
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 from uuid import UUID
 
 from siliconie.kernel import Context, Limit, NotFound, query
+from siliconie.kernel.isolation import system_context
 
+from ..application import bookings
 from ..application.ports import store
 from ..domain import entities as e
 from . import shapes
@@ -37,4 +40,23 @@ def item(ctx: Context, data: ById) -> dict[str, Any]:
     return out
 
 
-OPERATIONS = [item]
+@dataclass
+class Slots:
+    item: UUID
+    first: date | None = None  # empty: today, where the place is
+    days: int = 7
+
+
+@query("inventory.public.slots", permission=LOOK, anonymous=True, limits=LOOK_LIMIT)
+def slots(ctx: Context, data: Slots) -> dict[str, Any]:
+    """A published service's slots to book, from a day, each with how many places are left."""
+    found = store().items.get(data.item)
+    if found is None or found.status != e.ACTIVE:
+        raise NotFound(code="item_not_found")
+    with system_context(found.container_id) as there:
+        free = bookings.slots(there, found.id, data.first, data.days)
+    return {"time_zone": str(bookings.zone(there)),
+            "items": [{**x, "left": shapes.qty(x["left"])} for x in free]}
+
+
+OPERATIONS = [item, slots]

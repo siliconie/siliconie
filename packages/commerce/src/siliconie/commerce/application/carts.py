@@ -2,6 +2,7 @@
 are read fresh each time it is shown; they are fixed only when an order is placed."""
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
@@ -41,8 +42,24 @@ def _mine(ctx: Context, line_id: Any) -> e.CartLine:
     raise NotFound(code="cart_line_not_found")
 
 
-def add(ctx: Context, offer_id: Any, quantity: Any, offer_type: str = e.VARIANT) -> e.CartLine:
-    """Put some of an offer in the cart; one already there gets more."""
+def _slot(found: dict[str, Any], slot: Any) -> datetime | None:
+    """A service booked by the slot needs one, as an ISO time with its offset; anything else takes none."""
+    if not found.get("bookable"):
+        if slot not in (None, ""):
+            raise Invalid(fields={"slot": "not_bookable"})
+        return None
+    try:
+        at = slot if isinstance(slot, datetime) else datetime.fromisoformat(str(slot or ""))
+    except ValueError:
+        raise Invalid(fields={"slot": "required" if slot in (None, "") else "invalid"}) from None
+    if at.tzinfo is None:
+        raise Invalid(fields={"slot": "invalid"})
+    return at
+
+
+def add(ctx: Context, offer_id: Any, quantity: Any, offer_type: str = e.VARIANT, slot: Any = None) -> e.CartLine:
+    """Put some of an offer in the cart; one already there gets more. A service booked by the slot needs its
+    ``slot``; adding it again with another slot moves it there (the slot is held at checkout)."""
     with refusals():
         q = rules.quantity(quantity)
     offer_type = offer_type or e.VARIANT
@@ -50,9 +67,16 @@ def add(ctx: Context, offer_id: Any, quantity: Any, offer_type: str = e.VARIANT)
     why = offer(offer_type).refuse(ctx.actor.id, found)
     if why:
         raise Conflict(code=why)
+    at = _slot(found, slot)
     s = store()
     lines = s.carts.of(ctx.actor.id)
     for line in lines:
+        if line.offer_type == offer_type and line.offer_id == found["id"] and at is not None:
+            line.slot = at
+            line.quantity = q
+            check_quantity(found, q)
+            s.carts.save(line)
+            return line
         if line.offer_type == offer_type and line.offer_id == found["id"]:
             with refusals():
                 line.quantity = rules.quantity(line.quantity + q)
@@ -63,7 +87,7 @@ def add(ctx: Context, offer_id: Any, quantity: Any, offer_type: str = e.VARIANT)
     if len(lines) >= rules.MAX_CART:
         raise Conflict(code="cart_full")
     line = e.CartLine(id=uuid4(), person=ctx.actor.id, offer_id=found["id"], container_id=found["place"],
-                      quantity=q, added_at=now(), offer_type=offer_type)
+                      quantity=q, added_at=now(), offer_type=offer_type, slot=at)
     s.carts.add(line)
     return line
 
@@ -103,6 +127,7 @@ def show(ctx: Context) -> list[dict[str, Any]]:
                                                         "subtotal": e.ZERO})
         available = None if not info or info["available"] is None else info["available"] >= line.quantity
         group["lines"].append({"id": line.id, "offer_type": line.offer_type, "offer": line.offer_id,
+                               "slot": line.slot,
                                "variant": line.offer_id if line.offer_type == e.VARIANT else None,
                                "item": info["item"] if info else None, "title": info["title"] if info else "",
                                "kind": info["kind"] if info else "", "options": info["options"] if info else {},

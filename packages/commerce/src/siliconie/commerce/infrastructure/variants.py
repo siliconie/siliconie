@@ -19,6 +19,10 @@ def _lines(lines: list[dict[str, Any]]) -> list[dict[str, str]]:
     return [{"variant": x["offer"], "quantity": str(x["quantity"])} for x in lines]
 
 
+def _slots(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [x for x in lines if x.get("slot")]
+
+
 @plugin("inventory_variant", default=True)
 class Variants(Offer):
     type = e.VARIANT
@@ -34,19 +38,25 @@ class Variants(Offer):
                 "for_sale": bool(found["active"]) and found["status"] == "active",
                 "available": None if found["available"] is None else Decimal(found["available"]),
                 "weight_grams": Decimal(str((item.get("details") or {}).get("weight_grams") or 0)),
-                "max_quantity": None}
+                "max_quantity": None, "bookable": bool(found.get("bookable")),
+                "picture": found.get("picture") or found.get("cover")}
 
     def reserve(self, there, lines, reference, minutes) -> None:
         inventory.reserve(there, _lines(lines), reference, minutes=minutes)
+        for x in _slots(lines):  # a slot is held as long as the order waits for its payment
+            inventory.book(there, x["offer"], x["slot"], x["quantity"], reference, None, minutes=minutes)
 
     def commit(self, there, reference, lines) -> None:
         inventory.commit(there, reference, _lines(lines))
+        inventory.confirm_bookings(there, reference)
 
     def release(self, there, reference) -> None:
         inventory.release(there, reference)
+        inventory.release_bookings(there, reference)
 
     def void(self, there, reference) -> None:
         inventory.void(there, reference)
+        inventory.release_bookings(there, reference)
 
     def hand_over(self, there, offer_id, buyer, quantity, reference, paid, currency) -> dict[str, Any]:
         return {"grants": len(inventory.deliver(there, offer_id, buyer, reference))}

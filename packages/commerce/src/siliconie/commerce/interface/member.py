@@ -44,16 +44,17 @@ class Add:
     quantity: str = "1"
     offer_type: str = ""
     offer: UUID | None = None
+    slot: str = ""  # for a service booked by the slot: its start, from inventory.public.slots
 
 
 @command("commerce.cart.add", permission=BUY, audiences=MEMBER)
 def cart_add(ctx: Context, data: Add) -> dict[str, Any]:
     """Put something in your cart: an inventory ``variant``, or any ``offer`` of ``offer_type`` (such as
-    ``subscriptions.plan``)."""
+    ``subscriptions.plan``). A service booked by the slot also needs its ``slot``."""
     if data.offer is not None:
-        carts.add(ctx, data.offer, data.quantity, data.offer_type or "inventory.variant")
+        carts.add(ctx, data.offer, data.quantity, data.offer_type or "inventory.variant", data.slot)
     elif data.variant is not None:
-        carts.add(ctx, data.variant, data.quantity)
+        carts.add(ctx, data.variant, data.quantity, slot=data.slot)
     else:
         raise Invalid(fields={"offer": "required"})
     return shapes.cart(carts.show(ctx))

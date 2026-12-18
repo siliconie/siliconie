@@ -15,6 +15,7 @@ class CartLine(models.Model):
     container_id = models.UUIDField()
     quantity = models.DecimalField(**QTY)
     added_at = models.DateTimeField(null=True)
+    slot = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         app_label = "siliconie_commerce"

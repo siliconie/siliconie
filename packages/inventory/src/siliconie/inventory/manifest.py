@@ -1,8 +1,10 @@
 """Inventory's manifest: what a place has to offer (physical goods, digital goods and services), their variants,
 prices and stock, and the digital things handed to buyers."""
+from zoneinfo import available_timezones
+
 from django.utils.translation import gettext_lazy as _
 
-from siliconie.kernel import CONTAINER, Bool, Manifest, Number, PersonalData, Role, Settings, Text, TypeSpec
+from siliconie.kernel import CONTAINER, Bool, Choice, Manifest, Number, PersonalData, Role, Settings, Text, TypeSpec
 
 from . import __version__
 from .application import personal
@@ -18,6 +20,8 @@ settings = Settings("inventory", [
          label="The currency new items are priced in, such as TZS"),
     Bool("refuse_when_out", default=False, scope=CONTAINER, permission=manage.CATALOGUE,
          label="Refuse to sell tracked items when the book says none are left"),
+    Choice("time_zone", default="Africa/Dar_es_Salaam", choices=lambda: sorted(available_timezones()), scope=CONTAINER,
+           permission=manage.CATALOGUE, label="The time zone services are booked in"),
     Number("expiry_warn_days", default=30, minimum=0, maximum=365, scope=CONTAINER, permission=manage.STOCK,
            label="Days before a batch expires to warn the stock keepers"),
 ])

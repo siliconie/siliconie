@@ -2,6 +2,8 @@
 from django.utils.translation import gettext_lazy as _
 
 MESSAGES = {
+    "slot_full": _("That slot is full: choose another time."),
+    "slot_not_offered": _("That time is not one of this service's slots, or it has passed."),
     "variant_not_for_sale": _("This is not for sale now."),
     "cart_line_not_found": _("That is not in your cart."),
     "order_not_found": _("There is no such order."),
@@ -47,6 +49,7 @@ FIELD_MESSAGES = {
     "too_long": _("This is too long."),
     "invalid": _("This value is not valid."),
     "invalid_quantity": _("Give a quantity above zero."),
+    "not_bookable": _("This is not booked by the slot, so it takes no time."),
     "invalid_amount": _("Give an amount above zero, with at most two decimals."),
     "more_than_paid": _("This is more than was paid."),
     "more_than_paid_online": _("This is more than was paid online and may still go back."),

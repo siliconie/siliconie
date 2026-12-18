@@ -45,6 +45,7 @@ class CartLine:
     quantity: Decimal
     added_at: datetime | None = None
     offer_type: str = VARIANT
+    slot: datetime | None = None  # the start of the slot chosen, for a service booked by the slot
 
 
 @dataclass

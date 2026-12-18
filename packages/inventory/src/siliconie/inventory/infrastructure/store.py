@@ -247,6 +247,23 @@ class Batches(_Simple):
                                                 on_hand__gt=0).order_by("expiry_date"))
 
 
+class Bookings(_Simple):
+    model, entity = m.Booking, e.Booking
+
+    def of(self, container_id: UUID, reference: str) -> list[e.Booking]:
+        return self._all(m.Booking.objects.select_for_update().filter(
+            container_id=container_id, reference=reference).order_by("id"))
+
+    def taken(self, item_id: UUID, start: datetime, end: datetime, at: datetime) -> list[e.Booking]:
+        rows = m.Booking.objects.filter(item_id=item_id, starts_at__gte=start, starts_at__lt=end).filter(
+            Q(status=e.BOOKED) | Q(status=e.HELD, expires_at__gt=at))
+        return self._all(rows.order_by("starts_at"))
+
+    def between(self, container_id: UUID, start: datetime, end: datetime) -> list[e.Booking]:
+        return self._all(m.Booking.objects.filter(container_id=container_id, status=e.BOOKED,
+                                                  starts_at__gte=start, starts_at__lt=end).order_by("starts_at"))
+
+
 class Reservations(_Simple):
     model, entity = m.Reservation, e.Reservation
 
@@ -324,3 +341,4 @@ class DjangoStore(Store):
         self.variants, self.prices, self.movements, self.batches = Variants(), Prices(), Movements(), Batches()
         self.reservations, self.deliverables, self.keys, self.grants = (Reservations(), Deliverables(), Keys(),
                                                                        Grants())
+        self.bookings = Bookings()

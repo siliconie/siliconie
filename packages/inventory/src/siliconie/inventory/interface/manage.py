@@ -364,6 +364,7 @@ class VariantFields:
     active: bool | None = None
     position: int | None = None
     reorder_level: str | None = None
+    picture: str | None = None  # a picture uploaded for items; "" takes it off
 
 
 @dataclass(kw_only=True)
@@ -588,9 +589,52 @@ def item_export(ctx: Context, data: ByInventory) -> dict[str, Any]:
     return {"rows": items.export_rows(ctx, data.inventory, _costs(ctx))}
 
 
+# Bookings.
+
+@dataclass
+class BookingDays:
+    first: date | None = None  # empty: today, where the place is
+    days: int = 1
+
+
+@query("inventory.booking.list", permission=READ, audiences=MANAGE)
+def booking_list(ctx: Context, data: BookingDays) -> dict[str, Any]:
+    """The place's booked service slots from a day, by start, for the day's work."""
+    from ..application import bookings
+
+    s = store()
+    found = bookings.day(ctx, data.first, data.days)
+    titles = {i.id: i.title for i in s.items.many(list({b.item_id for b in found})).values()} if found else {}
+    return {"items": [{**shapes.booking(b), "title": titles.get(b.item_id, "")} for b in found]}
+
+
+# Starter catalogues.
+
+@query("inventory.starter.list", permission=READ, audiences=MANAGE)
+def starter_list(ctx: Context, data: Nothing) -> dict[str, Any]:
+    """Starter catalogues to begin from: a pharmacy, a grocery, a salon... with what each brings."""
+    from ..domain import starters
+
+    return {"items": starters.listing()}
+
+
+@dataclass
+class Starter:
+    code: str
+    inventory: UUID | None = None
+
+
+@command("inventory.starter.apply", permission=CATALOGUE, audiences=MANAGE, limits=IMPORT_LIMIT)
+def starter_apply(ctx: Context, data: Starter) -> dict[str, Any]:
+    """Begin from a starter catalogue: its extra fields, categories and items (as drafts, priced in TZS to check
+    before publishing). What the place already has is left as it is, so applying it again adds nothing."""
+    return items.apply_starter(ctx, data.code, data.inventory)
+
+
 OPERATIONS = [inventory_list, inventory_create, inventory_update, inventory_remove, category_list, category_create,
               category_update, category_remove, field_list, field_create, field_update, field_remove, item_list,
               item_show, item_create, item_update, item_publish, item_archive, item_duplicate, item_remove,
               picture_upload, upload_finish, variant_create, variant_update, variant_remove, price_history,
               deliverable_upload, deliverable_create, deliverable_remove, keys_add, stock_move, stock_count,
-              stock_transfer, stock_ledger, stock_batches, stock_expiring, stock_value, item_import, item_export]
+              stock_transfer, stock_ledger, stock_batches, stock_expiring, stock_value, item_import, item_export,
+              starter_list, starter_apply, booking_list]

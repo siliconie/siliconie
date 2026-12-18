@@ -35,7 +35,7 @@ manifest = Manifest(
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
     requires={"kernel": ">=0.3,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2",
-              "authority": ">=0.1,<0.2", "inventory": ">=0.1.5,<0.2", "billing": ">=0.1.3,<0.2",
+              "authority": ">=0.1,<0.2", "inventory": ">=0.1.6,<0.2", "billing": ">=0.1.3,<0.2",
               "notifications": ">=0.1,<0.2", "geo": ">=0.1,<0.2"},
     commands=[*member.OPERATIONS, *manage.OPERATIONS, *public.OPERATIONS, *jobs.OPERATIONS],
     events=EVENTS,

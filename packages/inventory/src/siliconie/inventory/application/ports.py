@@ -8,8 +8,8 @@ from datetime import datetime, timezone
 from siliconie.kernel import Conflict, Context, Contract, Invalid, Mode, NotEntitled, contract, registry
 
 from ..domain.errors import Refused, Rejected
-from ..domain.repositories import (Batches, Categories, Deliverables, Fields, Grants, Inventories, Items, Keys,
-                                   Movements, Prices, Reservations, Variants)
+from ..domain.repositories import (Batches, Bookings, Categories, Deliverables, Fields, Grants, Inventories, Items,
+                                   Keys, Movements, Prices, Reservations, Variants)
 
 
 @contract
@@ -26,6 +26,7 @@ class Store(Contract):
     movements: Movements
     batches: Batches
     reservations: Reservations
+    bookings: Bookings
     deliverables: Deliverables
     keys: Keys
     grants: Grants

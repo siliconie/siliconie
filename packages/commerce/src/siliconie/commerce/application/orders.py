@@ -118,7 +118,7 @@ def _place(ctx: Context, place: UUID, cart: list[e.CartLine], key: str, choice: 
                                      offer_type=c.offer_type, item_id=info["item"], title=info["title"],
                                      kind=info["kind"], fulfilment=kind, quantity=c.quantity, unit_price=price,
                                      total=rules.money(price * c.quantity), options=dict(info["options"] or {}),
-                                     position=i))
+                                     position=i, detail={"scheduled_at": c.slot.isoformat()} if c.slot else {}))
         if len(currencies) > 1:
             raise Conflict(code="mixed_currencies")
         order.currency = currencies.pop()
@@ -155,7 +155,8 @@ def _by_type(lines: list[e.OrderLine]) -> dict[str, list[dict[str, Any]]]:
     """The lines by offer type, as the offer hooks take them."""
     out: dict[str, list[dict[str, Any]]] = {}
     for x in lines:
-        out.setdefault(x.offer_type, []).append({"offer": x.offer_id, "quantity": x.quantity})
+        out.setdefault(x.offer_type, []).append({"offer": x.offer_id, "quantity": x.quantity,
+                                                 "slot": (x.detail or {}).get("scheduled_at")})
     return out
 
 

@@ -240,6 +240,36 @@ class Selling(Base):
         self.manage("commerce.line.step", {"id": line, "action": "complete"})
         self.assertEqual(self.order(order)["status"], "fulfilled")
 
+    def test_a_service_s_slot_is_chosen_held_and_booked_once_paid(self):
+        every_day = [{"days": [0, 1, 2, 3, 4, 5, 6], "from": "09:00", "to": "17:00"}]
+        item = self.item(title="Massage", kind="service", base_price="20000", tracked=False,
+                         details={"duration_minutes": 60, "capacity": 1, "hours": every_day})
+        slot = self.call("inventory.public.slots", {"item": item["id"], "days": 2})["items"][-1]["starts_at"]
+        with self.assertRaises(Invalid) as caught:
+            self.mine("commerce.cart.add", {"variant": self.variant(item)})
+        self.assertEqual(caught.exception.fields, {"slot": "required"})
+        cart = self.mine("commerce.cart.add", {"variant": self.variant(item), "slot": slot})
+        from datetime import datetime
+
+        at = datetime.fromisoformat(slot)
+        self.assertEqual(datetime.fromisoformat(cart["places"][0]["lines"][0]["slot"]), at)
+        order = self.mine("commerce.checkout", {"key": "s1"})["orders"][0]
+        line = self.order(order)["lines"][0]
+        self.assertEqual(datetime.fromisoformat(line["detail"]["scheduled_at"]), at)
+        left = {x["starts_at"]: x["left"] for x in self.call("inventory.public.slots", {"item": item["id"],
+                                                                                        "days": 2})["items"]}
+        self.assertEqual(left[slot], "0")  # held while it is paid for
+        self.pay(order)
+        booked = self.manage("inventory.booking.list", {"first": slot[:10]})["items"]
+        self.assertEqual([(b["title"], b["status"]) for b in booked], [("Massage", "booked")])
+        self.mine("commerce.cart.add", {"variant": self.variant(item), "slot": slot})
+        with self.assertRaises(Conflict) as caught:
+            self.mine("commerce.checkout", {"key": "s2"})
+        self.assertEqual(caught.exception.code, "slot_full")
+        soda = self.item()
+        with self.assertRaises(Invalid):
+            self.mine("commerce.cart.add", {"variant": self.variant(soda), "slot": slot})
+
     def test_an_unpaid_order_runs_out_and_lets_its_stock_go(self):
         soda = self.item()
         order = self.buy(soda)[0]

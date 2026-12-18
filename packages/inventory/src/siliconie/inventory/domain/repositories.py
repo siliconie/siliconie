@@ -6,8 +6,8 @@ from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
-from .entities import (Batch, Category, Deliverable, Field, Grant, Inventory, Item, Key, Movement, PriceChange,
-                       Reservation, Variant)
+from .entities import (Batch, Booking, Category, Deliverable, Field, Grant, Inventory, Item, Key, Movement,
+                       PriceChange, Reservation, Variant)
 
 
 class Inventories(Protocol):
@@ -101,6 +101,16 @@ class Batches(Protocol):
     def find(self, variant_id: UUID, lot: str) -> Batch | None: ...
     def expiring(self, container_id: UUID, on_or_before: date) -> list[Batch]:
         """With stock left, soonest first, expired ones too."""
+
+
+class Bookings(Protocol):
+    def add(self, x: Booking) -> None: ...
+    def save(self, x: Booking) -> None: ...
+    def of(self, container_id: UUID, reference: str) -> list[Booking]: ...
+    def taken(self, item_id: UUID, start: datetime, end: datetime, at: datetime) -> list[Booking]:
+        """Held (not yet run out) or booked, starting from ``start`` to before ``end``."""
+    def between(self, container_id: UUID, start: datetime, end: datetime) -> list[Booking]:
+        """Booked, by start."""
 
 
 class Reservations(Protocol):

@@ -19,7 +19,7 @@ from uuid import UUID
 
 from siliconie.kernel import Context
 
-from ..application import digital, stock
+from ..application import bookings, digital, stock
 from ..application.ports import store
 from ..domain import entities as e
 from . import shapes
@@ -58,7 +58,8 @@ def variant(variant_id: UUID) -> dict[str, Any] | None:
         return None
     return {**shapes.variant(v, item, stock=False), "item": item.id, "title": item.title, "kind": item.kind,
             "status": item.status, "place": item.container_id, "tracked": item.tracked,
-            "available": None if not item.tracked else str(v.available)}
+            "available": None if not item.tracked else str(v.available), "bookable": bookings.bookable(item),
+            "cover": item.pictures[0] if item.pictures else None}
 
 
 def available(variant_ids: list[UUID]) -> dict[UUID, bool]:
@@ -121,3 +122,23 @@ def revoke(there: Context, reference: str) -> int:
     """Take back the digital goods a sale handed over, such as after a refund."""
     return digital.revoke(there, reference)
 
+
+
+def book(there: Context, variant_id: UUID, starts_at: Any, quantity: Any, reference: str, person: UUID | None,
+         minutes: int = 30) -> dict[str, Any]:
+    """Hold a bookable service's slot (``starts_at``, an ISO time with its offset) for ``reference`` while it is paid
+    for. Refused with ``slot_not_offered`` or ``slot_full``. Once per reference and variant."""
+    from decimal import Decimal
+
+    return shapes.booking(bookings.hold(there, variant_id, starts_at, Decimal(str(quantity)), reference, person,
+                                        minutes))
+
+
+def confirm_bookings(there: Context, reference: str) -> int:
+    """What ``reference`` holds was paid for: its slots are booked."""
+    return len(bookings.confirm(there, reference))
+
+
+def release_bookings(there: Context, reference: str) -> int:
+    """Let go of the slots ``reference`` holds, and free those it booked (such as for an order called off)."""
+    return len(bookings.release(there, reference)) + len(bookings.cancel(there, reference))

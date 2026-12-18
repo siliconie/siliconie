@@ -438,6 +438,79 @@ class Digital(Base):
             self.assertEqual(personal.export(ctx, self.asha.id)["grants"], [])
 
 
+class Extras(Base):
+    def test_a_place_begins_from_a_starter_catalogue_once(self):
+        listed = {x["code"]: x for x in self.manage("inventory.starter.list")["items"]}
+        self.assertIn("pharmacy", listed)
+        done = self.manage("inventory.starter.apply", {"code": "pharmacy"})
+        self.assertEqual((done["fields"], done["items"], done["skipped"], done["errors"]),
+                         (2, listed["pharmacy"]["items"], 0, []))
+        items = self.manage("inventory.item.list")["items"]
+        self.assertTrue(all(i["status"] == "draft" for i in items))
+        cats = {c["name"] for c in self.manage("inventory.category.list")["items"]}
+        self.assertTrue({"Medicines", "Pain relief", "First aid"} <= cats)
+        again = self.manage("inventory.starter.apply", {"code": "pharmacy"})
+        self.assertEqual((again["fields"], again["items"], again["skipped"]), (0, 0, listed["pharmacy"]["items"]))
+        with self.assertRaises(NotFound):
+            self.manage("inventory.starter.apply", {"code": "spaceport"})
+
+    def test_a_variant_shows_its_own_picture(self):
+        picture = self.upload("inventory.picture.upload")
+        item = self.item(title="Cap", options=[{"name": "size", "values": ["S", "L"]}],
+                         variants=[{"options": {"size": "S"}, "base_price": "5000"},
+                                   {"options": {"size": "L"}, "base_price": "5000"}])
+        small = item["variants"][0]
+        changed = self.manage("inventory.variant.update", {"id": small["id"], "picture": picture})
+        self.assertEqual(changed["variants"][0]["picture"], picture)
+        with self.assertRaises(Invalid):
+            self.manage("inventory.variant.update", {"id": small["id"],
+                                                     "picture": "00000000-0000-0000-0000-000000000000"})
+        cleared = self.manage("inventory.variant.update", {"id": small["id"], "picture": ""})
+        self.assertIsNone(cleared["variants"][0]["picture"])
+
+    def test_a_service_is_booked_by_the_slot_up_to_its_capacity(self):
+        from datetime import datetime, timezone as tz
+        from unittest import mock
+
+        with self.assertRaises(Invalid):
+            self.item(title="Bad", kind="service", details={"hours": [{"days": [7], "from": "09:00", "to": "10:00"}]})
+        with self.assertRaises(Invalid):
+            self.item(title="Bad", kind="service", details={"hours": [{"days": [0], "from": "10:00", "to": "09:00"}]})
+        cut = self.item(title="Haircut", kind="service", details={
+            "duration_minutes": 60, "capacity": 2, "hours": [{"days": [0], "from": "09:00", "to": "11:00"}]})
+        self.manage("inventory.item.publish", {"id": cut["id"]})
+        variant = cut["variants"][0]["id"]
+        monday = datetime(2027, 1, 4, 5, 0, tzinfo=tz.utc)  # 08:00 in Dar es Salaam
+        with mock.patch("siliconie.inventory.application.bookings.now", return_value=monday):
+            found = self.call("inventory.public.slots", {"item": cut["id"], "days": 1})
+            self.assertEqual(found["time_zone"], "Africa/Dar_es_Salaam")
+            self.assertEqual([(x["starts_at"][11:16], x["left"]) for x in found["items"]],
+                             [("09:00", "2"), ("10:00", "2")])
+            nine = found["items"][0]["starts_at"]
+            with self.there() as ctx:
+                inventory.book(ctx, variant, nine, 1, "order:a", self.boss.id)
+                inventory.book(ctx, variant, nine, 1, "order:a", self.boss.id)  # the same hold
+                inventory.book(ctx, variant, nine, 1, "order:b", None)
+                with self.assertRaises(Conflict) as full:
+                    inventory.book(ctx, variant, nine, 1, "order:c", None)
+                with self.assertRaises(Conflict) as off:
+                    inventory.book(ctx, variant, "2027-01-04T09:30:00+03:00", 1, "order:d", None)
+                self.assertEqual(inventory.confirm_bookings(ctx, "order:a"), 1)
+            self.assertEqual((full.exception.code, off.exception.code), ("slot_full", "slot_not_offered"))
+            left = self.call("inventory.public.slots", {"item": cut["id"], "days": 1})["items"]
+            self.assertEqual(left[0]["left"], "0")
+            booked = self.manage("inventory.booking.list", {"first": "2027-01-04"})["items"]
+            self.assertEqual([(b["title"], b["status"]) for b in booked], [("Haircut", "booked")])
+        later = datetime(2027, 1, 4, 5, 40, tzinfo=tz.utc)  # order:b's hold has run out
+        with mock.patch("siliconie.inventory.application.bookings.now", return_value=later):
+            left = self.call("inventory.public.slots", {"item": cut["id"], "days": 1})["items"]
+            self.assertEqual(left[0]["left"], "1")
+            with self.there() as ctx:
+                self.assertEqual(inventory.release_bookings(ctx, "order:a"), 1)
+            left = self.call("inventory.public.slots", {"item": cut["id"], "days": 1})["items"]
+            self.assertEqual(left[0]["left"], "2")
+
+
 class Licence(Base):
     def test_a_place_without_the_licence_cannot_make_items(self):
         from siliconie.kernel import NotEntitled

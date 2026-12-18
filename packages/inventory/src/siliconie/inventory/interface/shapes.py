@@ -42,7 +42,8 @@ def variant(v: e.Variant, item: e.Item, *, costs: bool = False, stock: bool = Tr
     out = {"id": v.id, "options": v.options, "sku": v.sku, "barcode": v.barcode, "default": v.default,
            "active": v.active, "position": v.position, "base_price": money(v.base_price),
            "discount_percent": str(v.discount_percent), "tax_rate": str(v.tax_rate),
-           "transport": money(v.transport), "price": money(v.price), "currency": item.currency}
+           "transport": money(v.transport), "price": money(v.price), "currency": item.currency,
+           "picture": v.picture or None}
     if stock and item.tracked:
         out.update({"on_hand": qty(v.on_hand), "reserved": qty(v.reserved), "available": qty(v.available),
                     "reorder_level": qty(v.reorder_level), "level": rules.level(v.on_hand, v.reorder_level)})
@@ -116,3 +117,8 @@ def grant(g: e.Grant, item_: e.Item | None, d: e.Deliverable | None) -> dict[str
     return {"id": g.id, "item": g.item_id, "title": item_.title if item_ else "", "place": g.container_id,
             "kind": d.kind if d else e.KEYS, "label": d.label if d else "", "downloads": g.downloads,
             "downloads_allowed": d.downloads if d else None, "expires_at": g.expires_at, "at": g.created_at}
+
+
+def booking(b: e.Booking) -> dict[str, Any]:
+    return {"id": b.id, "item": b.item_id, "variant": b.variant_id, "starts_at": b.starts_at, "ends_at": b.ends_at,
+            "quantity": qty(b.quantity), "reference": b.reference, "person": b.person, "status": b.status}

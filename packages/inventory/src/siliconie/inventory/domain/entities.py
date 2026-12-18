@@ -42,6 +42,7 @@ ADDING = (OPENING, RECEIPT, SALE_VOID, RETURN, TRANSFER_IN)  # always add
 TAKING = (SALE, WASTE, TRANSFER_OUT)  # always take
 
 HELD, COMMITTED, RELEASED = "held", "committed", "released"
+BOOKED = "booked"  # a service slot paid for
 
 FILE, LINK, KEYS = "file", "link", "keys"
 DELIVERABLE_KINDS = (FILE, LINK, KEYS)
@@ -143,6 +144,7 @@ class Variant:
     reserved: Decimal = ZERO
     reorder_level: Decimal | None = None
     alerted: str = OK  # the last level announced, so low and out are told once per crossing
+    picture: str = ""  # a stored file id: how this variant looks (the item's pictures show otherwise)
 
     @property
     def available(self) -> Decimal:
@@ -188,6 +190,25 @@ class Batch:
     lot: str
     expiry_date: date | None = None
     on_hand: Decimal = ZERO
+    created_at: datetime | None = None
+
+
+@dataclass
+class Booking:
+    """A service's slot held while the buyer pays (``held`` until ``expires_at``), then ``booked``; ``released``
+    when it was let go or cancelled."""
+
+    id: UUID
+    container_id: UUID
+    item_id: UUID
+    variant_id: UUID
+    starts_at: datetime
+    ends_at: datetime
+    quantity: Decimal
+    reference: str  # what holds it, such as an order
+    person: UUID | None = None
+    status: str = HELD
+    expires_at: datetime | None = None
     created_at: datetime | None = None
 
 

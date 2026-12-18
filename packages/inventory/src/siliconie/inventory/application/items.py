@@ -25,7 +25,8 @@ PICTURE_LIMITS = (10, ["image/*"])
 PRICE_FIELDS = ("base_price", "discount_percent", "tax_rate", "transport")
 ITEM_FIELDS = ("title", "kind", "inventory", "category", "description", "currency", "pictures", "tags", "brand",
                "unit", "attributes", "options", "tracked", "batches", "components", "details")
-VARIANT_FIELDS = ("options", "sku", "barcode", *PRICE_FIELDS, "cost", "active", "position", "reorder_level")
+VARIANT_FIELDS = ("options", "sku", "barcode", *PRICE_FIELDS, "cost", "active", "position", "reorder_level",
+                  "picture")
 
 
 def find(ctx: Context, item_id: UUID) -> e.Item:
@@ -186,6 +187,11 @@ def _set_variant(ctx: Context, item: e.Item, v: e.Variant, given: dict[str, Any]
             r = given["reorder_level"]
             v.reorder_level = None if r in (None, "") else rules.quantity(r, f"{field}reorder_level",
                                                                           allow_zero=True)
+    if "picture" in given:
+        try:
+            v.picture = (_pictures(ctx, [given["picture"]]) if given["picture"] else [""])[0]
+        except Invalid:
+            raise Invalid(fields={f"{field}picture": "not_found"}) from None
     if given.get("active") is not None:
         v.active = bool(given["active"])
     if given.get("position") is not None:
@@ -527,3 +533,26 @@ def export_rows(ctx: Context, inventory_id: UUID | None, costs: bool) -> list[di
                 row["cost"] = "" if v.cost is None else str(v.cost)
             out.append(row)
     return out
+
+
+def apply_starter(ctx: Context, code: str, inventory_id: UUID | None) -> dict[str, Any]:
+    """Begin from a starter catalogue: make its extra fields and categories, and its items as drafts, leaving
+    out what the place already has (a field by its key, an item by its title). Answers what was made."""
+    from ..domain import starters
+
+    found = starters.STARTERS.get(str(code or ""))
+    if found is None:
+        raise NotFound(code="starter_not_found")
+    require_entitled(ctx)
+    have = {f.key for f in catalogue.fields(ctx)}
+    made_fields = 0
+    for f in found["fields"]:
+        if f["key"] not in have:
+            catalogue.create_field(ctx, f)
+            made_fields += 1
+    inv = catalogue.inventory(ctx, inventory_id)
+    titles = {it.title.strip().lower() for it in store().items.all_of(ctx.container.id, inv.id)}
+    rows = [r for r in found["rows"] if r["title"].strip().lower() not in titles]
+    done = import_rows(ctx, rows, inv.id, "skip")
+    return {"fields": made_fields, "items": done["made"], "skipped": len(found["rows"]) - len(rows),
+            "errors": done["errors"]}

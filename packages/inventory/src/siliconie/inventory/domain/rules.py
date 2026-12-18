@@ -175,8 +175,8 @@ def variant_options(declared: Sequence[Mapping[str, Any]], given: Any, field: st
 
 def details(item_kind: str, value: Any) -> dict[str, Any]:
     """The kind's own parts. Physical: ``weight_grams``, ``length_cm``, ``width_cm``, ``height_cm``. Service:
-    ``duration_minutes``, ``capacity`` (how many at a time) and ``where`` (``on_site``, ``at_customer`` or
-    ``online``). Digital and other kinds keep none."""
+    ``duration_minutes``, ``capacity`` (how many at a time), ``where`` (``on_site``, ``at_customer`` or
+    ``online``) and ``hours`` (when it is booked: see ``hours``). Digital and other kinds keep none."""
     value = value or {}
     if not isinstance(value, Mapping):
         raise Rejected("details", "invalid")
@@ -194,6 +194,10 @@ def details(item_kind: str, value: Any) -> dict[str, Any]:
             if raw:
                 out["where"] = raw
             continue
+        if key == "hours" and item_kind == e.SERVICE:
+            if raw:
+                out["hours"] = hours(raw)
+            continue
         if key not in allowed:
             raise Rejected(f"details.{key}", "not_a_field")
         if raw in (None, ""):
@@ -203,6 +207,35 @@ def details(item_kind: str, value: Any) -> dict[str, Any]:
         if number != number.to_integral_value() or not (low <= number <= high):
             raise Rejected(f"details.{key}", "invalid")
         out[key] = int(number)
+    return out
+
+
+_TIME = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+
+
+def minutes_of(hhmm: str) -> int:
+    hh, mm = hhmm.split(":")
+    return int(hh) * 60 + int(mm)
+
+
+def hours(value: Any) -> list[dict[str, Any]]:
+    """When a service is booked, in the place's time zone: up to 14 windows such as
+    ``{"days": [0, 1, 2, 3, 4], "from": "09:00", "to": "17:00"}`` (days 0 Monday to 6 Sunday). A service with
+    hours is bought for one of its slots, each ``duration_minutes`` long from the start of a window."""
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or len(value) > 14:
+        raise Rejected("details.hours", "invalid")
+    out = []
+    for w in value:
+        if not isinstance(w, Mapping):
+            raise Rejected("details.hours", "invalid")
+        days = w.get("days")
+        start, end = str(w.get("from") or ""), str(w.get("to") or "")
+        if (not isinstance(days, Sequence) or isinstance(days, (str, bytes)) or not days
+                or any(isinstance(d, bool) or not isinstance(d, int) or not 0 <= d <= 6 for d in days)):
+            raise Rejected("details.hours", "invalid_days")
+        if not _TIME.match(start) or not _TIME.match(end) or minutes_of(start) >= minutes_of(end):
+            raise Rejected("details.hours", "invalid_opening_hours")
+        out.append({"days": sorted(set(days)), "from": start, "to": end})
     return out
 
 
