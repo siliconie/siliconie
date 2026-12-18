@@ -322,7 +322,11 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
      (`warehouse.stock.mine`) and ask for releases, which reserve the goods until dispatched (maybe with a
      charge) or cancelled. Goods received with a declaration not yet cleared stay in a bonded location, held,
      until `customs.declaration.cleared`.
-6. Make commerce sell any `offer` (inventory item, plan, ticket, booking), not only inventory items.
+6. ~~Make commerce sell any `offer`~~ (done, commerce 0.1.4): `commerce.offer` is a contract on a type; inventory
+   variants and subscription plans implement it (`subscriptions.plan` through an integration), so the cart takes
+   `offer_type` and `offer`. A plan bought is paid as credit and starts the buyer's subscription; plans cannot be
+   sent back. Surfacing lists public, paid, active plans like items (their `action` names the offer). A ticket
+   or other offer only needs its package to implement `commerce.offer`.
 
 ## 7. Known gaps
 
@@ -349,10 +353,16 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
   Riders share where they are from their Deliveries page (`logistics.delivery.here`, every 20 seconds while the
   page is open); the company sees its riders on a map (`logistics.rider.where`, asked every 15 seconds) and a
   recipient sees their parcel's rider. Someone sent a parcel by hand adds it to "Your parcels" with its tracking
-  code and the code for the door. Still open: a rate's
-  surcharges apply to every job (no per-parcel extras); the Documents tab has not been tried.
+  code and the code for the door. A rate's surcharge may be `optional` (an extra such as Fragile, pricing 0.1.1):
+  it is charged only when a quote or parcel asks for it (`extras`). Still open: Alpha Logistics has no screen to
+  mark a surcharge optional or to choose extras when sending; the Documents tab has not been tried.
 - Commerce: refunds go back online (an order's or a return's), and invoices show what went back.
-- Inventory: no catalogue templates, no picture per variant, no booking slots for services.
-- Surfacing: subscription plans and PayLink requests can't be listed yet.
-- Small UI items: removing someone from a group has no confirmation; a Pay For Me request's page doesn't show
-  shares still collecting and has no "call off" button for the requester.
+- Inventory (0.1.6): starter catalogues (`inventory.starter.list` / `.apply`), a picture per variant, and
+  services with opening hours booked by the slot (`inventory.public.slots`, `inventory.booking.list`, the place's
+  `inventory.time_zone`); commerce takes the slot in the cart, holds it while the order is paid for and books it
+  once paid. Alpha Market books slots and sells plans from listings. Still open: no screen yet applies a starter
+  catalogue, sets a variant's picture or lists the day's bookings; the market does not show variant pictures.
+- Surfacing: PayLink requests can't be listed yet (plans can).
+- The small UI items are done: Alpha Chat asks before removing someone from a group; a Pay For Me request's page
+  lists shares still collecting and lets its requester call it off (paylink 0.1.9). The signed-in parts were not
+  tried in a browser (adding to the cart, paying, removing someone, calling off); the backend tests cover them.
