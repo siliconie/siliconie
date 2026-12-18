@@ -49,6 +49,7 @@ class Shipment(models.Model):
     code_required = models.BooleanField(default=True)
     proof = models.JSONField(default=dict, blank=True)
     note = models.CharField(max_length=500, blank=True, default="")
+    extras = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(null=True)
     updated_at = models.DateTimeField(null=True)
     delivered_at = models.DateTimeField(null=True)

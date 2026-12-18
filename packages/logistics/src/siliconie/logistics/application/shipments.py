@@ -125,9 +125,16 @@ def send(ctx: Context, given: dict[str, Any], *, source_type: str = "", source_i
             raise NotFound(code="carrier_not_found")
     else:
         carrier = carrier_for(place)
+    asked = given.get("extras") or []
+    if not isinstance(asked, list) or len(asked) > 10:
+        raise Invalid(fields={"extras": "invalid"})
     if not ship.fee and carrier is not None:
-        priced = quote(place, ship.destination, ship.weight_grams, ship.value, ship.currency)
+        priced = quote(place, ship.destination, ship.weight_grams, ship.value, ship.currency, asked)
         ship.fee = priced["fee"] if priced else e.ZERO
+        ship.extras = priced["chosen"] if priced else []
+    elif asked:
+        with refusals():
+            ship.extras = [rules.text(a, "extras", 60, required=True) for a in asked]
     s.shipments.add(ship)
     _offer(ctx, ship, carrier)
     return ship

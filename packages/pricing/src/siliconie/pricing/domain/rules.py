@@ -62,7 +62,9 @@ def eta_days(value: Any) -> int | None:
 
 
 def surcharges(values: Any) -> list[dict[str, Any]]:
-    """``[{"label": "Fragile", "amount": "1000"}, {"label": "Night", "percent": "20"}]``."""
+    """``[{"label": "Fuel", "amount": "1000"}, {"label": "Express", "percent": "20", "optional": true}]``: an
+    optional surcharge is an extra charged only for a job that asks for it by its label (such as fragile goods or
+    express delivery); the others are charged on every job."""
     if values in (None, ""):
         return []
     if not isinstance(values, list) or len(values) > MAX_SURCHARGES:
@@ -78,13 +80,32 @@ def surcharges(values: Any) -> list[dict[str, Any]]:
         number = money(v[key], "surcharges")
         if key == "percent" and number > 1000:
             raise Rejected("surcharges", "invalid_surcharge")
-        found.append({"label": label, key: str(number)})
+        if label.lower() in {f["label"].lower() for f in found}:
+            raise Rejected("surcharges", "invalid_surcharge")
+        found.append({"label": label, key: str(number), **({"optional": True} if v.get("optional") else {})})
     return found
 
 
-def price(rate: e.Rate, weight_grams: int = 0, value: Decimal = e.ZERO, distance_km: float | None = None
-          ) -> tuple[Decimal, list[dict[str, str]]]:
-    """What the rate charges, and the lines it is made of."""
+def extras(rate: e.Rate, asked: Any) -> list[str]:
+    """The optional surcharges asked for, by the rate's own labels. Refused naming one it does not offer."""
+    if asked in (None, ""):
+        return []
+    if not isinstance(asked, (list, tuple)) or len(asked) > MAX_SURCHARGES:
+        raise Rejected("extras", "invalid")
+    offered = {s["label"].lower(): s["label"] for s in rate.surcharges if s.get("optional")}
+    out = []
+    for a in asked:
+        found = offered.get(str(a).strip().lower())
+        if found is None:
+            raise Rejected("extras", "extra_not_offered")
+        if found not in out:
+            out.append(found)
+    return out
+
+
+def price(rate: e.Rate, weight_grams: int = 0, value: Decimal = e.ZERO, distance_km: float | None = None,
+          extras: list[str] | tuple[str, ...] = ()) -> tuple[Decimal, list[dict[str, str]]]:
+    """What the rate charges, and the lines it is made of. Optional surcharges count only when in ``extras``."""
     if rate.free_over is not None and value >= rate.free_over:
         return e.ZERO, [{"label": "free", "amount": "0.00"}]
     lines: list[tuple[str, Decimal]] = [("base", rate.base)]
@@ -95,6 +116,8 @@ def price(rate: e.Rate, weight_grams: int = 0, value: Decimal = e.ZERO, distance
         lines.append(("distance", rate.per_km * Decimal(str(round(max(distance_km, 0.0), 1)))))
     subtotal = sum((a for _, a in lines), e.ZERO)
     for s in rate.surcharges:
+        if s.get("optional") and s["label"] not in extras:
+            continue
         amount = Decimal(s["amount"]) if "amount" in s else subtotal * Decimal(s["percent"]) / 100
         lines.append((s["label"], amount))
     total = sum((a for _, a in lines), e.ZERO)

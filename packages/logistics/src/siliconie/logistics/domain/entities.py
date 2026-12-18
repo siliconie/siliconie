@@ -57,6 +57,7 @@ class Zone:
     free_over: Decimal | None = None  # orders worth this much or more are delivered free
     eta_days: int | None = None
     active: bool = True
+    surcharges: list[dict[str, Any]] = field(default_factory=list)  # optional ones are extras a parcel asks for
 
 
 @dataclass
@@ -109,6 +110,7 @@ class Shipment:
     code_required: bool = True
     proof: dict[str, Any] = field(default_factory=dict)  # received by, note, file
     note: str = ""
+    extras: list[str] = field(default_factory=list)  # optional surcharges charged, such as "Fragile"
     created_at: datetime | None = None
     updated_at: datetime | None = None
     delivered_at: datetime | None = None

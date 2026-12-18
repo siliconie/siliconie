@@ -112,6 +112,22 @@ class OwnRiders(Base):
         self.assertEqual([x["status"] for x in done["steps"]], ["unassigned", "assigned", "picked_up", "delivered"])
         self.assertEqual(self.call("logistics.delivery.mine", token=rider_token)["items"], [])
 
+    def test_a_parcel_asks_for_the_carrier_s_extras_and_pays_only_for_those(self):
+        zone = self.manage("logistics.zone.create", {
+            "name": "Arusha", "regions": ["Arusha"], "fee": "3000", "per_kg": "500", "eta_days": 1,
+            "surcharges": [{"label": "Fragile", "amount": "1500", "optional": True},
+                           {"label": "Fuel", "amount": "200"}]})
+        self.assertEqual([x["label"] for x in zone["surcharges"]], ["Fragile", "Fuel"])
+        plain = self.send()
+        self.assertEqual((plain["fee"], plain["extras"]), ("4200.00", []))  # 3000 + 2 kg x 500 + fuel
+        careful = self.send(extras=["fragile"])
+        self.assertEqual((careful["fee"], careful["extras"]), ("5700.00", ["Fragile"]))
+        with self.assertRaises(Invalid) as caught:
+            self.send(extras=["Helicopter"])
+        self.assertEqual(caught.exception.fields, {"extras": "extra_not_offered"})
+        with self.assertRaises(Invalid):
+            self.manage("logistics.zone.update", {"id": zone["id"], "surcharges": [{"label": "Bad"}]})
+
     def test_the_rider_says_where_it_is_and_the_recipient_and_shop_see_it(self):
         self.zones()
         rider, rider_token = self.rider()

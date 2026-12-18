@@ -11,6 +11,7 @@ from siliconie.kernel import NotFound, new_id
 
 from ..domain import entities as e
 from ..domain import rules
+from ..domain.errors import Rejected
 from .ports import as_uuid, now, refusals, store
 
 
@@ -72,7 +73,7 @@ def of_place(place: UUID, service: str = "") -> list[e.Rate]:
 
 
 def quote(place: UUID, service: str, to: dict[str, Any], *, weight_grams: int = 0, value: Decimal = e.ZERO,
-          currency: str = "", distance_km: float | None = None) -> dict[str, Any] | None:
+          currency: str = "", distance_km: float | None = None, extras: Any = None) -> dict[str, Any] | None:
     """What the place charges for the service to an address: the active rates whose area fits it most closely (a
     circle round a point before a district, a district before a whole region), and the cheapest of those. None
     when no rate covers the address."""
@@ -81,7 +82,22 @@ def quote(place: UUID, service: str, to: dict[str, Any], *, weight_grams: int = 
     best = max((fit for fit, _ in fits), default=geo.NONE)
     if best == geo.NONE:
         return None
-    priced = [(rules.price(r, weight_grams, value, distance_km), r) for fit, r in fits if fit == best]
+    fits = [r for fit, r in fits if fit == best]
+    asked = [str(a) for a in extras] if isinstance(extras, (list, tuple)) else extras
+    with refusals():
+        if asked:  # rates that cannot add an extra asked for are left out, unless none can
+            able = [r for r in fits if _offers(r, asked)]
+            fits = able or fits
+        priced = [(rules.price(r, weight_grams, value, distance_km, rules.extras(r, asked)), r) for r in fits]
     (fee, lines), rate = min(priced, key=lambda x: (x[0][0], str(x[1].id)))
     return {"rate": rate.id, "name": rate.name, "fee": fee, "currency": rate.currency, "eta_days": rate.eta_days,
-            "lines": lines}
+            "lines": lines, "extras": [s["label"] for s in rate.surcharges if s.get("optional")],
+            "chosen": rules.extras(rate, asked)}
+
+
+def _offers(rate: e.Rate, asked: Any) -> bool:
+    try:
+        rules.extras(rate, asked)
+        return True
+    except Rejected:
+        return False

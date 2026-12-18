@@ -23,7 +23,7 @@ def carrier(c: e.Carrier) -> dict[str, Any]:
 def zone(z: e.Zone) -> dict[str, Any]:
     return {"id": z.id, "name": z.name, "regions": z.regions, "districts": z.districts, "currency": z.currency,
             "fee": money(z.fee), "per_kg": money(z.per_kg), "free_over": money(z.free_over),
-            "eta_days": z.eta_days, "active": z.active}
+            "eta_days": z.eta_days, "active": z.active, "surcharges": z.surcharges}
 
 
 def driver(d: e.Driver) -> dict[str, Any]:
@@ -53,7 +53,7 @@ def shipment(s: e.Shipment, *, full: bool = False, code: bool = False) -> dict[s
            "reference": s.reference, "source_type": s.source_type or None, "origin": s.origin,
            "destination": s.destination, "recipient_name": s.recipient_name, "recipient_phone": s.recipient_phone,
            "items": s.items, "weight_grams": s.weight_grams, "value": money(s.value), "currency": s.currency,
-           "fee": money(s.fee), "collect": money(s.collect),
+           "fee": money(s.fee), "collect": money(s.collect), "extras": s.extras,
            "code_required": s.code_required, "proof": s.proof, "note": s.note,
            "created_at": s.created_at, "delivered_at": s.delivered_at}
     if full:

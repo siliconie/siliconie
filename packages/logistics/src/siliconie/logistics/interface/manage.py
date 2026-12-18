@@ -48,6 +48,7 @@ class Send:
     origin: dict[str, Any] = field(default_factory=dict)
     carrier: str = ""  # a listed carrier's place, "pool", or empty for the place's own carrier
     code_required: bool = True
+    extras: list[str] = field(default_factory=list)  # the carrier's extras wanted, such as "Fragile"
 
 
 @command("logistics.shipment.send", permission=SHIP, audiences=MANAGE)
@@ -144,6 +145,7 @@ class ZoneInput:
     per_kg: str = "0"
     free_over: str = ""
     eta_days: int | None = None
+    surcharges: list[dict[str, Any]] = field(default_factory=list)  # [{"label", "amount"|"percent", "optional"}]
 
 
 @command("logistics.zone.create", permission=DISPATCH, audiences=MANAGE)
@@ -165,6 +167,7 @@ class ZoneChange:
     free_over: str | None = None
     eta_days: int | None = None
     active: bool | None = None
+    surcharges: list[dict[str, Any]] | None = None
 
 
 @command("logistics.zone.update", permission=DISPATCH, audiences=MANAGE)

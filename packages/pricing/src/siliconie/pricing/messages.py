@@ -6,6 +6,7 @@ MESSAGES = {
 }
 
 FIELD_MESSAGES = {
+    "extra_not_offered": _("This rate does not offer that extra."),
     "invalid_service": _("Name the service with lower-case words joined by dots, such as logistics.delivery."),
     "invalid_surcharge": _("A surcharge has a label and either an amount or a percent."),
 }

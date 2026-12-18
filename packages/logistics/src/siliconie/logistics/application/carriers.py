@@ -72,6 +72,8 @@ def _zone_fields(z: e.Zone, given: dict[str, Any]) -> None:
         z.eta_days = None if value in (None, "") else value
     if "active" in given:
         z.active = bool(given["active"])
+    if "surcharges" in given:
+        z.surcharges = given["surcharges"] or []  # checked by pricing, which keeps the rate
     if not z.regions:
         raise Invalid(fields={"regions": "required"})
 
@@ -212,7 +214,7 @@ def carrier_for(place: UUID) -> UUID | None:
 
 
 def quote(place: UUID, to: dict[str, Any], weight_grams: int, value: Decimal,
-          currency: str) -> dict[str, Any] | None:
+          currency: str, extras: Any = None) -> dict[str, Any] | None:
     """What delivering from a shop to an address costs, through its carrier's rate card (pricing, service
     ``logistics.delivery``): None where nobody delivers."""
     from siliconie.pricing.interface import api as pricing
@@ -220,8 +222,10 @@ def quote(place: UUID, to: dict[str, Any], weight_grams: int, value: Decimal,
     carrier = carrier_for(place)
     if carrier is None:
         return None
-    found = pricing.quote(carrier, DELIVERY, to, weight_grams=weight_grams, value=value, currency=currency)
+    found = pricing.quote(carrier, DELIVERY, to, weight_grams=weight_grams, value=value, currency=currency,
+                          extras=extras)
     if found is None:
         return None
     return {"fee": found["fee"], "eta_days": found["eta_days"], "carrier": carrier, "zone": found["rate"],
-            "currency": found["currency"]}
+            "currency": found["currency"], "lines": found["lines"], "extras": found["extras"],
+            "chosen": found["chosen"]}

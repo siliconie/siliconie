@@ -43,7 +43,9 @@ def of_place(place: UUID, service: str = "") -> list[dict[str, Any]]:
 
 
 def quote(place: UUID, service: str, to: dict[str, Any], *, weight_grams: int = 0, value: Decimal = ZERO,
-          currency: str = "", distance_km: float | None = None) -> dict[str, Any] | None:
-    """The closest-fitting, cheapest rate's price for the service to an address (``fee`` a Decimal), or None."""
+          currency: str = "", distance_km: float | None = None, extras: Any = None) -> dict[str, Any] | None:
+    """The closest-fitting, cheapest rate's price for the service to an address (``fee`` a Decimal), or None.
+    ``extras`` names the optional surcharges wanted (such as ``["Fragile"]``); the answer lists the rate's
+    ``extras`` and the ``chosen`` ones. Raises Invalid when the rate does not offer one asked for."""
     return cards.quote(place, service, to, weight_grams=weight_grams, value=value, currency=currency,
-                       distance_km=distance_km)
+                       distance_km=distance_km, extras=extras)

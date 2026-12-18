@@ -92,13 +92,15 @@ class Ask:
     value: str = "0"
     currency: str = ""
     distance_km: float | None = None
+    extras: list[str] = field(default_factory=list)  # optional surcharges wanted, by label
 
 
 @query("pricing.quote", permission=READ, audiences=MANAGE)
 def quote(ctx: Context, data: Ask) -> dict[str, Any]:
     """What the place's rate card charges for a service to an address; ``found`` false when no rate covers it."""
     found = cards.quote(ctx.container.id, data.service, data.to, weight_grams=max(data.weight_grams, 0),
-                        value=Decimal(str(data.value or 0)), currency=data.currency, distance_km=data.distance_km)
+                        value=Decimal(str(data.value or 0)), currency=data.currency, distance_km=data.distance_km,
+                        extras=data.extras)
     return {"found": False} if found is None else {"found": True, **shapes.quote(found)}
 
 

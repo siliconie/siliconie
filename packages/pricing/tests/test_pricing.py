@@ -46,6 +46,21 @@ class Pricing(KernelTestCase):
         self.assertEqual(q["fee"], "7303.00")
         self.assertEqual([x["label"] for x in q["lines"]], ["base", "weight", "distance", "Fragile", "Night"])
 
+    def test_optional_surcharges_are_extras_charged_only_when_asked_for(self):
+        self.rate(surcharges=[{"label": "Fuel", "amount": "200"},
+                              {"label": "Fragile", "amount": "1000", "optional": True},
+                              {"label": "Express", "percent": "50", "optional": True}])
+        plain = self.op("pricing.quote", {"service": DELIVERY, "to": MERU})
+        self.assertEqual((plain["fee"], plain["extras"], plain["chosen"]), ("3200.00", ["Fragile", "Express"], []))
+        both = self.op("pricing.quote", {"service": DELIVERY, "to": MERU, "extras": ["fragile", "Express"]})
+        # 3000 + 200 fuel + 1000 fragile + 50% of 3000 express
+        self.assertEqual((both["fee"], both["chosen"]), ("5700.00", ["Fragile", "Express"]))
+        with self.assertRaises(Invalid) as caught:
+            self.op("pricing.quote", {"service": DELIVERY, "to": MERU, "extras": ["Helicopter"]})
+        self.assertEqual(caught.exception.fields, {"extras": "extra_not_offered"})
+        with self.assertRaises(Invalid):
+            self.rate(name="Twice", surcharges=[{"label": "A", "amount": "1"}, {"label": "a", "amount": "2"}])
+
     def test_a_minimum_and_free_above_an_amount(self):
         self.rate(base="500", minimum="2000", free_over="100000")
         q = pricing.quote(self.place.id, DELIVERY, MERU)

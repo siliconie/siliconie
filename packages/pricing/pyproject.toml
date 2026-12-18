@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-pricing"
-version = "0.1.0"
+version = "0.1.1"
 description = "Rate cards: what a service costs by area, weight, distance and value, with surcharges."
 readme = "README.md"
 license = "Apache-2.0"

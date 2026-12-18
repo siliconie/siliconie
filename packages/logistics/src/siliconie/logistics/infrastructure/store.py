@@ -76,12 +76,13 @@ def _zone(r: dict) -> e.Zone:
     return e.Zone(id=r["id"], container_id=r["place"], name=r["name"], regions=list(area.get("regions") or []),
                   districts=list(area.get("districts") or []), currency=r["currency"], fee=_money(r["base"]),
                   per_kg=_money(r["per_kg"]), free_over=_money(r["free_over"]), eta_days=r["eta_days"],
-                  active=r["active"])
+                  active=r["active"], surcharges=list(r.get("surcharges") or []))
 
 
 def _rate(z: e.Zone) -> dict:
     return {"name": z.name, "area": {"regions": z.regions, "districts": z.districts}, "currency": z.currency,
-            "base": z.fee, "per_kg": z.per_kg, "free_over": z.free_over, "eta_days": z.eta_days, "active": z.active}
+            "base": z.fee, "per_kg": z.per_kg, "free_over": z.free_over, "eta_days": z.eta_days, "active": z.active,
+            "surcharges": z.surcharges}
 
 
 class Zones:

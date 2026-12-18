@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-logistics"
-version = "0.1.8"
+version = "0.1.9"
 description = "Delivery: carriers, zones and rates, drivers, shipments offered, claimed or assigned, tracking and proof."
 readme = "README.md"
 license = "Apache-2.0"
@@ -21,7 +21,7 @@ dependencies = [
     "siliconie-tracking>=0.1.1,<0.2",
     "siliconie-assets>=0.1,<0.2",
     "siliconie-roster>=0.1,<0.2",
-    "siliconie-pricing>=0.1,<0.2",
+    "siliconie-pricing>=0.1.1,<0.2",
     "siliconie-documents>=0.1,<0.2",
     "siliconie-routing>=0.1,<0.2",
     "siliconie-settlement>=0.1,<0.2",
