@@ -62,4 +62,23 @@ class OwnershipTransferred:
     previous_owner: UUID | None
 
 
-ALL = [Granted, Revoked, Suspended, Restored, Expired, RoleChanged, OwnershipTransferred]
+
+
+@event("authority.crossing.opened")
+class CrossingOpened:
+    crossing: UUID
+    person: UUID
+    container: UUID
+    reason: str
+    until: str  # ISO time
+
+
+@event("authority.crossing.closed")
+class CrossingClosed:
+    crossing: UUID
+    person: UUID
+    container: UUID
+
+
+ALL = [Granted, Revoked, Suspended, Restored, Expired, RoleChanged, OwnershipTransferred, CrossingOpened,
+       CrossingClosed]

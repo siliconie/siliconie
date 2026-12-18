@@ -2,8 +2,11 @@
 
 For an actor in a container, the roles that count are those
   - held in this container or above it, up to the nearest isolation boundary, or
-  - held at the root by a role that crosses boundaries (platform staff); such decisions are marked as crossings,
-and only while the assignment is in its window and the actor is an active member where it is held.
+  - held at the root by a role that crosses boundaries (platform staff), while they have access open to the place
+    (``authority.crossing.open``, with a reason and for a short time); such decisions are marked as crossings and
+    audited, reads included,
+and only while the assignment is in its window and the actor is an active member where it is held. At the root
+itself a crossing role grants only the permissions it names, never its wildcard.
 
 The answer is worked out once per actor and container and kept in the kernel cache until anything it depends on
 changes (D14)."""
@@ -11,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass, field
+from dataclasses import replace as _replace
 from datetime import datetime
 from typing import Any
 from uuid import UUID
@@ -75,17 +79,32 @@ def compute(actor_id: UUID, where: ContainerRef, now: datetime) -> Access:
     current = [a for a in held if a.is_effective(now)]
     roles = store().roles.many({a.role_id for a in current})
     inside, crossing = [], []
+    windows = None
     for a in current:
         role = roles.get(a.role_id)
         if role is None or role.retired:
             continue
         if a.container_id in reach:
-            inside.append(role)
+            # staff roles act at the root by what they name; their reach into places needs an open window
+            inside.append(_replace(role, wildcard=NONE) if role.crosses_boundaries and a.container_id == platform
+                          else role)
         elif a.container_id == platform and role.crosses_boundaries:
-            crossing.append(role)
+            if windows is None:
+                windows = (store().crossings.open_for(actor_id, where.boundary, now)
+                           if crossing_required() else None)
+                if windows is not None:
+                    edges.extend(w.until for w in windows)
+            if windows is None or windows:
+                crossing.append(role)
     inside.extend(store().roles.by_code(EVERYONE_ROLE, ()))
     return Access(_held(inside), _held(crossing), member=bool(member_of & set(reach)),
                   until=min(edges) if edges else None)
+
+
+def crossing_required() -> bool:
+    """Whether platform staff need an open window to act inside places: a platform setting, on by default."""
+    platform = platform_root()
+    return platform is None or resolve("authority.crossing.required", ref(platform)) is not False
 
 
 def access(actor_id: UUID, where: ContainerRef, now: datetime) -> Access:
@@ -133,7 +152,7 @@ def decide(ctx: Any, permission: str, resource: Any = None) -> Decision | None:
     if found.inside.covers(permission, root_only=root_only):
         return Decision(True, "role", by="role:" + ",".join(found.inside.roles))
     if found.crossing.covers(permission, root_only=root_only):
-        return Decision(True, "crossing", by="crossing:" + ",".join(found.crossing.roles))
+        return Decision(True, "crossing", by="crossing:" + ",".join(found.crossing.roles), audit=True)
     if resource is not None and resource.id is not None and related(ctx, permission, resource):
         return Decision(True, "relationship", by="relationship")
     if not found.member and not found.crossing.roles:

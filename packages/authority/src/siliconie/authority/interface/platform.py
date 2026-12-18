@@ -9,7 +9,7 @@ from uuid import UUID
 
 from siliconie.kernel import Context, command, in_language, query
 
-from ..application import access, assignments, entitlements, roles
+from ..application import access, assignments, crossings, entitlements, roles
 from ..application.catalogue import by_package as catalogue_by_package
 from ..application.ports import ref, store
 from . import shapes
@@ -17,7 +17,59 @@ from . import shapes
 PLATFORM = ["platform"]
 READ, MANAGE = "authority.platform.read", "authority.platform.manage"
 ENTITLEMENTS, EXPLAIN = "authority.entitlement.manage", "authority.access.explain"
-PERMISSIONS = [READ, MANAGE, ENTITLEMENTS, EXPLAIN]
+CROSS, CROSSINGS = "authority.crossing.open", "authority.crossing.read"
+PERMISSIONS = [READ, MANAGE, ENTITLEMENTS, EXPLAIN, CROSS, CROSSINGS]
+
+
+def _names(found: list) -> dict:
+    from siliconie.identity.interface import api as identity
+
+    return identity.actors({c.person_id for c in found})
+
+
+@dataclass
+class OpenCrossing:
+    container: UUID
+    reason: str
+    minutes: int = 60
+
+
+@command("authority.crossing.open", permission=CROSS, audiences=PLATFORM)
+def open_crossing(ctx: Context, data: OpenCrossing) -> dict[str, Any]:
+    """Open access to one place for a while (at most four hours), saying why. Staff roles that reach into places
+    count there only while it is open; the place's owners are told, and every call made there is audited."""
+    found = crossings.open_(ctx, data.container, data.reason, data.minutes)
+    return shapes.crossing(found, crossings.now(), _names([found]))
+
+
+@dataclass
+class CrossingRef:
+    id: UUID
+
+
+@command("authority.crossing.close", permission=CROSS, audiences=PLATFORM)
+def close_crossing(ctx: Context, data: CrossingRef) -> dict[str, Any]:
+    """Close access opened before. Super administrators may close anyone's."""
+    anyone = access.decide(ctx, MANAGE)
+    found = crossings.close(ctx, data.id, anyone=bool(anyone and anyone.allowed))
+    return shapes.crossing(found, crossings.now(), _names([found]))
+
+
+@dataclass
+class Crossings:
+    open: bool = False  # only those open now
+    mine: bool = False  # only one's own
+    limit: int = 100
+
+
+@query("authority.crossing.list", permission=CROSSINGS, audiences=PLATFORM)
+def list_crossings(ctx: Context, data: Crossings) -> dict[str, Any]:
+    """Access staff opened to places, newest first."""
+    at = crossings.now()
+    found = store().crossings.latest(max(1, min(data.limit, 500)), open_at=at if data.open else None,
+                                     person_id=ctx.actor.id if data.mine else None)
+    names = _names(found)
+    return {"items": [shapes.crossing(c, at, names) for c in found]}
 
 
 @query("authority.platform.role.list", permission=READ, audiences=PLATFORM)
@@ -160,4 +212,5 @@ def list_permissions(ctx: Context) -> dict[str, Any]:
 
 
 OPERATIONS = [list_permissions, list_platform_roles, update_platform_role, sync_roles, list_anywhere, grant_anywhere,
-              change_anywhere, get_entitlements, set_entitlements, revoke_entitlements, explain, expire]
+              change_anywhere, get_entitlements, set_entitlements, revoke_entitlements, explain, expire,
+              open_crossing, close_crossing, list_crossings]

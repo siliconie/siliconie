@@ -10,7 +10,7 @@ from uuid import UUID
 from siliconie.kernel import Conflict, ContainerRef, Contract, Invalid, Mode, NotFound, contract, registry
 
 from ..domain.errors import Blocked, Rejected
-from ..domain.repositories import Assignments, EntitlementStore, Links, Relationships, Roles
+from ..domain.repositories import Assignments, Crossings, EntitlementStore, Links, Relationships, Roles
 
 
 @contract
@@ -25,6 +25,7 @@ class Store(Contract):
     relationships: Relationships
     links: Links
     entitlements: EntitlementStore
+    crossings: Crossings
 
 
 def store() -> Store:

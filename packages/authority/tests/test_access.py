@@ -4,7 +4,7 @@ from datetime import timedelta
 from django.core.management import call_command
 from django.utils import timezone
 
-from siliconie.kernel import Conflict, Forbidden, Invalid
+from siliconie.kernel import Conflict, Forbidden, Invalid, registry
 from siliconie.kernel.models import AuditRecord
 from siliconie.kernel.testing import LayerTests
 
@@ -21,7 +21,9 @@ class Roles(AuthorityTestCase):
         owner = Role.objects.get(code="owner", container_id__isnull=True)
         self.assertEqual(owner.wildcard, "*")
         self.assertIn("container.update", owner.permissions)
-        self.assertTrue(Role.objects.get(code="super_admin").crosses_boundaries)
+        self.assertFalse(Role.objects.get(code="super_admin").crosses_boundaries)
+        self.assertTrue(Role.objects.get(code="place_admin").crosses_boundaries)
+        self.assertTrue(Role.objects.get(code="support").crosses_boundaries)
         self.grant_command(self.person("Boss")[0], "super_admin")
         from siliconie.authority.application import roles
 
@@ -103,17 +105,63 @@ class Workspaces(AuthorityTestCase):
         self.assertEqual(mine.inside.roles, ("everyone",))
         self.assertFalse(mine.member)
 
-    def test_platform_staff_cross_boundaries_and_it_is_audited(self):
+    def test_platform_staff_reach_into_a_place_only_through_an_open_window_and_are_audited(self):
+        from siliconie.authority.models import Crossing
+
         staff, staff_token = self.person("Staff")
-        self.grant_command(staff, "super_admin")
-        roles = self.call("authority.platform.role.list", token=staff_token, audience="platform")
-        self.assertTrue(any(r["code"] == "owner" for r in roles["items"]))
+        self.grant_command(staff, "place_admin")
+        boss, boss_token = self.person("Root boss")
+        self.grant_command(boss, "super_admin")
+        # a super administrator runs the platform but does not reach into places
+        with self.assertRaises(Forbidden):
+            self.manage("container.update", {"description": "x"}, token=boss_token)
+        # nor does a place administrator before opening access
+        with self.assertRaises(Forbidden):
+            self.manage("container.update", {"description": "x"}, token=staff_token)
+        with self.assertRaises(Invalid):
+            self.call("authority.crossing.open", {"container": self.org["id"], "reason": "fix"}, token=staff_token,
+                      audience="platform")
+        with self.assertRaises(Conflict):  # a super administrator holds no role that crosses
+            self.call("authority.crossing.open", {"container": self.org["id"], "reason": "Checking a complaint"},
+                      token=boss_token, audience="platform")
+        opened = self.call("authority.crossing.open", {"container": self.org["id"], "reason": "Ticket 42: the owner "
+                                                       "asked for help", "minutes": 30}, token=staff_token,
+                           audience="platform")
+        self.assertTrue(opened["open"])
         self.manage("container.update", {"description": "Seen by staff"}, token=staff_token)
         entry = AuditRecord.objects.filter(operation="container.update").latest("at")
-        self.assertEqual(entry.decided_by, "roles:crossing:super_admin")
+        self.assertEqual(entry.decided_by, "roles:crossing:place_admin")
+        # reads inside the place are audited too, but only when staff cross
+        self.manage("authority.assignment.list", token=staff_token)
+        self.assertTrue(AuditRecord.objects.filter(operation="authority.assignment.list",
+                                                   decided_by="roles:crossing:place_admin").exists())
+        self.manage("authority.assignment.list")
+        self.assertEqual(AuditRecord.objects.filter(operation="authority.assignment.list").count(), 1)
+        # the owners see who came in and why, and are told
+        history = self.manage("authority.crossing.history")["items"]
+        self.assertEqual((history[0]["name"], history[0]["reason"]), ("Staff", "Ticket 42: the owner asked for help"))
+        # closing ends it at once
+        self.call("authority.crossing.close", {"id": opened["id"]}, token=staff_token, audience="platform")
+        with self.assertRaises(Forbidden):
+            self.manage("container.update", {"description": "again"}, token=staff_token)
+        # and a window that ran out counts no more
+        self.call("authority.crossing.open", {"container": self.org["id"], "reason": "Ticket 43: one more look"},
+                  token=staff_token, audience="platform")
+        Crossing.objects.update(until=timezone.now() - timedelta(seconds=1))
+        registry.one("kernel.cache").clear()
+        with self.assertRaises(Forbidden):
+            self.manage("container.update", {"description": "late"}, token=staff_token)
         # an ordinary root role does not cross
         with self.assertRaises(Forbidden):
             self.manage("container.update", {"description": "x"}, token=self.token)
+
+    def test_a_staff_role_grants_only_what_it_names_at_the_root(self):
+        staff, staff_token = self.person("Staff")
+        self.grant_command(staff, "place_admin")
+        with self.assertRaises(Forbidden):
+            self.call("container.update", {"description": "root"}, token=staff_token, audience="manage")
+        listed = self.call("authority.crossing.list", {"mine": True}, token=staff_token, audience="platform")
+        self.assertEqual(listed["items"], [])
 
     def test_open_to_members(self):
         self.join()
@@ -298,7 +346,7 @@ class Platform(AuthorityTestCase):
         self.assertEqual((why["allowed"], why["step"]), (True, "role"))
         why = self.platform("authority.access.explain", {"person": str(helper.id), "container": org["id"],
                                                          "permission": "container.update"}, token=helper_token)
-        self.assertEqual(why["step"], "no_role")
+        self.assertEqual(why["step"], "not_member")  # support reaches in only through an open window
         with self.assertRaises(Forbidden):
             self.platform("authority.platform.role.sync", token=helper_token)
 

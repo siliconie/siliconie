@@ -251,6 +251,37 @@ class EntitlementStore(_Repository):
                                                           "changed_at": entitlements.changed_at})
 
 
+class Crossings(_Repository):
+    model, entity = m.Crossing, e.Crossing
+
+    def add(self, crossing: e.Crossing) -> None:
+        m.Crossing.objects.create(id=crossing.id, **self._values(crossing))
+        access_changed()
+
+    def get(self, crossing_id: UUID) -> e.Crossing | None:
+        return self._one(m.Crossing.objects.filter(id=crossing_id))
+
+    def save(self, crossing: e.Crossing) -> None:
+        self._update(crossing)
+        access_changed()
+
+    def open_for(self, person_id: UUID, container_id: UUID, now: datetime) -> list[e.Crossing]:
+        return self._all(m.Crossing.objects.filter(person_id=person_id, container_id=container_id,
+                                                   closed_at__isnull=True, until__gt=now))
+
+    def of_container(self, container_id: UUID, limit: int) -> list[e.Crossing]:
+        return self._all(m.Crossing.objects.filter(container_id=container_id).order_by("-opened_at")[:limit])
+
+    def latest(self, limit: int, *, open_at: datetime | None = None,
+               person_id: UUID | None = None) -> list[e.Crossing]:
+        rows = m.Crossing.objects.all()
+        if open_at is not None:
+            rows = rows.filter(closed_at__isnull=True, until__gt=open_at)
+        if person_id is not None:
+            rows = rows.filter(person_id=person_id)
+        return self._all(rows.order_by("-opened_at")[:limit])
+
+
 @plugin("django", default=True)
 class DjangoStore(Store):
     def __init__(self) -> None:
@@ -259,3 +290,4 @@ class DjangoStore(Store):
         self.relationships = Relationships()
         self.links = Links()
         self.entitlements = EntitlementStore()
+        self.crossings = Crossings()

@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from .entities import Assignment, Entitlements, Link, Relationship, Role
+from .entities import Assignment, Crossing, Entitlements, Link, Relationship, Role
 
 
 class Roles(Protocol):
@@ -77,3 +77,15 @@ class EntitlementStore(Protocol):
     def get(self, container_id: UUID) -> Entitlements | None: ...
     def many(self, container_ids: Iterable[UUID]) -> list[Entitlements]: ...
     def put(self, entitlements: Entitlements) -> None: ...
+
+
+class Crossings(Protocol):
+    def add(self, crossing: "Crossing") -> None: ...
+    def get(self, crossing_id: UUID) -> "Crossing | None": ...
+    def save(self, crossing: "Crossing") -> None: ...
+    def open_for(self, person_id: UUID, container_id: UUID, now: datetime) -> list["Crossing"]:
+        """The person's windows into this place that are open now."""
+    def of_container(self, container_id: UUID, limit: int) -> list["Crossing"]:
+        """Newest first."""
+    def latest(self, limit: int, *, open_at: datetime | None = None, person_id: UUID | None = None) -> list["Crossing"]:
+        """Newest first; only those open at ``open_at`` when given."""

@@ -122,3 +122,21 @@ class Entitlements:
     container_id: UUID
     keys: list[str] = field(default_factory=list)
     changed_at: datetime | None = None
+
+
+@dataclass
+class Crossing:
+    """A platform staff member's access to one place, opened with a reason for a short time. Only while one is
+    open do their roles that cross boundaries count inside that place; each opening is told to its owners."""
+
+    id: UUID
+    person_id: UUID
+    container_id: UUID  # the place: a container that is its own boundary
+    reason: str
+    opened_at: datetime
+    until: datetime
+    closed_at: datetime | None = None
+    closed_by: UUID | None = None
+
+    def is_open(self, now: datetime) -> bool:
+        return self.closed_at is None and now < self.until

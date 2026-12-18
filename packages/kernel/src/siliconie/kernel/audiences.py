@@ -59,6 +59,7 @@ class Role:
     audience: str
     permissions: tuple[str, ...] | list[str] = ()
     label: str = ""
+    crosses: bool = False  # a root-scoped role that may act inside places, while its holder opens access to one
 
     def __post_init__(self) -> None:
         if not _NAME.match(self.name):
@@ -72,6 +73,7 @@ class CombinedRole:
     label: str
     permissions: set[str] = field(default_factory=set)
     packages: set[str] = field(default_factory=set)
+    crosses: bool = False
 
 
 class Audiences:
@@ -96,6 +98,7 @@ class Audiences:
                                           CombinedRole(role.name, role.audience, role.label or role.name))
         combined.permissions.update(role.permissions)
         combined.packages.add(package)
+        combined.crosses = combined.crosses or role.crosses
         if role.label and combined.label == role.name:
             combined.label = role.label
 

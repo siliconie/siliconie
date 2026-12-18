@@ -15,12 +15,26 @@ from .catalogue import catalogue
 from .events import RoleChanged
 from .ports import at_platform, now, refusals, store
 
-# Roles the framework shapes beyond their suggested permissions, the first time they are written.
+# Roles the framework shapes beyond their suggested permissions; written again on every sync. A super administrator
+# runs the platform at the root and does not reach into places; staff who must act inside one hold a role that
+# crosses boundaries (place_admin, support, or any a package suggests with ``crosses``) and open access to it.
 SHAPES = {
     "owner": {"wildcard": CONTAINER_WIDE},
-    "super_admin": {"wildcard": EVERYTHING, "crosses_boundaries": True},
-    "support": {"crosses_boundaries": True},
+    "super_admin": {"wildcard": EVERYTHING, "crosses_boundaries": False},
+    "place_admin": {"wildcard": CONTAINER_WIDE, "crosses_boundaries": True},
 }
+
+
+def _shape(code: str, combined: Any) -> dict[str, Any]:
+    from siliconie.kernel.audiences import ROOT
+
+    shape = dict(SHAPES.get(code, {}))
+    shape.setdefault("crosses_boundaries", bool(combined.crosses))
+    if shape["crosses_boundaries"]:
+        aud = audiences.get(combined.audience)
+        if aud is None or aud.scope != ROOT:
+            raise ConfigurationError(f"the role {code!r} crosses boundaries, so it must be for a root audience")
+    return shape
 
 
 def sync() -> list[str]:
@@ -40,10 +54,12 @@ def sync() -> list[str]:
         if role is None:
             role = Role(id=new_id(), code=code, label=combined.label, audience=combined.audience,
                         permissions=sorted(combined.permissions), suggested=True, created_at=at, updated_at=at,
-                        **SHAPES.get(code, {}))
+                        **_shape(code, combined))
             s.roles.add(role)
             continue
         role.permissions, role.label, role.audience = sorted(combined.permissions), combined.label, combined.audience
+        for key, value in _shape(code, combined).items():
+            setattr(role, key, value)
         role.added_permissions = [p for p in role.added_permissions if p not in combined.permissions]
         role.suggested, role.retired, role.updated_at = True, False, at
         s.roles.save(role)

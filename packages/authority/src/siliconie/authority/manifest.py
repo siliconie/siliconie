@@ -1,5 +1,5 @@
 """Authority's manifest: roles and assignments, ownership as a relationship, and entitlements."""
-from siliconie.kernel import Bool, Choice, Duration, Many, Manifest, PersonalData, Role, Settings
+from siliconie.kernel import Bool, Choice, Duration, Integration, Many, Manifest, PersonalData, Role, Settings
 
 from . import __version__
 from .messages import FIELD_MESSAGES, MESSAGES
@@ -19,6 +19,8 @@ settings = Settings("authority", [
     Duration("assignment.max_duration", default=0, maximum="3650d",
              label="Longest time a manager may give a role for (0: no limit)"),
     Bool("entitlements.enforced", default=False, label="Only entitled features may be used here"),
+    Bool("crossing.required", default=True,
+         label="Platform staff must open access to a place, with a reason, before acting inside it"),
     Choice("ownership.on_leave", default="container", choices=list(ON_LEAVE),
            label="What happens to a departing member's records: the container keeps them, they are orphaned, or "
                  "the person keeps them"),
@@ -38,7 +40,7 @@ manifest = Manifest(
     tags=["rbac", "rebac", "roles", "ownership", "entitlements"],
     links=LINKS,
     version=__version__,
-    requires={"kernel": ">=0.3.5,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2"},
+    requires={"kernel": ">=0.3.7,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2"},
     commands=[*member.OPERATIONS, *manage.OPERATIONS, *platform.OPERATIONS],
     events=events.ALL,
     listeners=LISTENERS,
@@ -46,6 +48,7 @@ manifest = Manifest(
     settings=settings,
     contracts=[Store],
     plugins=[DjangoStore, RoleAuthorizer, StoredEntitlements, LastOwnerGuard, OfferedRoles],
+    integrations=[Integration("notifications", "siliconie.authority.infrastructure.notices", ">=0.1,<0.2")],
     personal_data=[
         PersonalData("authority.assignments", personal.export_assignments, personal.erase_assignments,
                      "The roles a person holds, and held, in each container."),
@@ -58,6 +61,10 @@ manifest = Manifest(
                                    "authority.assignment.manage", "authority.ownership.manage"], label="Manager"),
         Role("owner", "manage", [*MEMBER, *MANAGE], label="Owner"),
         Role("super_admin", "platform", PLATFORM, label="Super administrator"),
-        Role("support", "platform", ["authority.platform.read", "authority.access.explain"], label="Support"),
+        Role("place_admin", "platform", [platform.CROSS, platform.CROSSINGS], label="Place administrator",
+             crosses=True),
+        Role("support", "platform", ["authority.platform.read", "authority.access.explain", platform.CROSS,
+                                     platform.CROSSINGS, "authority.role.read", "authority.assignment.read"],
+             label="Support", crosses=True),
     ],
 )

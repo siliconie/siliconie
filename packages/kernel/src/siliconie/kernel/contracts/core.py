@@ -62,6 +62,7 @@ class Decision:
     reason: str = ""
     by: str = ""  # which rule decided, if the authorizer says; the pipeline puts the authorizer's name in front
     code: str = ""  # for a refusal: the error code the client sees, such as "second_factor_required"
+    audit: bool = False  # keep an audit entry even for a read, such as platform staff reading inside a place
 
 
 ALLOW = Decision(True)

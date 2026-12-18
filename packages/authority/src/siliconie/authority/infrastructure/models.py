@@ -102,3 +102,18 @@ class Entitlements(models.Model):
 
     class Meta:
         db_table = "authority_entitlements"
+
+
+class Crossing(models.Model):
+    id = models.UUIDField(primary_key=True, default=new_id, editable=False)
+    person_id = models.UUIDField()
+    container_id = models.UUIDField(db_index=True)
+    reason = models.CharField(max_length=500)
+    opened_at = models.DateTimeField()
+    until = models.DateTimeField()
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_by = models.UUIDField(null=True, blank=True)
+
+    class Meta:
+        db_table = "authority_crossing"
+        indexes = [models.Index(fields=["person_id", "container_id"], name="authority_crossing_holder")]

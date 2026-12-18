@@ -18,7 +18,20 @@ MANAGE = ["manage"]
 ROLES_READ, ROLES = "authority.role.read", "authority.role.manage"
 ASSIGNMENTS_READ, ASSIGNMENTS = "authority.assignment.read", "authority.assignment.manage"
 OWNERSHIP = "authority.ownership.manage"
-PERMISSIONS = [ROLES_READ, ROLES, ASSIGNMENTS_READ, ASSIGNMENTS, OWNERSHIP]
+CROSSINGS = "authority.crossing.history"
+PERMISSIONS = [ROLES_READ, ROLES, ASSIGNMENTS_READ, ASSIGNMENTS, OWNERSHIP, CROSSINGS]
+
+
+@query("authority.crossing.history", permission=CROSSINGS, audiences=MANAGE)
+def crossing_history(ctx: Context) -> dict[str, Any]:
+    """When platform staff opened access to this place, who, why and for how long (the latest 100)."""
+    from siliconie.identity.interface import api as identity
+
+    from ..application.ports import now
+
+    found = store().crossings.of_container(ctx.container.boundary, 100)
+    names = identity.actors({c.person_id for c in found})
+    return {"items": [shapes.crossing(c, now(), names) for c in found]}
 
 
 @query("authority.role.list", permission=ROLES_READ, audiences=MANAGE)
@@ -270,6 +283,6 @@ def hand_over(ctx: Context, data: HandOver) -> dict[str, Any]:
                              {role.id: role})
 
 
-OPERATIONS = [hand_over, list_roles, create_role, update_role, delete_role, list_assignments, grant, revoke, suspend,
-              restore, access_of, list_records, transfer, collaborator, list_relations, grant_relation, revoke_relation,
-              set_parent]
+OPERATIONS = [crossing_history, hand_over, list_roles, create_role, update_role, delete_role, list_assignments,
+              grant, revoke, suspend, restore, access_of, list_records, transfer, collaborator, list_relations,
+              grant_relation, revoke_relation, set_parent]

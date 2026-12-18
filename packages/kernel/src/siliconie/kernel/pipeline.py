@@ -126,7 +126,7 @@ def execute(request: Request, *, system: bool = False) -> Response:
             with bind(ctx):
                 result = op.handler(ctx, data) if op.input is not None else op.handler(ctx)
                 out = dump(result)
-                if op.kind == "command":                                                # 8
+                if op.kind == "command" or decision.audit:                              # 8
                     _audit(trace, "ok", decided_by=decision.by)
                     if key:
                         registry.one("kernel.idempotency").remember(ctx, key, op.name, print_, out)

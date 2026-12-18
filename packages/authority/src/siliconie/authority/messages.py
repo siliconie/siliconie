@@ -12,6 +12,9 @@ MESSAGES = {
     "link_not_found": _("This relation was not given on this record."),
     "not_inside": _("Only the members of the record's place, or of a place inside it, can be given it."),
     "parent_elsewhere": _("A record can only sit under one in its own place or a place above it."),
+    "crossing_not_found": _("There is no such access to a place."),
+    "not_a_place": _("Access is opened to a place: a container that is its own boundary."),
+    "no_crossing_role": _("Only platform staff whose role reaches into places can open access."),
 }
 
 FIELD_MESSAGES = {
@@ -22,4 +25,6 @@ FIELD_MESSAGES = {
     "relation_not_declared": _("Records of this kind cannot have this relation."),
     "parent_cycle": _("A record cannot sit under itself or under a record below it."),
     "too_deep": _("Records cannot sit this many levels deep."),
+    "reason_too_short": _("Say why, in at least 10 characters."),
+    "crossing_too_long": _("Access is opened for 1 to 240 minutes."),
 }

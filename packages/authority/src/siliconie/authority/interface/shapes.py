@@ -1,9 +1,10 @@
 """How authority's records are shown in answers."""
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
-from ..domain.entities import Assignment, Link, Relationship, Role
+from ..domain.entities import Assignment, Crossing, Link, Relationship, Role
 
 
 def role(r: Role) -> dict[str, Any]:
@@ -31,3 +32,11 @@ def relationship(r: Relationship) -> dict[str, Any]:
 def link(x: Link) -> dict[str, Any]:
     return {"id": x.id, "relation": x.relation, "kind": x.subject_kind, "subject": x.subject_id,
             "created_by": x.created_by, "created_at": x.created_at}
+
+
+def crossing(c: Crossing, at: datetime, names: dict | None = None) -> dict[str, Any]:
+    who = (names or {}).get(c.person_id)
+    return {"id": c.id, "person": c.person_id, "name": getattr(who, "display_name", "") if who else "",
+            "container": c.container_id,
+            "reason": c.reason, "opened_at": c.opened_at, "until": c.until, "closed_at": c.closed_at,
+            "open": c.is_open(at)}
