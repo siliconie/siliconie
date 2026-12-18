@@ -192,6 +192,40 @@ class Selling(Base):
         self.assertEqual(order["lines"][0]["status"], "completed")
         self.assertEqual(len(self.mine("inventory.grant.mine")["items"]), 1)
 
+    def plan(self, **extra):
+        data = {"code": "basic", "name": "Basic", "price": "5000", "currency": "TZS", "visibility": "public", **extra}
+        return self.manage("subscriptions.plan.create", data)
+
+    def test_a_plan_is_sold_like_anything_else_and_subscribes_the_buyer_once_paid(self):
+        plan = self.plan()
+        add = {"offer_type": "subscriptions.plan", "offer": plan["id"]}
+        with self.assertRaises(Invalid):  # one of a plan at a time
+            self.mine("commerce.cart.add", {**add, "quantity": "2"})
+        cart = self.mine("commerce.cart.add", add)["places"][0]["lines"][0]
+        self.assertEqual((cart["title"], cart["kind"], cart["unit_price"], cart["variant"]),
+                         ("Basic", "subscription", "5000.00", None))
+        order = self.mine("commerce.checkout", {"key": "plan"})["orders"][0]
+        self.assertEqual((order["method"], order["total"], order["lines"][0]["fulfilment"]),
+                         ("none", "5000.00", "subscription"))
+        self.assertEqual(self.mine("subscriptions.mine")["subscriptions"], [])  # not before it is paid
+        self.pay(order)
+        shown = self.order(order)
+        self.assertEqual((shown["status"], shown["lines"][0]["status"]), ("fulfilled", "completed"))
+        live = self.mine("subscriptions.mine")["subscriptions"]
+        self.assertEqual([(x["plan"]["name"], x["status"]) for x in live], [("Basic", "active")])
+        with self.assertRaises(Conflict):  # they have it now
+            self.mine("commerce.cart.add", add)
+        with self.assertRaises(Conflict):  # and a plan is not sent back
+            self.mine("commerce.return.ask", {"line": shown["lines"][0]["id"], "quantity": "1",
+                                                  "reason": "Changed my mind"})
+
+    def test_only_public_paid_active_plans_are_for_sale(self):
+        for extra in ({"code": "inside", "visibility": "members"}, {"code": "free", "price": "0"}):
+            with self.assertRaises(NotFound):
+                self.mine("commerce.cart.add", {"offer_type": "subscriptions.plan", "offer": self.plan(**extra)["id"]})
+        with self.assertRaises(NotFound):
+            self.mine("commerce.cart.add", {"offer_type": "nothing.here", "offer": self.plan(code="x")["id"]})
+
     def test_a_service_is_booked_then_done(self):
         item = self.item(title="Haircut", kind="service", base_price="8000", tracked=False)
         order = self.buy(item, quantity="1")[0]

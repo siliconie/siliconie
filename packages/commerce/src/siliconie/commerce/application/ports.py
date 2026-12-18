@@ -9,7 +9,8 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Conflict, Context, Contract, Invalid, Mode, NotEntitled, contract, registry
+from siliconie.kernel import (Conflict, Context, Contract, Invalid, Mode, NotEntitled, NotFound, contract, registry,
+                              types)
 
 from ..domain.errors import Refused, Rejected
 from ..domain.repositories import Carts, Lines, Orders, Refunds, Returns, Reviews
@@ -51,6 +52,61 @@ class Shipping(Contract):
     def cancel(self, there: Context, shipment_id: str) -> bool:
         """Call a shipment off, if it has not left."""
         raise NotImplementedError
+
+
+@contract
+class Offer(Contract):
+    """Something places sell through commerce, plugged in for a type that implements ``commerce.offer``: an
+    inventory variant, a subscription plan, a ticket. Commerce keeps carts, orders, payment and refunds; the offer
+    says what the thing is and costs, holds and sells it, and hands it over once paid.
+
+    ``describe`` answers a dict with: ``id``, ``place``, ``item`` (what reviews and listings are about), ``title``,
+    ``price`` and ``currency``, ``kind`` (``physical``, ``digital``, ``service`` or ``subscription``), ``options``,
+    ``for_sale``, ``available`` (a Decimal, or None when not counted), ``weight_grams`` (each), ``max_quantity``
+    (None: any). The hooks below that hold or let go take every line of one order of this type at once, as
+    ``[{"offer": id, "quantity": Decimal}]``."""
+
+    name = "commerce.offer"
+    mode = Mode.ALL
+    type: str = ""
+    returnable: bool = True  # whether a buyer may send it back once handed over
+
+    def describe(self, offer_id: UUID) -> dict[str, Any] | None:
+        raise NotImplementedError
+
+    def refuse(self, person: UUID, found: dict[str, Any]) -> str:
+        """Why this person may not buy it now (a message code), or ""."""
+        return ""
+
+    def reserve(self, there: Context, lines: list[dict[str, Any]], reference: str, minutes: int) -> None:
+        """Hold the lines while the buyer pays."""
+
+    def commit(self, there: Context, reference: str, lines: list[dict[str, Any]]) -> None:
+        """The order was paid: what was held is sold."""
+
+    def release(self, there: Context, reference: str) -> None:
+        """The order went unpaid: let go of what was held."""
+
+    def void(self, there: Context, reference: str) -> None:
+        """A paid order was called off before anything was handed over: undo the sale."""
+
+    def hand_over(self, there: Context, offer_id: UUID, buyer: UUID, quantity: Decimal, reference: str,
+                  paid: Decimal, currency: str) -> dict[str, Any]:
+        """Give a paid ``digital`` or ``subscription`` line to the buyer. Answers what to keep on the line; refuse
+        with Conflict (its code is kept as the line's reason) when it cannot be."""
+        raise NotImplementedError
+
+    def take_back(self, there: Context, offer_id: UUID, quantity: Decimal, line_reference: str, reference: str,
+                  note: str) -> None:
+        """A return came back: goods back on the shelf, digital goods taken back."""
+
+
+def offer(offer_type: str) -> Offer:
+    """The plug-in that sells this type of offer; refused as not for sale when there is none."""
+    found = types.serving("commerce.offer", str(offer_type or ""))
+    if found is None:
+        raise NotFound(code="variant_not_for_sale")
+    return found
 
 
 def store() -> Store:

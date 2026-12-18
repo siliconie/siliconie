@@ -10,7 +10,8 @@ QTY = {"max_digits": 12, "decimal_places": 3}
 class CartLine(models.Model):
     id = models.UUIDField(primary_key=True)
     person = models.UUIDField(db_index=True)
-    variant_id = models.UUIDField()
+    offer_type = models.CharField(max_length=80, default="inventory.variant")
+    offer_id = models.UUIDField()
     container_id = models.UUIDField()
     quantity = models.DecimalField(**QTY)
     added_at = models.DateTimeField(null=True)
@@ -18,7 +19,7 @@ class CartLine(models.Model):
     class Meta:
         app_label = "siliconie_commerce"
         db_table = "commerce_cart_line"
-        constraints = [models.UniqueConstraint(fields=["person", "variant_id"], name="commerce_cart_once")]
+        constraints = [models.UniqueConstraint(fields=["person", "offer_type", "offer_id"], name="commerce_cart_once")]
 
 
 class Order(models.Model):
@@ -64,11 +65,12 @@ class OrderLine(models.Model):
     id = models.UUIDField(primary_key=True)
     order_id = models.UUIDField(db_index=True)
     container_id = models.UUIDField(db_index=True)
-    variant_id = models.UUIDField()
+    offer_type = models.CharField(max_length=80, default="inventory.variant")
+    offer_id = models.UUIDField()
     item_id = models.UUIDField(db_index=True)
     title = models.CharField(max_length=200)
     kind = models.CharField(max_length=40, blank=True, default="")
-    fulfilment = models.CharField(max_length=10)
+    fulfilment = models.CharField(max_length=16)
     quantity = models.DecimalField(**QTY)
     unit_price = models.DecimalField(**MONEY)
     total = models.DecimalField(**MONEY)

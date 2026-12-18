@@ -39,8 +39,8 @@ ENFORCEMENTS = ("hard", "soft")
 RESETS = ("never", "period")
 
 # credit
-TOPUP, CHARGE, GRANT, PFM = "topup", "charge", "grant", "pay_for_me"
-ENTRY_KINDS = (TOPUP, CHARGE, GRANT, PFM)
+TOPUP, CHARGE, GRANT, PFM, PURCHASE = "topup", "charge", "grant", "pay_for_me", "purchase"
+ENTRY_KINDS = (TOPUP, CHARGE, GRANT, PFM, PURCHASE)  # purchase: paid through a commerce order
 
 # checkouts
 SUBSCRIBE, RENEWAL, CREDIT = "subscribe", "renewal", "credit"

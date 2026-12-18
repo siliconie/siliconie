@@ -16,6 +16,7 @@ from siliconie.kernel import Conflict, Context, NotFound, new_id
 from ..domain import entities as e
 from ..domain import rules
 from ..domain.errors import Rejected
+from .events import PlanChanged
 from .ports import now, refusals, store
 
 UNSET: Any = object()
@@ -120,6 +121,10 @@ def _shape(ctx: Context, p: e.Plan, given: dict[str, Any]) -> e.Plan:
     return replace(p, **changes)
 
 
+def _changed(ctx: Context, p: e.Plan) -> None:
+    ctx.emit(PlanChanged(plan=p.id, container=p.container_id, status=p.status))
+
+
 def create_plan(ctx: Context, code: str, name: str, price: Any, *, currency: str = "", **fields: Any) -> e.Plan:
     """Make a plan. ``fields`` are any of those ``change_plan`` takes."""
     at = now()
@@ -131,6 +136,7 @@ def create_plan(ctx: Context, code: str, name: str, price: Any, *, currency: str
     if store().plans.by_code(p.container_id, p.code) is not None:
         raise Conflict(code="plan_code_taken")
     store().plans.add(p)
+    _changed(ctx, p)
     return p
 
 
@@ -142,6 +148,7 @@ def change_plan(ctx: Context, plan_id: UUID, **fields: Any) -> e.Plan:
         p = _shape(ctx, p, fields)
     p.updated_at = now()
     store().plans.save(p)
+    _changed(ctx, p)
     return p
 
 
@@ -149,6 +156,7 @@ def set_plan_status(ctx: Context, plan_id: UUID, status: str) -> e.Plan:
     p = plan(ctx, plan_id)
     p.status, p.updated_at = status, now()
     store().plans.save(p)
+    _changed(ctx, p)
     return p
 
 

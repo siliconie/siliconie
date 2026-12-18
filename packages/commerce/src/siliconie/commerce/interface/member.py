@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, Limit, Page, command, page_of, query
+from siliconie.kernel import Context, Invalid, Limit, Page, command, page_of, query
 
 from ..application import after, carts, orders
 from ..application.ports import store
@@ -40,13 +40,22 @@ def cart_show(ctx: Context, data: Nothing) -> dict[str, Any]:
 
 @dataclass
 class Add:
-    variant: UUID
+    variant: UUID | None = None  # an inventory variant; or name any other offer with offer_type and offer
     quantity: str = "1"
+    offer_type: str = ""
+    offer: UUID | None = None
 
 
 @command("commerce.cart.add", permission=BUY, audiences=MEMBER)
 def cart_add(ctx: Context, data: Add) -> dict[str, Any]:
-    carts.add(ctx, data.variant, data.quantity)
+    """Put something in your cart: an inventory ``variant``, or any ``offer`` of ``offer_type`` (such as
+    ``subscriptions.plan``)."""
+    if data.offer is not None:
+        carts.add(ctx, data.offer, data.quantity, data.offer_type or "inventory.variant")
+    elif data.variant is not None:
+        carts.add(ctx, data.variant, data.quantity)
+    else:
+        raise Invalid(fields={"offer": "required"})
     return shapes.cart(carts.show(ctx))
 
 

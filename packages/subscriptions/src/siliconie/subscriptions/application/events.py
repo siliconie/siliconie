@@ -66,4 +66,13 @@ class SubscriptionCanceled:
     by: UUID | None = None
 
 
-ALL = [SubscriptionStarted, SubscriptionRenewed, PaymentFailed, SubscriptionCanceled]
+@event("subscriptions.plan.changed")
+class PlanChanged:
+    """A plan was made, changed, archived or brought back, so what shows it (such as a listing) may refresh."""
+
+    plan: UUID
+    container: UUID
+    status: str
+
+
+ALL = [SubscriptionStarted, SubscriptionRenewed, PaymentFailed, SubscriptionCanceled, PlanChanged]

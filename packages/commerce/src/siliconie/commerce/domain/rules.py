@@ -55,6 +55,8 @@ def fulfilment(kind: str) -> str:
         return e.DIGITAL
     if kind == "service":
         return e.SERVICE
+    if kind == "subscription":
+        return e.SUBSCRIPTION
     return e.PHYSICAL
 
 

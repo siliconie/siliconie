@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-subscriptions"
-version = "0.1.1"
+version = "0.1.2"
 description = "Plans a place offers, subscriptions charged each period from credit, usage limits, codes, Pay For Me."
 readme = "README.md"
 license = "Apache-2.0"

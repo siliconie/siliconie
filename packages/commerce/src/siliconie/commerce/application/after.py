@@ -13,13 +13,12 @@ from siliconie.kernel import Conflict, Context, Invalid, NotFound
 from siliconie.kernel.isolation import system_context
 
 from siliconie.billing.interface import api as billing
-from siliconie.inventory.interface import api as inventory
 
 from ..domain import entities as e
 from ..domain import rules
 from . import events as ev
 from .orders import find, line_reference
-from .ports import as_uuid, now, refusals, store
+from .ports import as_uuid, now, offer, refusals, store
 
 
 # Refunds.
@@ -149,6 +148,8 @@ def ask_return(ctx: Context, line_id: Any, quantity: Any, reason: str) -> e.Retu
         open_q = sum((r.quantity for r in s.returns.of_order(order.id)
                       if r.line_id == line.id and r.status in (e.REQUESTED, e.APPROVED)), Decimal(0))
         rules.returnable(line, q + open_q)
+    if not offer(line.offer_type).returnable:
+        raise Conflict(code="not_returnable")
     with system_context(order.container_id) as there:
         days = int(there.settings("commerce.return_days") or 0)
     if not days or (line.completed_at and now() > line.completed_at + timedelta(days=days)):
@@ -195,11 +196,8 @@ def receive_return(ctx: Context, ret: e.Return) -> e.Return:
         raise Conflict(code="return_not_approved")
     s = store()
     order, line = find(ret.order_id), s.lines.get(ret.line_id)
-    if line.fulfilment == e.DIGITAL:
-        inventory.revoke(ctx, line_reference(line))
-    else:
-        inventory.put_back(ctx, line.variant_id, str(ret.quantity), f"commerce.return:{ret.id}",
-                           note=f"Returned from {order.number}")
+    offer(line.offer_type).take_back(ctx, line.offer_id, ret.quantity, line_reference(line),
+                                     f"commerce.return:{ret.id}", f"Returned from {order.number}")
     line.returned += ret.quantity
     s.lines.save(line)
     ret.status, ret.received_at = e.RECEIVED, now()

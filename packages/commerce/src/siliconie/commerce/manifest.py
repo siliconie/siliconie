@@ -2,14 +2,15 @@
 fulfilment by line (handed over, done, collected or delivered); returns, refunds and reviews."""
 from django.utils.translation import gettext_lazy as _
 
-from siliconie.kernel import CONTAINER, Bool, Manifest, Number, PersonalData, Role, Settings
+from siliconie.kernel import CONTAINER, Bool, Integration, Manifest, Number, PersonalData, Role, Settings
 
 from . import __version__
 from .application import personal
 from .application.events import ALL as EVENTS
-from .application.ports import Shipping, Store
+from .application.ports import Offer, Shipping, Store
 from .infrastructure import listening
 from .infrastructure.store import DjangoStore
+from .infrastructure.variants import Variants
 from .interface import jobs, manage, member, public
 from .messages import FIELD_MESSAGES, MESSAGES
 
@@ -34,15 +35,18 @@ manifest = Manifest(
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
     requires={"kernel": ">=0.3,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2",
-              "authority": ">=0.1,<0.2", "inventory": ">=0.1.2,<0.2", "billing": ">=0.1.3,<0.2",
+              "authority": ">=0.1,<0.2", "inventory": ">=0.1.5,<0.2", "billing": ">=0.1.3,<0.2",
               "notifications": ">=0.1,<0.2", "geo": ">=0.1,<0.2"},
     commands=[*member.OPERATIONS, *manage.OPERATIONS, *public.OPERATIONS, *jobs.OPERATIONS],
     events=EVENTS,
     listeners=[*listening.LISTENERS],
     permissions=[*member.PERMISSIONS, *manage.PERMISSIONS, public.LOOK, *jobs.INTERNAL],
     settings=settings,
-    contracts=[Store, Shipping],
-    plugins=[DjangoStore],
+    contracts=[Store, Shipping, Offer],
+    plugins=[DjangoStore, Variants],
+    implements={"inventory.variant": ["commerce.offer"]},
+    integrations=[Integration("subscriptions", "siliconie.commerce.infrastructure.plans", ">=0.1.2,<0.2",
+                              implements={"subscriptions.plan": ["commerce.offer"]})],
     roles=[
         Role("owner", "manage", manage.PERMISSIONS, label="Owner"),
         Role("manager", "manage", manage.PERMISSIONS, label="Manager"),

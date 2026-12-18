@@ -2,7 +2,12 @@
 
 Selling what places offer, on Siliconie.
 
-- **Cart:** inventory variants from any places, priced fresh each time it is shown.
+- **Offers:** anything whose type implements the `commerce.offer` trait, plugged in as an `Offer`: inventory
+  variants (built in) and subscription plans (where subscriptions is installed: paying the order subscribes the
+  buyer, one plan at a time, not returnable). A package adds its own by declaring its type implements
+  `commerce.offer` and plugging in an `Offer` for it.
+- **Cart:** offers from any places (`commerce.cart.add` with `variant`, or `offer_type` and `offer`), priced
+  fresh each time it is shown.
 - **Checkout:** one order per place, all or none, at today's prices. Stock is held while the buyer pays the order's
   billing invoice; a free order is paid at once. An order nobody pays in time is cancelled and its stock let go.
 - **Fulfilment, line by line:** digital goods are handed over when paid; services are booked and done; goods are
@@ -10,7 +15,7 @@ Selling what places offer, on Siliconie.
 - **Cancelling:** the buyer before paying; the place before anything was handed over (what was paid is owed back).
 - **Returns, refunds and reviews:** returns within the place's days, put back on the shelf; refunds the place
   records once it gave the money back, or sends online (`commerce.refund.send`, or `commerce.return.refund` with
-  `online`) through the payments that paid the order, which count once the provider confirms them; one review per thing received, with one reply from the
-  place.
+  `online`) through the payments that paid the order, which count once the provider confirms them; one review per
+  thing received, with one reply from the place.
 
 Other packages use `siliconie.commerce.interface.api`.

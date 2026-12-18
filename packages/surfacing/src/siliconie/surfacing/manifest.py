@@ -58,7 +58,9 @@ manifest = Manifest(
     plugins=[DjangoStore, *spaces.PLUGINS, *engaging.PLUGINS],
     # Where inventory is installed, its items are listed.
     integrations=[Integration("inventory", "siliconie.surfacing.infrastructure.items", ">=0.1.4,<0.2",
-                              implements={"inventory.item": ["surfacing.source"]})],
+                              implements={"inventory.item": ["surfacing.source"]}),
+                  Integration("subscriptions", "siliconie.surfacing.infrastructure.plans", ">=0.1.2,<0.2",
+                              implements={"subscriptions.plan": ["surfacing.source"]})],
     roles=[
         Role("owner", "manage", manage.PERMISSIONS, label="Owner"),
         Role("manager", "manage", manage.PERMISSIONS, label="Manager"),

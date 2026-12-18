@@ -16,8 +16,9 @@ def qty(value: Decimal) -> str:
 
 
 def line(x: e.OrderLine) -> dict[str, Any]:
-    return {"id": x.id, "variant": x.variant_id, "item": x.item_id, "title": x.title, "options": x.options,
-            "kind": x.kind, "fulfilment": x.fulfilment, "quantity": qty(x.quantity),
+    return {"id": x.id, "offer_type": x.offer_type, "offer": x.offer_id,
+            "variant": x.offer_id if x.offer_type == e.VARIANT else None, "item": x.item_id, "title": x.title,
+            "options": x.options, "kind": x.kind, "fulfilment": x.fulfilment, "quantity": qty(x.quantity),
             "unit_price": money(x.unit_price), "total": money(x.total), "status": x.status, "detail": x.detail,
             "returned": qty(x.returned), "completed_at": x.completed_at}
 

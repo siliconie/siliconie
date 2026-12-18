@@ -37,6 +37,9 @@ MESSAGES = {
     "services_not_returned": _("A service that was done cannot be returned."),
     "already_reviewed": _("You already reviewed this."),
     "already_replied": _("The place already replied to this review."),
+    "already_subscribed": _("You already have this plan."),
+    "not_returnable": _("This cannot be sent back, though the place may refund it."),
+    "kept_as_credit": _("The plan could not start, so what was paid is kept as your credit with the place."),
 }
 
 FIELD_MESSAGES = {
@@ -48,5 +51,6 @@ FIELD_MESSAGES = {
     "more_than_paid": _("This is more than was paid."),
     "more_than_paid_online": _("This is more than was paid online and may still go back."),
     "more_than_bought": _("This is more than was bought."),
+    "more_than_allowed": _("That is more of this than one order may have."),
     "invalid_rating": _("Give a rating from 1 to 5."),
 }

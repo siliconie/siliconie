@@ -137,6 +137,23 @@ class Listing(Base):
         self.assertEqual(self.manage("surfacing.listing.list", {})["items"], [])
         self.assertEqual(self.manage("inventory.item.show", {"id": soda["id"]})["status"], "active")
 
+    def test_a_public_plan_is_listed_like_an_item_and_bought_through_commerce(self):
+        plan = self.manage("subscriptions.plan.create", {"code": "gold", "name": "Gold membership", "price": "9000",
+                                                          "currency": "TZS", "visibility": "public",
+                                                          "description": "Members' prices all year"})
+        found = next(x for x in self.manage("surfacing.listing.list", {})["items"]
+                     if x["source_id"] == str(plan["id"]))
+        self.assertEqual((found["source_type"], found["title"], found["price"], found["kind"]),
+                         ("subscriptions.plan", "Gold membership", "9000.00", "subscription"))
+        self.assertEqual(found["action"], {"via": "commerce", "offer_type": "subscriptions.plan",
+                                           "offer": str(plan["id"])})
+        self.assertEqual(self.titles(space="storefront", places=[self.org["id"]]), ["Gold membership"])
+        self.manage("subscriptions.plan.update", {"id": plan["id"], "visibility": "members"})
+        self.assertEqual(self.titles(space="storefront", places=[self.org["id"]]), [])
+        hidden = self.manage("subscriptions.plan.create", {"code": "staff", "name": "Staff", "price": "1"})
+        self.assertFalse(any(x["source_id"] == str(hidden["id"])
+                             for x in self.manage("surfacing.listing.list", {})["items"]))
+
     def test_a_place_that_lists_by_hand_and_one_without_the_licence(self):
         self.manage("kernel.settings.set", {"key": "surfacing.auto_list", "value": False})
         soda = self.item()

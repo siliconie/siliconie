@@ -20,7 +20,8 @@ def export(ctx: Context, person: UUID) -> dict[str, Any]:
                     "address": o.address, "phone": o.phone,
                     "lines": [{"title": x.title, "quantity": str(x.quantity), "total": str(x.total)}
                               for x in lines if x.order_id == o.id]} for o in orders],
-        "cart": [{"variant": str(x.variant_id), "quantity": str(x.quantity)} for x in s.carts.of(person)],
+        "cart": [{"offer_type": x.offer_type, "offer": str(x.offer_id), "quantity": str(x.quantity)}
+                 for x in s.carts.of(person)],
         "reviews": [{"item": str(r.item_id), "rating": r.rating, "comment": r.comment}
                     for r in s.reviews.all_by(person)],
     }

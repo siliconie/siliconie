@@ -13,14 +13,17 @@ Only live subscriptions count: trialing, active, and past due (a grace period wh
 """
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 from siliconie.kernel import Context
+from siliconie.kernel.isolation import system_context
 
-from ..application import plans, usage
+from ..application import credit, plans, subscribing, usage
 from ..application.ports import store
 from ..domain import entities as e
+from ..domain.errors import Refused
 from . import shapes
 
 
@@ -83,3 +86,34 @@ def release(ctx: Context, person: UUID, key: str, amount: int = 1) -> None:
         if any(u.key == key for u in store().usages.of_subscription(s.id)):
             usage.release(s, key, amount)
             return
+
+
+def plan(plan_id: UUID) -> dict[str, Any] | None:
+    """One plan, whatever its place, with its visibility; None if there is none."""
+    found = store().plans.get(plan_id)
+    return None if found is None else shapes.plan(found)
+
+
+def subscribed(person: UUID, plan_id: UUID) -> bool:
+    """Whether the person has a live subscription to the plan."""
+    return store().subscriptions.live_for(person, plan_id) is not None
+
+
+def buy(there: Context, person: UUID, plan_id: UUID, amount: Decimal, currency: str, reference: str) -> UUID | None:
+    """Someone paid ``amount`` for a plan elsewhere (a commerce order): it becomes their credit with the plan's place,
+    once per ``reference``, and they are subscribed as if they had paid themselves. Answers the subscription, or
+    None when they could not be subscribed and the money stays their credit. Asked again for the same reference,
+    it answers their live subscription to the plan."""
+    found = store().plans.get(plan_id)
+    if found is None:
+        return None
+    added = credit.add(found.container_id, person, currency, Decimal(amount), e.PURCHASE, f"purchase:{reference}",
+                       note="Bought")
+    live = store().subscriptions.live_for(person, found.id)
+    if not added:
+        return live.id if live is not None else None
+    with system_context(found.container_id) as place:
+        try:
+            return subscribing.start(place, person, found, source="purchase").id
+        except Refused:
+            return None

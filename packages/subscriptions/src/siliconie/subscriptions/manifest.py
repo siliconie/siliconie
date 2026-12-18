@@ -2,7 +2,7 @@
 codes that give a plan, and Pay For Me for a plan."""
 from django.utils.translation import gettext_lazy as _
 
-from siliconie.kernel import CONTAINER, Bool, Manifest, Number, Role, Settings
+from siliconie.kernel import CONTAINER, Bool, Manifest, Number, Role, Settings, TypeSpec
 
 from . import __version__
 from .application import checkout, pfm
@@ -32,6 +32,7 @@ manifest = Manifest(
     links={"source": "https://github.com/siliconie/siliconie",
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
+    types=[TypeSpec("subscriptions.plan", summary="A plan people subscribe to, paid each period")],
     requires={"kernel": ">=0.3.5,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2",
               "payments": ">=0.1.5,<0.2", "paylink": ">=0.1.6,<0.2",
               "notifications": ">=0.1,<0.2"},

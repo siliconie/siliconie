@@ -18,8 +18,11 @@ ORDER_STATUSES = (PLACED, PAID, FULFILLED, CANCELLED)
 NONE, PICKUP, DELIVERY = "none", "pickup", "delivery"
 METHODS = (NONE, PICKUP, DELIVERY)
 
-# How a line is fulfilled, from its item's kind.
-DIGITAL, SERVICE, PHYSICAL = "digital", "service", "physical"
+# How a line is fulfilled, from its offer's kind: handed over at once (digital goods, subscriptions), done (services),
+# or carried (goods).
+DIGITAL, SERVICE, PHYSICAL, SUBSCRIPTION = "digital", "service", "physical", "subscription"
+HANDED_OVER = (DIGITAL, SUBSCRIPTION)
+VARIANT = "inventory.variant"  # the offer type carts took before there were others
 
 # Lines: pending -> in_progress / ready -> completed; any open step -> failed or cancelled; failed -> pending.
 PENDING, IN_PROGRESS, READY, COMPLETED, FAILED = "pending", "in_progress", "ready", "completed", "failed"
@@ -37,10 +40,11 @@ REFUND_SENT, REFUND_DONE, REFUND_FAILED = "sent", "done", "failed"  # a refund s
 class CartLine:
     id: UUID
     person: UUID
-    variant_id: UUID
+    offer_id: UUID
     container_id: UUID
     quantity: Decimal
     added_at: datetime | None = None
+    offer_type: str = VARIANT
 
 
 @dataclass
@@ -82,7 +86,7 @@ class OrderLine:
     id: UUID
     order_id: UUID
     container_id: UUID
-    variant_id: UUID
+    offer_id: UUID
     item_id: UUID
     title: str
     kind: str
@@ -96,6 +100,7 @@ class OrderLine:
     returned: Decimal = Decimal("0")
     position: int = 0
     completed_at: datetime | None = None
+    offer_type: str = VARIANT
 
 
 @dataclass

@@ -14,19 +14,18 @@ from siliconie.kernel.isolation import system_context
 
 from siliconie.billing.interface import api as billing
 from siliconie.geo.interface import api as geo
-from siliconie.inventory.interface import api as inventory
 
 from ..domain import entities as e
 from ..domain import rules
 from . import events as ev
-from .carts import for_sale
-from .ports import as_uuid, now, refusals, require_entitled, shipping, store
+from .carts import check_quantity, described, for_sale
+from .ports import as_uuid, now, offer, refusals, require_entitled, shipping, store
 
 EXPIRE = "commerce.order.expire"
 
 
 def reference(order: e.Order) -> str:
-    """What the order's stock is held and sold under, in inventory."""
+    """What the order's offers are held and sold under (such as stock, in inventory)."""
     return f"{e.ORDER}:{order.id}"
 
 
@@ -105,16 +104,21 @@ def _place(ctx: Context, place: UUID, cart: list[e.CartLine], key: str, choice: 
         weight = 0
         currencies = set()
         for i, c in enumerate(cart):
-            info = for_sale(c.variant_id)
+            info = for_sale(c.offer_type, c.offer_id)
+            why = offer(c.offer_type).refuse(order.buyer, info)
+            if why:
+                raise Conflict(code=why)
+            check_quantity(info, c.quantity)
             currencies.add(info["currency"])
             price = Decimal(info["price"])
             kind = rules.fulfilment(info["kind"])
             if kind == e.PHYSICAL:
-                weight += _weight(info["item"], c.quantity)
-            lines.append(e.OrderLine(id=uuid4(), order_id=order.id, container_id=place, variant_id=c.variant_id,
-                                     item_id=info["item"], title=info["title"], kind=info["kind"], fulfilment=kind,
-                                     quantity=c.quantity, unit_price=price, total=rules.money(price * c.quantity),
-                                     options=dict(info["options"] or {}), position=i))
+                weight += int(Decimal(info["weight_grams"] or 0) * c.quantity)
+            lines.append(e.OrderLine(id=uuid4(), order_id=order.id, container_id=place, offer_id=c.offer_id,
+                                     offer_type=c.offer_type, item_id=info["item"], title=info["title"],
+                                     kind=info["kind"], fulfilment=kind, quantity=c.quantity, unit_price=price,
+                                     total=rules.money(price * c.quantity), options=dict(info["options"] or {}),
+                                     position=i))
         if len(currencies) > 1:
             raise Conflict(code="mixed_currencies")
         order.currency = currencies.pop()
@@ -125,8 +129,9 @@ def _place(ctx: Context, place: UUID, cart: list[e.CartLine], key: str, choice: 
         s.orders.add(order)
         for x in lines:
             s.lines.add(x)
-        inventory.reserve(there, [{"variant": x.variant_id, "quantity": str(x.quantity)} for x in lines],
-                          reference(order), minutes=int(there.settings("commerce.hold_minutes") or 30))
+        minutes = int(there.settings("commerce.hold_minutes") or 30)
+        for offer_type, these in _by_type(lines).items():
+            offer(offer_type).reserve(there, these, reference(order), minutes)
         there.emit(ev.OrderPlaced(order=order.id, container=place, buyer=order.buyer, number=order.number,
                                   total=str(order.total), currency=order.currency))
         if order.total == 0:
@@ -146,10 +151,18 @@ def _place(ctx: Context, place: UUID, cart: list[e.CartLine], key: str, choice: 
         return order
 
 
-def _weight(item_id: Any, quantity: Decimal) -> int:
-    """Grams, from the item's own details."""
-    item = inventory.describe(item_id) or {}
-    return int(Decimal(str((item.get("details") or {}).get("weight_grams") or 0)) * quantity)
+def _by_type(lines: list[e.OrderLine]) -> dict[str, list[dict[str, Any]]]:
+    """The lines by offer type, as the offer hooks take them."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for x in lines:
+        out.setdefault(x.offer_type, []).append({"offer": x.offer_id, "quantity": x.quantity})
+    return out
+
+
+def _weight(line: e.OrderLine) -> int:
+    """Grams, from what the offer says each weighs."""
+    found = described(line.offer_type, line.offer_id) or {}
+    return int(Decimal(str(found.get("weight_grams") or 0)) * line.quantity)
 
 
 def _described(x: e.OrderLine) -> str:
@@ -198,11 +211,11 @@ def quote(ctx: Context, place: Any, address: Any) -> dict[str, Any]:
         for c in store().carts.of(ctx.actor.id):
             if c.container_id != place:
                 continue
-            info = for_sale(c.variant_id)
+            info = for_sale(c.offer_type, c.offer_id)
             currency = info["currency"]
             value += Decimal(info["price"]) * c.quantity
             if rules.fulfilment(info["kind"]) == e.PHYSICAL:
-                weight += _weight(info["item"], c.quantity)
+                weight += int(Decimal(info["weight_grams"] or 0) * c.quantity)
         found = ship.quote(place, where, weight, rules.money(value), currency)
     if found is None:
         raise Conflict(code="no_delivery_here")
@@ -222,12 +235,12 @@ def pay(there: Context, order_id: Any) -> e.Order | None:
     order.status, order.paid_at, order.updated_at = rules.move_order(order.status, "pay"), at, at
     s.orders.save(order)
     lines = s.lines.of(order.id)
-    inventory.commit(there, reference(order),
-                     [{"variant": x.variant_id, "quantity": str(x.quantity)} for x in lines])
+    for offer_type, these in _by_type(lines).items():
+        offer(offer_type).commit(there, reference(order), these)
     there.emit(ev.OrderPaid(order=order.id, container=order.container_id, buyer=order.buyer, number=order.number,
                             total=str(order.total), currency=order.currency))
     for line in lines:
-        if line.fulfilment == e.DIGITAL:
+        if line.fulfilment in e.HANDED_OVER:
             _hand_over(there, order, line)
     if order.method == e.DELIVERY:
         _ship(there, order, [x for x in lines if x.fulfilment == e.PHYSICAL])
@@ -238,13 +251,14 @@ def pay(there: Context, order_id: Any) -> e.Order | None:
 def _hand_over(there: Context, order: e.Order, line: e.OrderLine) -> None:
     previous = line.status
     try:
-        grants = inventory.deliver(there, line.variant_id, order.buyer, line_reference(line))
-    except Conflict as exc:
+        kept = offer(line.offer_type).hand_over(there, line.offer_id, order.buyer, line.quantity,
+                                                line_reference(line), line.total, order.currency)
+    except (Conflict, NotFound) as exc:
         line.status = e.FAILED
         line.detail = {**line.detail, "reason": exc.code}
     else:
         line.status, line.completed_at = e.COMPLETED, now()
-        line.detail = {**line.detail, "grants": len(grants)}
+        line.detail = {**line.detail, **(kept or {})}
     store().lines.save(line)
     _emit_line(there, order, line, previous)
 
@@ -258,7 +272,7 @@ def _ship(there: Context, order: e.Order, lines: list[e.OrderLine]) -> None:
             "id": order.id, "number": order.number, "buyer": order.buyer, "buyer_name": order.buyer_name,
             "address": order.address, "phone": order.phone, "currency": order.currency, "fee": order.shipping_fee,
             "value": sum((x.total for x in lines), e.ZERO), "pickup_code": order.pickup_code,
-            "weight_grams": sum(_weight(x.item_id, x.quantity) for x in lines),
+            "weight_grams": sum(_weight(x) for x in lines),
             "lines": [{"title": _described(x), "quantity": str(x.quantity)} for x in lines]})
     except (Conflict, Invalid) as exc:
         for line in lines:
@@ -317,7 +331,7 @@ def step(ctx: Context, line_id: Any, action: str, *, scheduled_at: Any = None, p
     store().lines.save(line)
     _emit_line(ctx, order, line, previous)
     if action == "retry":
-        if line.fulfilment == e.DIGITAL:
+        if line.fulfilment in e.HANDED_OVER:
             _hand_over(ctx, order, line)
         elif line.fulfilment == e.PHYSICAL and order.method == e.DELIVERY:
             _ship(ctx, order, [line])
@@ -371,7 +385,8 @@ def cancel(ctx: Context, order: e.Order, reason: str, *, by_buyer: bool) -> e.Or
         if order.status == e.PLACED:
             if order.invoice_id and not billing.void(there, order.invoice_id, reason):
                 raise Conflict(code="order_has_payments")
-            inventory.release(there, reference(order))
+            for offer_type in _by_type(s.lines.of(order.id)):
+                offer(offer_type).release(there, reference(order))
         elif order.status == e.PAID:
             if by_buyer:
                 raise Forbidden(code="ask_the_place")
@@ -381,7 +396,8 @@ def cancel(ctx: Context, order: e.Order, reason: str, *, by_buyer: bool) -> e.Or
             ship = shipping()
             if order.shipment_id and ship is not None and not ship.cancel(there, order.shipment_id):
                 raise Conflict(code="shipment_left")
-            inventory.void(there, reference(order))
+            for offer_type in _by_type(lines):
+                offer(offer_type).void(there, reference(order))
             order.refund_due = order.total - order.refunded
         with refusals():
             order.status = rules.move_order(order.status, "cancel")
