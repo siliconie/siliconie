@@ -309,6 +309,24 @@ def _unhold(r: e.Reservation, status: str) -> e.Variant | None:
     return v
 
 
+def extend(ctx: Context, reference: str, until: datetime) -> int:
+    """Keep what a reference holds until ``until`` (at most a week from now), such as an order waiting while others
+    pay for it. Its booked slots' holds move too. Answers how many holds moved."""
+    from . import bookings
+
+    until = min(until, now() + timedelta(minutes=MAX_MINUTES))
+    moved = 0
+    s = store()
+    for r in s.reservations.held(ctx.container.id, reference):
+        r.expires_at = until
+        s.reservations.save(r)
+        moved += 1
+    if moved:
+        jobs.schedule(EXPIRE, {"reference": reference}, container=ctx.container.id, at=until,
+                      key=f"inventory:expire:{ctx.container.id}:{reference}:{until.isoformat()}")
+    return moved + bookings.extend(ctx, reference, until)
+
+
 def release(ctx: Context, reference: str, *, only_expired: bool = False) -> int:
     """Let go of what a reference holds. Answers how many lines were released."""
     gone = 0

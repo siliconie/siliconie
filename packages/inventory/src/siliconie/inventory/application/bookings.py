@@ -81,6 +81,18 @@ def _when(value: Any) -> datetime:
     return found
 
 
+def extend(ctx: Context, reference: str, until: datetime) -> int:
+    """Keep a reference's held slots until ``until``."""
+    s = store()
+    moved = 0
+    for b in s.bookings.of(ctx.container.id, reference):
+        if b.status == e.HELD:
+            b.expires_at = until
+            s.bookings.save(b)
+            moved += 1
+    return moved
+
+
 def hold(ctx: Context, variant_id: UUID, starts_at: Any, quantity: Decimal, reference: str, person: UUID | None,
          minutes: int) -> e.Booking:
     """Hold a slot of a service for ``reference`` while it is paid for. Holding it again for the same reference

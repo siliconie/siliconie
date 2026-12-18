@@ -468,6 +468,34 @@ class Extras(Base):
         cleared = self.manage("inventory.variant.update", {"id": small["id"], "picture": ""})
         self.assertIsNone(cleared["variants"][0]["picture"])
 
+    def test_media_are_pictures_and_videos_each_variant_showing_its_own(self):
+        red = self.upload("inventory.media.upload")
+        blue = self.upload("inventory.media.upload")
+        both = self.upload("inventory.media.upload")
+        clip = self.upload("inventory.media.upload", name="a.mp4", content_type="video/mp4", data=b"\x00\x00")
+        item = self.item(title="Shirt", options=[{"name": "colour", "values": ["Red", "Blue"]},
+                                                 {"name": "size", "values": ["S", "L"]}],
+                         variants=[{"options": {"colour": c, "size": z}, "base_price": "9000"}
+                                   for c in ("Red", "Blue") for z in ("S", "L")],
+                         media=[{"file": both, "caption": "Front"},
+                                {"file": red, "match": {"Colour": "red"}},
+                                {"file": blue, "match": {"colour": "Blue"}},
+                                {"file": clip, "caption": "On a model"}])
+        self.assertEqual([(m["kind"], m["match"]) for m in item["media"]],
+                         [("image", {}), ("image", {"colour": "red"}), ("image", {"colour": "Blue"}),
+                          ("video", {})])
+        self.assertEqual(item["pictures"], [both, red, blue])  # pictures follow, videos left out
+        shown = {(v["options"]["colour"], v["options"]["size"]): v["media"] for v in item["variants"]}
+        self.assertEqual(shown[("Red", "L")], [red])
+        self.assertEqual(shown[("Blue", "S")], [blue])
+        again = self.manage("inventory.item.update", {"id": item["id"], "pictures": [red, both]})
+        self.assertEqual([(m["file"], m["match"]) for m in again["media"]],
+                         [(red, {"colour": "red"}), (both, {}), (clip, {})])  # kept its match and the video
+        for bad in ([{"file": both, "match": {"colour": ""}}], [{"file": "00000000-0000-0000-0000-000000000000"}],
+                    [{"file": both, "match": {f"k{n}": "v" for n in range(7)}}]):
+            with self.assertRaises(Invalid):
+                self.manage("inventory.item.update", {"id": item["id"], "media": bad})
+
     def test_a_service_is_booked_by_the_slot_up_to_its_capacity(self):
         from datetime import datetime, timezone as tz
         from unittest import mock

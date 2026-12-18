@@ -61,6 +61,7 @@ class Item(models.Model):
     currency = models.CharField(max_length=3)
     description = models.TextField(blank=True, default="")
     pictures = models.JSONField(default=list, blank=True)
+    media = models.JSONField(default=list, blank=True)
     tags = models.JSONField(default=list, blank=True)
     brand = models.CharField(max_length=100, blank=True, default="")
     unit = models.CharField(max_length=32, blank=True, default="")

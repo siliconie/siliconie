@@ -77,6 +77,11 @@ def reserve(there: Context, lines: list[dict[str, Any]], reference: str, minutes
     return [shapes.reservation(r) for r in stock.reserve(there, lines, reference, minutes)]
 
 
+def extend(there: Context, reference: str, until: Any) -> int:
+    """Keep what ``reference`` holds (stock and booked slots) until ``until``, at most a week from now."""
+    return stock.extend(there, reference, until)
+
+
 def release(there: Context, reference: str) -> int:
     """Let go of what ``reference`` holds. Answers how many lines were released."""
     return stock.release(there, reference)

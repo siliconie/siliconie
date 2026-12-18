@@ -39,6 +39,8 @@ class Snapshot:
     listable: bool = True  # False: it may not be shown now (such as an archived item)
     link: str = ""  # where an app opens it
     action: dict[str, Any] = field(default_factory=dict)  # how it is bought or used, such as {"via": "commerce"}
+    # pictures and videos: [{"file", "kind": "image"|"video", "caption", "alt", "match": {"colour": "Red"}}]
+    media: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -65,6 +67,8 @@ class Listing:
     link: str = ""
     action: dict[str, Any] = field(default_factory=dict)
     group_key: str = ""  # listings with the same key are the same product, sold by several places
+    media: list[dict[str, Any]] = field(default_factory=list)  # the source's own
+    branding: list[dict[str, Any]] = field(default_factory=list)  # the place's, for this listing only
     city: str = ""
     latitude: float | None = None
     longitude: float | None = None
@@ -105,6 +109,7 @@ class Storefront:
     longitude: float | None = None
     active: bool = True
     updated_at: datetime | None = None
+    media: list[dict[str, Any]] = field(default_factory=list)  # banners, a logo, videos: the shop's branding
 
 
 @dataclass

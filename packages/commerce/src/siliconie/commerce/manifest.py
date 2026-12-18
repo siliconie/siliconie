@@ -17,6 +17,8 @@ from .messages import FIELD_MESSAGES, MESSAGES
 settings = Settings("commerce", [
     Number("hold_minutes", default=30, minimum=5, maximum=1440, scope=CONTAINER, permission=manage.SELL,
            label="Minutes an order holds its stock while the buyer pays"),
+    Number("pay_for_me_days", default=3, minimum=1, maximum=7, scope=CONTAINER, permission=manage.SELL,
+           label="Days an order holds its stock while others pay for it with Pay For Me"),
     Number("return_days", default=7, minimum=0, maximum=365, scope=CONTAINER, permission=manage.SELL,
            label="Days after receiving something a buyer may ask to return it (0: no returns)"),
     Bool("pickup", default=True, scope=CONTAINER, permission=manage.SELL,

@@ -56,6 +56,10 @@ def update_storefront(ctx: Context, given: dict[str, Any]) -> e.Storefront:
         shop.picture = _picture(ctx, given["picture"])
     if "active" in given and given["active"] is not None:
         shop.active = bool(given["active"])
+    if "media" in given and given["media"] is not None:
+        from .listings import checked_media
+
+        shop.media = checked_media(ctx, given["media"])
     shop.updated_at = now()
     s = store()
     s.storefronts.save(shop)

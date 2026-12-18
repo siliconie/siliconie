@@ -238,6 +238,8 @@ class ItemFields:
     description: str | None = None
     currency: str | None = None  # empty: the place's (inventory.currency)
     pictures: list[str] | None = None  # files uploaded with inventory.picture.upload, the first is the cover
+    # pictures and videos (inventory.media.upload), in order: [{"file", "caption", "alt", "match": {"colour": ...}}]
+    media: list[dict[str, Any]] | None = None
     tags: list[str] | None = None
     brand: str | None = None
     unit: str | None = None  # what one is, such as bottle, kg or hour
@@ -338,6 +340,14 @@ def picture_upload(ctx: Context, data: Upload) -> dict[str, Any]:
     return {"file": f, "upload": target}
 
 
+@command("inventory.media.upload", permission=CATALOGUE, audiences=MANAGE)
+def media_upload(ctx: Context, data: Upload) -> dict[str, Any]:
+    """Start uploading a picture or a video for items (each kind has its own limits); then finish it and give it in
+    the item's ``media``."""
+    f, target = items.media_upload(ctx, data.name, data.content_type, data.size)
+    return {"file": f, "upload": target}
+
+
 @dataclass
 class ByFile:
     file: UUID
@@ -346,7 +356,7 @@ class ByFile:
 @command("inventory.upload.finish", permission=CATALOGUE, audiences=MANAGE)
 def upload_finish(ctx: Context, data: ByFile) -> dict[str, Any]:
     """Say a picture's or a deliverable's bytes were sent."""
-    return items.finish_upload(ctx, data.file, (items.PICTURE, digital.FILE_PURPOSE))
+    return items.finish_upload(ctx, data.file, (items.PICTURE, items.VIDEO, digital.FILE_PURPOSE))
 
 
 # Variants and prices.
@@ -634,7 +644,8 @@ def starter_apply(ctx: Context, data: Starter) -> dict[str, Any]:
 OPERATIONS = [inventory_list, inventory_create, inventory_update, inventory_remove, category_list, category_create,
               category_update, category_remove, field_list, field_create, field_update, field_remove, item_list,
               item_show, item_create, item_update, item_publish, item_archive, item_duplicate, item_remove,
-              picture_upload, upload_finish, variant_create, variant_update, variant_remove, price_history,
+              picture_upload, media_upload, upload_finish, variant_create, variant_update, variant_remove,
+              price_history,
               deliverable_upload, deliverable_create, deliverable_remove, keys_add, stock_move, stock_count,
               stock_transfer, stock_ledger, stock_batches, stock_expiring, stock_value, item_import, item_export,
               starter_list, starter_apply, booking_list]

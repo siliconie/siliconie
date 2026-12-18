@@ -4,7 +4,7 @@ goods are handed over, services are scheduled and done, goods are collected with
 (through the ``Shipping`` plug-in). An order nobody paid in time is cancelled and its stock let go."""
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
@@ -413,13 +413,49 @@ def cancel(ctx: Context, order: e.Order, reason: str, *, by_buyer: bool) -> e.Or
     return order
 
 
+def _expire_at(order: e.Order) -> None:
+    jobs.schedule(EXPIRE, {"id": str(order.id)}, container=order.container_id, at=order.expires_at,
+                  key=f"{EXPIRE}:{order.id}:{order.expires_at.isoformat()}")
+
+
+def _hold_until(there: Context, order: e.Order, until: datetime) -> None:
+    """Keep an unpaid order and what it holds until ``until``."""
+    order.expires_at = until
+    store().orders.save(order)
+    for offer_type in _by_type(store().lines.of(order.id)):
+        offer(offer_type).extend(there, reference(order), until)
+    _expire_at(order)
+
+
+def others_pay(there: Context, order_id: Any) -> None:
+    """Someone asked others to pay the order (Pay For Me): it keeps its stock and slots for the place's
+    ``commerce.pay_for_me_days`` instead of minutes. If the request outlives that, the order is cancelled and the
+    request called off, so everyone is refunded."""
+    order = store().orders.locked(as_uuid(order_id))
+    if order is None or order.status != e.PLACED:
+        return
+    days = int(there.settings("commerce.pay_for_me_days") or 3)
+    until = now() + timedelta(days=days)
+    if order.expires_at is None or order.expires_at < until:
+        _hold_until(there, order, until)
+
+
+def others_gave_up(there: Context, order_id: Any, still_waiting: bool) -> None:
+    """The Pay For Me request closed without its goal: unless another is still collecting, the buyer has the usual
+    minutes to pay another way before the order is cancelled."""
+    order = store().orders.locked(as_uuid(order_id))
+    if order is None or order.status != e.PLACED or still_waiting:
+        return
+    _hold_until(there, order, now() + timedelta(minutes=int(there.settings("commerce.hold_minutes") or 30)))
+
+
 def expire(ctx: Context, order_id: Any) -> str:
     """An order's time to be paid ran out: cancel it if nobody paid."""
     order = store().orders.get(as_uuid(order_id))
     if order is None or order.status != e.PLACED:
         return "done"
     if order.expires_at and now() < order.expires_at:
-        return "early"
+        return "early"  # held longer: a later job comes for it
     try:
         cancel(ctx, order, "It was not paid in time.", by_buyer=False)
     except Conflict:

@@ -158,12 +158,26 @@ def void(ctx: Context, invoice_id: UUID, reason: str) -> e.Invoice:
         raise Conflict(code="invoice_has_payments")
     with refusals():
         inv.void_reason = rules.text(reason, "reason", 500, required=True)
+    _call_off_requests(ctx, inv)
     at = now()
     inv.status, inv.voided_at, inv.updated_at = e.VOID, at, at
     s.invoices.save(inv)
     ctx.emit(ev.InvoiceVoided(invoice=inv.id, container=inv.container_id, number=inv.number,
                               customer=inv.customer_id, reason=inv.void_reason))
     return inv
+
+
+def _call_off_requests(ctx: Context, inv: e.Invoice) -> None:
+    """A voided invoice's Pay For Me requests still collecting are called off, and their contributors refunded."""
+    from siliconie.paylink.interface import api as paylink
+
+    from . import paying
+
+    for p in store().payments.of(inv.id):
+        if p.method == e.PAY_FOR_ME and p.status == e.INITIATED:
+            paying.give_up(ctx, p.id, "The invoice was called off.")
+            if p.reference:
+                paylink.call_off(ctx, p.reference, "invoice_void")
 
 
 def waive(ctx: Context, instalment_id: UUID) -> e.Invoice:

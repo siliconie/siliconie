@@ -486,6 +486,50 @@ class OnlineRefunds(Base):
         stack.__enter__()
         self.addCleanup(stack.__exit__, None, None, None)
 
+    def run_at(self, when):
+        from siliconie.kernel import jobs
+
+        with mock.patch("django.utils.timezone.now", return_value=when), \
+                mock.patch("siliconie.commerce.application.orders.now", return_value=when), \
+                mock.patch("siliconie.inventory.application.stock.now", return_value=when):
+            with self.captureOnCommitCallbacks(execute=True):
+                jobs.run_due(100)
+        self.settle()
+
+    def ask_others(self, order):
+        asked = self.mine("billing.public.ask", {"token": self.order(order)["invoice_token"]})
+        self.settle()
+        return asked["request"]["slug"]
+
+    def test_an_order_others_pay_for_keeps_its_stock_while_they_do(self):
+        self.as_system("kernel.settings.set", {"key": "paylink.pfm_enabled", "value": True}, container=self.org["id"])
+        soda = self.item()
+        order = self.buy(soda)[0]
+        slug = self.ask_others(order)
+        self.run_at(timezone.now() + timedelta(hours=2))  # well past the usual 30 minutes
+        self.assertEqual((self.order(order)["status"], self.on_hand(soda)), ("placed", ("10", "2")))
+        self.mine("paylink.pfm.cancel", {"slug": slug})  # nobody paid: the buyer may still pay another way
+        self.settle()
+        self.assertEqual(self.order(order)["status"], "placed")
+        self.run_at(timezone.now() + timedelta(minutes=31))
+        self.assertEqual((self.order(order)["status"], self.on_hand(soda)), ("cancelled", ("10", "0")))
+
+        order = self.buy(soda, key="k2")[0]  # cancelling the order calls off its request, refunding everyone
+        slug = self.ask_others(order)
+        self.call("paylink.pfm.public.contribute", {"slug": slug, "phone": "0754000111", "amount": "1000"})
+        self.mine("commerce.order.cancel", {"id": order["id"]})
+        self.settle()
+        self.assertEqual(self.call("paylink.pfm.public.show", {"slug": slug})["state"], "cancelled")
+        waiting = self.manage("billing.invoice.show", {"id": order["invoice"]})["payments"][0]
+        self.assertEqual((waiting["status"], waiting["failure"]), ("failed", "The invoice was called off."))
+        self.assertEqual(self.on_hand(soda), ("10", "0"))
+
+        order = self.buy(soda, key="k3")[0]  # paid in full by others: the order is paid like any other
+        slug = self.ask_others(order)
+        self.call("paylink.pfm.public.contribute", {"slug": slug, "phone": "0754000222", "amount": order["total"]})
+        self.settle()
+        self.assertEqual((self.order(order)["status"], self.on_hand(soda)), ("paid", ("8", "0")))
+
     def paid_online(self, quantity="2", key="k1"):
         order = self.buy(self.item(), quantity=quantity, key=key)[0]
         token = self.mine("commerce.order.show", {"id": order["id"]})["invoice_token"]

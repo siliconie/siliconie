@@ -382,6 +382,19 @@ def cancel(ctx: Context, slug: str) -> f.Request:
     return store().requests.get(found.id)
 
 
+def call_off(there: Context, slug: str, reason: str) -> bool:
+    """Close an open request for what the place no longer sells (such as a voided invoice): every contribution is
+    refunded. Answers False when there is no such open request in the place."""
+    found = store().requests.by_slug((slug or "").strip().lower())
+    if found is None or found.container_id != there.container.id:
+        return False
+    req = store().requests.locked(found.id)
+    if req.state != f.OPEN:
+        return False
+    _close(there, req, f.CANCELLED, reason[:60] or "owner")
+    return True
+
+
 def retry_refund(there: Context, contribution_id: UUID) -> f.Contribution:
     """Ask again to refund a contribution whose refund failed."""
     c = store().contributions.get(contribution_id)

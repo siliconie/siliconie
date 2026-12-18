@@ -17,6 +17,8 @@ LIST = "surfacing.list"
 CURATE = "surfacing.curate"
 PICTURE = "surfacing.picture"
 PICTURE_LIMITS = (5, ["image/*"])
+VIDEO = "surfacing.video"
+VIDEO_LIMITS = (200, ["video/*"])
 
 
 def new_id() -> UUID:
@@ -39,6 +41,7 @@ def _apply(listing: e.Listing, snap: e.Snapshot) -> None:
     listing.kind = snap.kind[:40]
     listing.summary = str(snap.summary or "")[:2000]
     listing.pictures = [str(p) for p in snap.pictures][:rules.MAX_PICTURES]
+    listing.media = rules.source_media(snap.media)
     listing.currency = snap.currency[:3]
     listing.price, listing.price_to = snap.price, snap.price_to
     listing.category = [rules.text(c, "category", rules.MAX_TEXT) for c in snap.category if c][:8]
@@ -302,11 +305,45 @@ def picture_upload(ctx: Context, name: str, content_type: str, size: int) -> tup
                          default=PICTURE_LIMITS)
 
 
+def media_upload(ctx: Context, name: str, content_type: str, size: int) -> tuple[dict, dict]:
+    """A picture or a video for the shop page or a listing's branding, each kind with its own limits."""
+    from siliconie.storage.interface import api as storage
+
+    require_entitled(ctx)
+    video = str(content_type or "").lower().startswith("video/")
+    return storage.start(ctx, name, content_type, size, purpose=VIDEO if video else PICTURE, person=ctx.actor.id,
+                         default=VIDEO_LIMITS if video else PICTURE_LIMITS)
+
+
+def checked_media(ctx: Context, given: Any, field: str = "media") -> list[dict[str, Any]]:
+    """Branding media: this place's finished uploads for the shop (surfacing.media.upload), or its items' own."""
+    from siliconie.storage.interface import api as storage
+
+    with refusals():
+        found = rules.media(given, field)
+    for m in found:
+        f = storage.file(ctx, UUID(m["file"]))
+        if f is None or f["status"] != "ready" or f["purpose"] not in (PICTURE, VIDEO, "inventory.picture",
+                                                                        "inventory.video"):
+            raise Invalid(fields={field: "not_found"})
+        m["kind"] = rules.VIDEO if f["purpose"].endswith(".video") else rules.IMAGE
+    return found
+
+
+def brand(ctx: Context, listing: e.Listing, given: Any) -> e.Listing:
+    """Set a listing's own branding media, shown with what its source shows."""
+    require_entitled(ctx)
+    listing.branding = checked_media(ctx, given, "branding")
+    listing.updated_at = now()
+    store().listings.save(listing)
+    return listing
+
+
 def finish_upload(ctx: Context, file_id: UUID) -> dict[str, Any]:
     from siliconie.storage.interface import api as storage
 
     f = storage.file(ctx, file_id)
-    if f is None or f["purpose"] != PICTURE or f["created_by"] != ctx.actor.id:
+    if f is None or f["purpose"] not in (PICTURE, VIDEO) or f["created_by"] != ctx.actor.id:
         raise NotFound(code="file_not_found")
     return storage.finish(ctx, f["id"])
 

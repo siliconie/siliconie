@@ -14,6 +14,8 @@ from .errors import Rejected
 MAX_TEXT = 200
 MAX_TAGS = 20
 MAX_PICTURES = 12
+MAX_MEDIA = 24
+IMAGE, VIDEO = "image", "video"
 MAX_COLLECTION = 200
 MAX_COLLECTIONS = 50
 MAX_QUERY = 200
@@ -145,3 +147,48 @@ def group(listings: list[tuple[e.Listing, float]]) -> list[tuple[e.Listing, floa
         seen[k].append(listing)
     big = Decimal("1e30")
     return [(lead, s, sorted(seen[k], key=lambda x: x.price if x.price is not None else big)) for lead, s, k in order]
+
+
+def media(values: Any, field: str = "media") -> list[dict[str, Any]]:
+    """Pictures and videos in order: ``[{"file": id, "caption": "", "alt": "", "match": {"colour": "Red"}}]``.
+    ``match`` ties an entry to the variants it shows for (each key having that value); without it, it shows for
+    all. Each file is checked by the caller, which also says its kind."""
+    import uuid
+
+    if values in (None, ""):
+        return []
+    if not isinstance(values, list) or len(values) > MAX_MEDIA:
+        raise Rejected(field, "too_many" if isinstance(values, list) else "invalid")
+    out: list[dict[str, Any]] = []
+    for v in values:
+        if not isinstance(v, dict):
+            raise Rejected(field, "invalid")
+        try:
+            fid = str(uuid.UUID(str(v.get("file"))))
+        except ValueError:
+            raise Rejected(field, "invalid") from None
+        if any(m["file"] == fid for m in out):
+            continue
+        found = v.get("match") or {}
+        if not isinstance(found, dict) or len(found) > 6:
+            raise Rejected(field, "invalid_match")
+        match = {}
+        for key, value in found.items():
+            key, value = str(key).strip().lower(), str(value).strip()
+            if not key or len(key) > 40 or not value or len(value) > 80:
+                raise Rejected(field, "invalid_match")
+            match[key] = value
+        out.append({"file": fid, "caption": text(v.get("caption"), field, 200),
+                    "alt": text(v.get("alt"), field, 200), "match": match})
+    return out
+
+
+def source_media(values: Any) -> list[dict[str, Any]]:
+    """A source's media as given, kept to what showing needs."""
+    out = []
+    for v in values or []:
+        if isinstance(v, dict) and v.get("file"):
+            out.append({"file": str(v["file"]), "kind": VIDEO if v.get("kind") == VIDEO else IMAGE,
+                        "caption": str(v.get("caption") or "")[:200], "alt": str(v.get("alt") or "")[:200],
+                        "match": {str(k)[:40]: str(x)[:80] for k, x in dict(v.get("match") or {}).items()}})
+    return out[:MAX_MEDIA]

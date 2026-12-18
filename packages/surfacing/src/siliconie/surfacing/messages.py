@@ -23,6 +23,7 @@ FIELD_MESSAGES = {
     "required": _("This is required."),
     "too_long": _("This is too long."),
     "too_many": _("There are too many of these."),
+    "invalid_match": _("Say which variants this is for with a name and a value, such as colour: Red."),
     "invalid": _("This value is not valid."),
     "invalid_date": _("This is not a date."),
     "invalid_price": _("Give a price of zero or more, with at most two decimals."),

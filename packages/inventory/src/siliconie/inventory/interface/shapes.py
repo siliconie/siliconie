@@ -43,7 +43,8 @@ def variant(v: e.Variant, item: e.Item, *, costs: bool = False, stock: bool = Tr
            "active": v.active, "position": v.position, "base_price": money(v.base_price),
            "discount_percent": str(v.discount_percent), "tax_rate": str(v.tax_rate),
            "transport": money(v.transport), "price": money(v.price), "currency": item.currency,
-           "picture": v.picture or None}
+           "picture": v.picture or None,
+           "media": [m["file"] for m in rules.media_for(item.media, v.options, item.attributes) if m.get("match")]}
     if stock and item.tracked:
         out.update({"on_hand": qty(v.on_hand), "reserved": qty(v.reserved), "available": qty(v.available),
                     "reorder_level": qty(v.reorder_level), "level": rules.level(v.on_hand, v.reorder_level)})
@@ -73,6 +74,7 @@ def brief(item: e.Item, variants: list[e.Variant], *, costs: bool = False) -> di
 def item(x: e.Item, variants: list[e.Variant], deliverables: list[e.Deliverable], *, costs: bool = False,
          components: list[dict[str, Any]] | None = None, stock: bool = True) -> dict[str, Any]:
     return {**brief(x, variants, costs=costs), "description": x.description, "pictures": x.pictures,
+            "media": x.media,
             "tags": x.tags, "brand": x.brand, "unit": x.unit, "attributes": x.attributes, "options": x.options,
             "batches": x.batches, "details": x.details, "components": components or [],
             "variants": [variant(v, x, costs=costs, stock=stock) for v in variants],

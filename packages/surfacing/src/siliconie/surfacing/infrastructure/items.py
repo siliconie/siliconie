@@ -47,7 +47,7 @@ class Items(SourceType):
             barcode=barcode or "", attributes=dict(found.get("attributes") or {}),
             available=None if available is None else any(available.values()),
             listable=found["status"] == "active", link=f"/items/{found['id']}",
-            action={"via": "commerce", "item": str(found["id"])})
+            action={"via": "commerce", "item": str(found["id"])}, media=list(found.get("media") or []))
 
     def can_list(self, ctx: Context, source_id: str) -> bool:
         return allowed(ctx, CATALOGUE)

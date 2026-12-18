@@ -1,8 +1,12 @@
+import io
+import tempfile
 from datetime import timedelta
+from pathlib import Path
 
+from django.test import override_settings
 from django.utils import timezone
 
-from siliconie.kernel import Conflict, Forbidden, Invalid, NotEntitled, NotFound, registry
+from siliconie.kernel import Conflict, Forbidden, Invalid, NotEntitled, NotFound, Upload, registry
 from siliconie.kernel.isolation import system_context
 from siliconie.kernel.testing import LayerTests
 
@@ -272,6 +276,49 @@ class Places(Base):
         _, token, other = self.other_place()
         with self.assertRaises(Invalid):
             self.manage("surfacing.collection.create", {"title": "Theirs", "listings": ids}, token=token, org=other)
+
+    def upload(self, operation, finish, name="a.png", content_type="image/png", data=b"\x89PNG"):
+        from siliconie.storage.infrastructure.bridge import Links
+
+        started = self.manage(operation, {"name": name, "content_type": content_type, "size": len(data)})
+        key = started["upload"]["url"].rsplit("/", 1)[-1]
+        Links().receive(Upload("storage", key, io.BytesIO(data), len(data), content_type))
+        self.manage(finish, {"file": started["file"]["id"]})
+        return started["file"]["id"]
+
+    def test_listings_show_their_item_s_media_and_their_own_branding(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        disk = override_settings(SILICONIE_LOCAL_DISK={"root": Path(folder.name)})
+        disk.enable()
+        self.addCleanup(disk.disable)
+        red = self.upload("inventory.media.upload", "inventory.upload.finish")
+        clip = self.upload("inventory.media.upload", "inventory.upload.finish", "a.mp4", "video/mp4", b"\x00")
+        shirt = self.item("Shirt", "9000", options=[{"name": "colour", "values": ["Red", "Blue"]}],
+                          variants=[{"options": {"colour": c}, "base_price": "9000"} for c in ("Red", "Blue")],
+                          media=[{"file": red, "match": {"colour": "Red"}}, {"file": clip, "caption": "Worn"}])
+        listing = self.listing(shirt)
+        shown = self.call("surfacing.listing.open", {"id": listing["id"]})
+        self.assertEqual([(m["file"], m["kind"], m["match"]) for m in shown["media"]],
+                         [(red, "image", {"colour": "Red"}), (clip, "video", {})])
+        self.assertTrue(all(m["url"] for m in shown["media"]))
+        banner = self.upload("surfacing.media.upload", "surfacing.upload.finish")
+        promo = self.upload("surfacing.media.upload", "surfacing.upload.finish", "p.mp4", "video/mp4", b"\x00")
+        self.manage("surfacing.listing.branding", {"id": listing["id"], "media": [
+            {"file": promo, "caption": "Our shirts"}, {"file": banner, "match": {"colour": "Blue"}},
+            {"file": red}]})  # the item's own may be reused
+        shown = self.call("surfacing.listing.open", {"id": listing["id"]})
+        self.assertEqual([(m["file"], m["kind"]) for m in shown["branding"]],
+                         [(promo, "video"), (banner, "image"), (red, "image")])
+        self.manage("surfacing.storefront.update", {"media": [{"file": banner, "caption": "Welcome"}]})
+        page = self.call("surfacing.storefront.open", {"id": self.org["id"]})
+        self.assertEqual([(m["file"], m["caption"]) for m in page["media"]], [(banner, "Welcome")])
+        _, token, other = self.other_place()
+        with self.assertRaises(Invalid):  # another place's files cannot be used
+            self.manage("surfacing.storefront.update", {"media": [{"file": banner}]}, token=token, org=other)
+        with self.assertRaises(Invalid):
+            self.manage("surfacing.listing.branding", {"id": listing["id"], "media": [{"file": banner,
+                                                                                      "match": {"": "x"}}]})
 
     def test_a_community_s_listings_are_for_its_members(self):
         from siliconie.container.interface import api as containers

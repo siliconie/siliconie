@@ -19,6 +19,7 @@ from siliconie.kernel import Conflict, Context
 
 from ..application import invoices, paying
 from ..application.ports import store
+from ..domain import entities as e
 from . import shapes
 
 
@@ -41,6 +42,11 @@ def void(there: Context, invoice_id: UUID, reason: str) -> bool:
     except Conflict:
         return False
     return True
+
+
+def waiting_for_others(invoice_id: UUID) -> bool:
+    """Whether a Pay For Me request is still collecting for the invoice."""
+    return any(p.method == e.PAY_FOR_ME and p.status == e.INITIATED for p in store().payments.of(invoice_id))
 
 
 def invoice(invoice_id: UUID) -> dict[str, Any] | None:

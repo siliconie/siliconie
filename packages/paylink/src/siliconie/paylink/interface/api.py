@@ -37,6 +37,12 @@ def ask(there: Context, person: UUID, purpose: str, reference: str, *, title: st
     return shapes.request_summary(req, str(there.settings("paylink.pfm_public_url") or ""))
 
 
+def call_off(there: Context, slug: str, reason: str = "owner") -> bool:
+    """Call off an open request of the place in ``there`` whose purpose is gone (everyone is refunded). Its package
+    hears ``paylink.request.closed``. Answers False when it is not open."""
+    return pfm.call_off(there, slug, reason)
+
+
 def enabled(there: Context) -> bool:
     """Whether the place takes Pay For Me requests."""
     return pfm.policy(there).enabled

@@ -276,6 +276,11 @@ def ask_others(token: str, person: UUID, *, amount: Any = None, instalment: UUID
     return store().payments.get(p.id), req
 
 
+def give_up(ctx: Context, payment_id: UUID, why: str) -> e.Payment:
+    """A waiting Pay For Me payment fails because what it paid for is gone."""
+    return _move(ctx, payment_id, e.FAILED, failure=why)
+
+
 def _asked(event: Any) -> e.Payment | None:
     if getattr(event, "purpose", "") != PFM:
         return None

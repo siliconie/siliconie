@@ -49,9 +49,23 @@ def brief(x: e.Listing, *, score: float | None = None, distance_km: float | None
     return out
 
 
+def media(place: UUID, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Media with short-lived links; one whose file is gone is left out."""
+    urls = links(place, [m["file"] for m in entries])
+    if len(urls) == len(entries):
+        return [{**m, "url": u} for m, u in zip(entries, urls)]
+    out = []
+    for m in entries:
+        found = links(place, [m["file"]])
+        if found:
+            out.append({**m, "url": found[0]})
+    return out
+
+
 def listing(x: e.Listing, publications: list[e.Publication] | None = None, *, staff: bool = False
             ) -> dict[str, Any]:
-    out = {**brief(x), "summary": x.summary, "pictures": links(x.container_id, x.pictures), "tags": x.tags,
+    out = {**brief(x), "summary": x.summary, "pictures": links(x.container_id, x.pictures),
+           "media": media(x.container_id, x.media), "branding": media(x.container_id, x.branding), "tags": x.tags,
            "brand": x.brand, "unit": x.unit, "attributes": x.attributes, "status": x.status,
            "published_at": x.published_at, "updated_at": x.updated_at, "views": x.views}
     if staff:
@@ -69,7 +83,7 @@ def storefront(s: e.Storefront) -> dict[str, Any]:
     picture = links(s.container_id, [s.picture]) if s.picture else []
     return {"place": s.container_id, "name": s.name, "about": s.about, "picture": picture[0] if picture else None,
             "picture_file": s.picture or None, "city": s.city, "latitude": s.latitude, "longitude": s.longitude,
-            "active": s.active}
+            "active": s.active, "media": media(s.container_id, s.media)}
 
 
 def collection(c: e.Collection, listings: dict[UUID, e.Listing] | None = None, *, live_only: bool = True

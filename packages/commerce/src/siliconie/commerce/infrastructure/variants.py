@@ -46,6 +46,9 @@ class Variants(Offer):
         for x in _slots(lines):  # a slot is held as long as the order waits for its payment
             inventory.book(there, x["offer"], x["slot"], x["quantity"], reference, None, minutes=minutes)
 
+    def extend(self, there, reference, until) -> None:
+        inventory.extend(there, reference, until)
+
     def commit(self, there, reference, lines) -> None:
         inventory.commit(there, reference, _lines(lines))
         inventory.confirm_bookings(there, reference)

@@ -105,6 +105,7 @@ class Item:
     description: str = ""
     category_id: UUID | None = None
     pictures: list[str] = field(default_factory=list)  # stored file ids, the first is the cover
+    media: list[dict[str, Any]] = field(default_factory=list)  # pictures and videos with captions and matches
     tags: list[str] = field(default_factory=list)
     brand: str = ""
     unit: str = ""  # what one is: "bottle", "kg", "hour"

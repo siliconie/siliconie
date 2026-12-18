@@ -22,9 +22,11 @@ from .ports import now, refusals, require_entitled, store
 
 PICTURE = "inventory.picture"
 PICTURE_LIMITS = (10, ["image/*"])
+VIDEO = "inventory.video"
+VIDEO_LIMITS = (200, ["video/*"])
 PRICE_FIELDS = ("base_price", "discount_percent", "tax_rate", "transport")
 ITEM_FIELDS = ("title", "kind", "inventory", "category", "description", "currency", "pictures", "tags", "brand",
-               "unit", "attributes", "options", "tracked", "batches", "components", "details")
+               "unit", "attributes", "options", "tracked", "batches", "components", "details", "media")
 VARIANT_FIELDS = ("options", "sku", "barcode", *PRICE_FIELDS, "cost", "active", "position", "reorder_level",
                   "picture")
 
@@ -64,6 +66,22 @@ def _pictures(ctx: Context, given: Any) -> list[str]:
         if str(fid) not in out:
             out.append(str(fid))
     return out
+
+
+def _media(ctx: Context, given: Any) -> list[dict[str, Any]]:
+    """An item's media: this place's finished uploads for items, each a picture or a video."""
+    from siliconie.storage.interface import api as storage
+
+    with refusals():
+        found = rules.media(given)
+    for m in found:
+        f = storage.file(ctx, UUID(m["file"]))
+        if f is None or f["purpose"] not in (PICTURE, VIDEO) or f["status"] != "ready":
+            raise Invalid(fields={"media": "not_found"})
+        m["kind"] = rules.VIDEO if f["purpose"] == VIDEO else rules.IMAGE
+    if sum(1 for m in found if m["kind"] == rules.IMAGE) > rules.MAX_PICTURES:
+        raise Invalid(fields={"media": "too_many"})
+    return found
 
 
 def _components(ctx: Context, item: e.Item, given: Any) -> list[dict[str, Any]]:
@@ -134,8 +152,14 @@ def _apply(ctx: Context, item: e.Item, given: dict[str, Any]) -> None:
         cat = catalogue.category(ctx, item.category_id)
         if cat.inventory_id != item.inventory_id:
             raise Invalid(fields={"category": "category_other_inventory"})
-    if "pictures" in given:
+    if "media" in given:
+        item.media = _media(ctx, given["media"])
+        item.pictures = [m["file"] for m in item.media if m["kind"] == rules.IMAGE][:rules.MAX_PICTURES]
+    elif "pictures" in given:
         item.pictures = _pictures(ctx, given["pictures"])
+        kept = {m["file"]: m for m in item.media}  # a picture keeps its caption and match; videos stay
+        item.media = ([kept.get(f) or {"file": f, "kind": rules.IMAGE, "caption": "", "alt": "", "match": {}}
+                       for f in item.pictures] + [m for m in item.media if m["kind"] == rules.VIDEO])
     if "components" in given:
         item.components = _components(ctx, item, given["components"])
     if item.bundle:
@@ -415,6 +439,16 @@ def picture_upload(ctx: Context, name: str, content_type: str, size: int) -> tup
     require_entitled(ctx)
     return storage.start(ctx, name, content_type, size, purpose=PICTURE, person=ctx.actor.id,
                          default=PICTURE_LIMITS)
+
+
+def media_upload(ctx: Context, name: str, content_type: str, size: int) -> tuple[dict, dict]:
+    """A picture or a video for items: each kind with its own limits."""
+    from siliconie.storage.interface import api as storage
+
+    require_entitled(ctx)
+    video = str(content_type or "").lower().startswith("video/")
+    return storage.start(ctx, name, content_type, size, purpose=VIDEO if video else PICTURE, person=ctx.actor.id,
+                         default=VIDEO_LIMITS if video else PICTURE_LIMITS)
 
 
 def finish_upload(ctx: Context, file_id: UUID, purposes: tuple[str, ...]) -> dict[str, Any]:

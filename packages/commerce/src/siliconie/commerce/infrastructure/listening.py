@@ -27,6 +27,24 @@ def invoice_paid(ctx: Context, event: Any) -> None:
             orders.pay(there, event.source_id)
 
 
+@on("billing.payment.changed")
+def others_asked(ctx: Context, event: Any) -> None:
+    """An order's buyer asked others to pay (Pay For Me): hold the order while they do; if the request closes
+    without its goal, the buyer has the usual time to pay another way."""
+    from siliconie.billing.interface import api as billing
+
+    if event.method != "pay_for_me" or event.status not in ("initiated", "failed"):
+        return
+    found = billing.invoice(event.invoice)
+    if not found or found.get("source_type") != e.ORDER or not found.get("source_id"):
+        return
+    with system_context(event.container) as there:
+        if event.status == "initiated" and not event.previous:
+            orders.others_pay(there, found["source_id"])
+        elif event.status == "failed" and event.previous == "initiated":
+            orders.others_gave_up(there, found["source_id"], billing.waiting_for_others(event.invoice))
+
+
 def _refund_answered(event: Any, succeeded: bool) -> None:
     if event.kind == "refund":
         with system_context(event.container) as there:
@@ -111,5 +129,5 @@ def refunded(ctx: Context, event: Any) -> None:
            _("%(amount)s %(currency)s was given back.") % {"amount": event.amount, "currency": event.currency})
 
 
-LISTENERS = [invoice_paid, refund_succeeded, refund_failed, paid, fulfilled, cancelled, line_changed, return_requested,
-             return_decided, refunded]
+LISTENERS = [invoice_paid, others_asked, refund_succeeded, refund_failed, paid, fulfilled, cancelled, line_changed,
+             return_requested, return_decided, refunded]

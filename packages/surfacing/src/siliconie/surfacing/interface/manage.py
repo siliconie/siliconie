@@ -117,6 +117,7 @@ class ShopFields:
     latitude: float | None = None
     longitude: float | None = None
     active: bool | None = None
+    media: list[dict[str, Any]] | None = None  # banners, a logo, videos: [{"file", "caption", "alt"}]
 
 
 @command("surfacing.storefront.update", permission=LIST, audiences=MANAGE)
@@ -140,6 +141,26 @@ def picture_upload(ctx: Context, data: Upload) -> dict[str, Any]:
     """Start uploading the shop page's picture; send its bytes where this says, then finish it."""
     f, target = listings.picture_upload(ctx, data.name, data.content_type, data.size)
     return {"file": f, "upload": target}
+
+
+@command("surfacing.media.upload", permission=LIST, audiences=MANAGE)
+def media_upload(ctx: Context, data: Upload) -> dict[str, Any]:
+    """Start uploading a picture or a video for the shop page or a listing's branding; then finish it."""
+    f, target = listings.media_upload(ctx, data.name, data.content_type, data.size)
+    return {"file": f, "upload": target}
+
+
+@dataclass
+class Branding:
+    id: UUID
+    media: list[dict[str, Any]]  # [{"file", "caption", "alt", "match": {"colour": "Red"}}], in order
+
+
+@command("surfacing.listing.branding", permission=LIST, audiences=MANAGE)
+def listing_branding(ctx: Context, data: Branding) -> dict[str, Any]:
+    """Set a listing's own pictures and videos, shown with its source's: banners, a promo video, photos in use.
+    ``match`` ties one to the variants it is for, as an item's media do."""
+    return _listing(ctx, listings.brand(ctx, listings.find(ctx, data.id), data.media))
 
 
 @dataclass
@@ -198,5 +219,6 @@ def collection_remove(ctx: Context, data: ById) -> dict[str, Any]:
 
 
 OPERATIONS = [listing_list, listing_show, listing_create, listing_publish, listing_withdraw, listing_refresh,
-              listing_remove, storefront_show, storefront_update, picture_upload, upload_finish, collection_list,
+              listing_remove, listing_branding, storefront_show, storefront_update, picture_upload, media_upload,
+              upload_finish, collection_list,
               collection_create, collection_update, collection_remove]

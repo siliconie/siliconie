@@ -49,6 +49,7 @@ FIELD_MESSAGES = {
     "required": _("This is required."),
     "too_long": _("This is too long."),
     "too_many": _("There are too many of these."),
+    "invalid_match": _("Say which variants this is for with a name and a value, such as colour: Red."),
     "invalid": _("This value is not valid."),
     "invalid_date": _("This is not a date."),
     "invalid_days": _("Give the days as numbers from 0 (Monday) to 6 (Sunday)."),

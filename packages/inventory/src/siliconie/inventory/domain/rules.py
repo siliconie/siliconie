@@ -20,6 +20,9 @@ MAX_OPTIONS = 3
 MAX_VALUES = 30
 MAX_VARIANTS = 200
 MAX_PICTURES = 12
+MAX_MEDIA = 24
+MAX_MATCH = 6
+IMAGE, VIDEO = "image", "video"
 MAX_TAGS = 15
 MAX_COMPONENTS = 50
 MAX_ATTRIBUTE_TEXT = 500
@@ -342,3 +345,52 @@ def url(value: Any) -> str:
     if not found.startswith("https://"):
         raise Rejected("url", "invalid_url")
     return found
+
+
+def media(values: Any) -> list[dict[str, Any]]:
+    """An item's media, in order: ``[{"file": id, "caption": "", "alt": "", "match": {"colour": "Red"}}]``. The
+    first picture is the cover. ``match`` ties an entry to the variants (or the item's own fields) it shows: an
+    entry matches when each of its keys has that value, so ``{"colour": "Red"}`` shows for every red size. An entry
+    without ``match`` shows for all. The file is checked by the caller, which also says its kind."""
+    if values in (None, ""):
+        return []
+    if not isinstance(values, Sequence) or isinstance(values, (str, bytes)) or len(values) > MAX_MEDIA:
+        raise Rejected("media", "too_many" if isinstance(values, Sequence) else "invalid")
+    out: list[dict[str, Any]] = []
+    for v in values:
+        if not isinstance(v, Mapping):
+            raise Rejected("media", "invalid")
+        try:
+            fid = str(uuid.UUID(str(v.get("file"))))
+        except ValueError:
+            raise Rejected("media", "invalid") from None
+        if any(m["file"] == fid for m in out):
+            continue
+        found = v.get("match") or {}
+        if not isinstance(found, Mapping) or len(found) > MAX_MATCH:
+            raise Rejected("media", "invalid_match")
+        match = {}
+        for key, value in found.items():
+            key, value = str(key).strip().lower(), str(value).strip()
+            if not key or len(key) > 40 or not value or len(value) > 80:
+                raise Rejected("media", "invalid_match")
+            match[key] = value
+        out.append({"file": fid, "caption": text(v.get("caption"), "media", 200),
+                    "alt": text(v.get("alt"), "media", 200), "match": match})
+    return out
+
+
+def matches(entry: Mapping[str, Any], options: Mapping[str, str], attributes: Mapping[str, Any]) -> bool:
+    """Whether a media entry shows for a variant with these options, of an item with these fields. Names and
+    values are compared without regard to case."""
+    found = {str(k).lower(): str(v).lower() for k, v in options.items()}
+    found.update({str(k).lower(): str(v).lower() for k, v in attributes.items()
+                  if str(k).lower() not in found and v not in (None, "")})
+    return all(found.get(k) == str(v).lower() for k, v in (entry.get("match") or {}).items())
+
+
+def media_for(item_media: list[dict[str, Any]], options: Mapping[str, str], attributes: Mapping[str, Any]
+              ) -> list[dict[str, Any]]:
+    """What a variant shows: the entries made for it first, then those for everyone."""
+    own = [m for m in item_media if m.get("match") and matches(m, options, attributes)]
+    return own + [m for m in item_media if not m.get("match")]

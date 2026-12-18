@@ -81,6 +81,11 @@ class Offer(Contract):
     def reserve(self, there: Context, lines: list[dict[str, Any]], reference: str, minutes: int) -> None:
         """Hold the lines while the buyer pays."""
 
+    def extend(self, there: Context, reference: str, until: datetime) -> None:
+        """Keep what ``reference`` holds until ``until`` (such as while others pay for the order). Offers that
+        hold nothing need not answer."""
+        return None
+
     def commit(self, there: Context, reference: str, lines: list[dict[str, Any]]) -> None:
         """The order was paid: what was held is sold."""
 
