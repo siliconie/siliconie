@@ -88,15 +88,19 @@ def contribution(c: Contribution) -> dict[str, Any]:
 
 
 def public_request(r: Request, reserved: Decimal, contributions: list[Contribution], at: datetime,
-                   parent_slug: str = "") -> dict[str, Any]:
-    """For the public page: who chipped in (their names unless hidden), never their numbers."""
+                   parent_slug: str = "", shares: list[Request] | None = None, yours: bool = False
+                   ) -> dict[str, Any]:
+    """For the public page: who chipped in (their names unless hidden), never their numbers; the shares still
+    collecting towards it (they count once fully paid); and ``yours`` when the viewer asked for it."""
     shown = [{"name": pfm.public_name(c, r.show_contributors), "amount": str(c.amount),
               "message": c.message if r.show_contributors and not c.anonymous else "",
               "share": c.share_id is not None, "at": c.settled_at}
              for c in contributions if c.status in pfm.COUNTED and not c.late]
     why = pfm.why_closed(r, at)
+    collecting = [{"slug": s.slug, "title": s.title, "target": str(s.target), "collected": str(s.collected),
+                   "expires_at": s.expires_at} for s in shares or [] if s.state == pfm.OPEN]
     return {**_request_base(r, reserved), "open": not why, "closed_because": why or None,
-            "parent": parent_slug or None, "contributions": shown}
+            "parent": parent_slug or None, "contributions": shown, "collecting": collecting, "yours": yours}
 
 
 def for_contributor(c: Contribution, next_url: str = "") -> dict[str, Any]:

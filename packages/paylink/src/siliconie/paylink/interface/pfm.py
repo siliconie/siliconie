@@ -136,8 +136,9 @@ def contribute(ctx: Context, data: Contribute) -> dict[str, Any]:
 def public_show(ctx: Context, data: One) -> dict[str, Any]:
     """A request's page: its goal, what came in, and who chipped in (unless they hid their name)."""
     r = pfm.by_slug(data.slug)
+    yours = ctx.actor is not None and r.requester is not None and ctx.actor.id == r.requester
     return shapes.public_request(r, pfm.reserved(r), store().contributions.of_request(r.id), ctx.now,
-                                 _parent_slug(r))
+                                 _parent_slug(r), store().requests.shares_of(r.id), yours)
 
 
 @command("paylink.pfm.public.contribute", permission=PAY, anonymous=True, limits=PAY_LIMIT)

@@ -292,8 +292,13 @@ class Shares(Base):
             self.share(req["slug"], "9000.01", token=self.boss_token)
 
         self.give(share["slug"], "4000")
+        shown = self.page(req["slug"])
+        self.assertEqual([(x["slug"], x["collected"]) for x in shown["collecting"]], [(share["slug"], "4000.00")])
+        self.assertFalse(shown["yours"])
+        self.assertTrue(self.call("paylink.pfm.public.show", {"slug": req["slug"]}, token=self.asha_token)["yours"])
         self.give(share["slug"], "2000")
         self.assertEqual(self.page(share["slug"])["state"], "funded")
+        self.assertEqual(self.page(req["slug"])["collecting"], [])  # it counts now
         parent = self.page(req["slug"])
         self.assertEqual((parent["collected"], parent["contributors"], parent["contributions"][0]["share"]),
                          ("6000.00", 1, True))
