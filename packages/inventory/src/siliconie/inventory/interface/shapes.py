@@ -74,7 +74,7 @@ def brief(item: e.Item, variants: list[e.Variant], *, costs: bool = False) -> di
 def item(x: e.Item, variants: list[e.Variant], deliverables: list[e.Deliverable], *, costs: bool = False,
          components: list[dict[str, Any]] | None = None, stock: bool = True) -> dict[str, Any]:
     return {**brief(x, variants, costs=costs), "description": x.description, "pictures": x.pictures,
-            "media": x.media,
+            "media": [dict(m) for m in x.media],
             "tags": x.tags, "brand": x.brand, "unit": x.unit, "attributes": x.attributes, "options": x.options,
             "batches": x.batches, "details": x.details, "components": components or [],
             "variants": [variant(v, x, costs=costs, stock=stock) for v in variants],

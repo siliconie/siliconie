@@ -485,6 +485,8 @@ class Extras(Base):
                          [("image", {}), ("image", {"colour": "red"}), ("image", {"colour": "Blue"}),
                           ("video", {})])
         self.assertEqual(item["pictures"], [both, red, blue])  # pictures follow, videos left out
+        shown = self.manage("inventory.item.show", {"id": item["id"]})
+        self.assertTrue(all(m["url"] for m in shown["media"]))
         shown = {(v["options"]["colour"], v["options"]["size"]): v["media"] for v in item["variants"]}
         self.assertEqual(shown[("Red", "L")], [red])
         self.assertEqual(shown[("Blue", "S")], [blue])

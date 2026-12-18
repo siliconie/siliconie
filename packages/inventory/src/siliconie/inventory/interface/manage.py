@@ -9,7 +9,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, Limit, Page, allowed, command, page_of, query
+from siliconie.kernel import Context, Limit, NotFound, Page, allowed, command, page_of, query
 
 from ..application import catalogue, digital, items, stock
 from ..application.ports import store
@@ -225,8 +225,17 @@ def item_list(ctx: Context, data: Listing) -> dict[str, Any]:
 
 @query("inventory.item.show", permission=READ, audiences=MANAGE)
 def item_show(ctx: Context, data: ById) -> dict[str, Any]:
-    """An item with its variants, stock, deliverables and, for a bundle, its parts."""
-    return _item(ctx, items.find(ctx, data.id))
+    """An item with its variants, stock, deliverables and, for a bundle, its parts. Each of its media has a
+    short-lived ``url`` to show it."""
+    from siliconie.storage.interface import api as storage
+
+    out = _item(ctx, items.find(ctx, data.id))
+    for m in out["media"]:
+        try:
+            m["url"] = storage.link(ctx, UUID(m["file"]))["url"]
+        except NotFound:
+            m["url"] = None
+    return out
 
 
 @dataclass
