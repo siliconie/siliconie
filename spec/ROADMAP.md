@@ -377,8 +377,8 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
   them in (a code per shop, a refused code said rather than refused), an order holds its code uses and gives them
   back when cancelled or expired, and the invoice carries the discount. `commerce.prices` gives sale prices for a
   listing; `promotions.deals` a shop's. Alpha Market shows both, takes codes in the cart, and has a Promotions tab.
-  Still open: market cards (search, feeds) don't show sale prices; the cart and the Promotions tab were not tried
-  signed in, only through the backend tests.
+  Market cards show sale prices and deals too (commerce 0.1.7 prices listed items). The cart and the Promotions
+  tab were not tried signed in, only through the backend tests.
 - Surfacing: PayLink requests can't be listed yet (plans can).
 - The small UI items are done: Alpha Chat asks before removing someone from a group; a Pay For Me request's page
   lists shares still collecting and lets its requester call it off (paylink 0.1.9). The signed-in parts were not
