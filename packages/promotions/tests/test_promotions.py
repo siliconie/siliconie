@@ -127,6 +127,12 @@ class Shop(CommerceTestCase):
         self.assertEqual((shown[soda["variants"][0]["id"]]["sale_price"], shown[soda["variants"][0]["id"]]["label"]),
                          ("800.00", "Soda week"))
         self.assertIsNone(shown[bread["variants"][0]["id"]]["sale_price"])
+        cards = self.call("commerce.prices", {"items": [{"item": soda["id"]}, {"item": bread["id"]}]})
+        self.assertEqual(cards["offers"], {})
+        self.assertEqual((cards["items"][soda["id"]]["sale_price"], cards["items"][soda["id"]]["price"],
+                          cards["items"][soda["id"]]["label"]), ("800.00", "1000.00", "Soda week"))
+        self.assertEqual((cards["items"][bread["id"]]["sale_price"], cards["items"][bread["id"]]["price"]),
+                         (None, "2500.00"))
         self.add(self.asha_token, soda, "2")
         cart = self.add(self.asha_token, bread)["places"][0]
         lines = {x["title"]: x for x in cart["lines"]}

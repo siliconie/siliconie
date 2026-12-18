@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-commerce"
-version = "0.1.6"
+version = "0.1.7"
 description = "Selling: carts, one order per place, payment through billing, fulfilment, returns, refunds and reviews."
 readme = "README.md"
 license = "Apache-2.0"

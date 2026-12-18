@@ -27,6 +27,10 @@ def _slots(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
 class Variants(Offer):
     type = e.VARIANT
 
+    def offers_of(self, item_id: UUID) -> list[UUID]:
+        item = inventory.describe(item_id) or {}
+        return [UUID(str(v["id"])) for v in item.get("variants") or [] if v.get("active", True)]
+
     def describe(self, offer_id: UUID) -> dict[str, Any] | None:
         found = inventory.variant(offer_id)
         if found is None:

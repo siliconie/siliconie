@@ -100,6 +100,11 @@ class Offer(Contract):
     def describe(self, offer_id: UUID) -> dict[str, Any] | None:
         raise NotImplementedError
 
+    def offers_of(self, item_id: UUID) -> list[UUID]:
+        """The offers that sell one listed thing (such as an item's variants), for its lowest price. By default
+        the thing is itself the offer."""
+        return [item_id]
+
     def refuse(self, person: UUID, found: dict[str, Any]) -> str:
         """Why this person may not buy it now (a message code), or ""."""
         return ""
