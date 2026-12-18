@@ -1,0 +1,51 @@
+"""Promotions' ports: its store, and small helpers the use cases share."""
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from typing import Any
+from uuid import UUID
+
+from siliconie.kernel import Conflict, Context, Contract, Invalid, Mode, NotEntitled, contract, registry
+
+from ..domain.errors import Refused, Rejected
+from ..domain.repositories import Promotions, Redemptions
+
+
+@contract
+class Store(Contract):
+    """Where promotions keeps its records. Infrastructure brings the Django store."""
+
+    name = "promotions.store"
+    mode = Mode.ONE
+
+    promotions: Promotions
+    redemptions: Redemptions
+
+
+def store() -> Store:
+    return registry.one("promotions.store")
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def as_uuid(value: Any) -> UUID:
+    return value if isinstance(value, UUID) else UUID(str(value))
+
+
+def require_entitled(there: Context, operation: str = "promotions") -> None:
+    if not all(judge.entitled(there, operation) is not False for judge in registry.active("kernel.entitlements")):
+        raise NotEntitled()
+
+
+@contextmanager
+def refusals() -> Iterator[None]:
+    try:
+        yield
+    except Rejected as exc:
+        raise Invalid(fields={exc.field: exc.code}) from None
+    except Refused as exc:
+        raise Conflict(code=exc.code) from None

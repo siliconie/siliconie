@@ -52,7 +52,8 @@ def invoice(inv: e.Invoice, instalments: list[e.Instalment], payments: list[e.Pa
     shown = payments if issuer else [p for p in payments if p.status not in (e.CANCELLED,)]
     back = paying.refunded(inv.container_id, shown)  # sent back online, such as when an order was called off
     out = {**brief(inv), "from": issued_by(inv), "lines": inv.lines, "subtotal": money(inv.subtotal),
-           "tax_total": money(inv.tax_total), "waived": money(inv.waived), "customer_email": inv.customer_email,
+           "tax_total": money(inv.tax_total), "discount": money(inv.discount),
+           "discount_note": inv.discount_note, "waived": money(inv.waived), "customer_email": inv.customer_email,
            "customer_phone": inv.customer_phone, "notes": inv.notes, "terms": inv.terms,
            "instalments": [instalment(i) for i in instalments],
            "payments": [payment(p, issuer=issuer, refunded=back.get(p.id)) for p in shown],

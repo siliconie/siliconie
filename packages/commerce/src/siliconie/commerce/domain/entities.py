@@ -59,6 +59,8 @@ class Order:
     currency: str = ""
     subtotal: Decimal = ZERO
     shipping_fee: Decimal = ZERO
+    discount: Decimal = ZERO  # taken off by promotions, beyond lower prices on the lines
+    discount_note: str = ""  # what for, such as "3 for 10,000; Code SAVE10"
     total: Decimal = ZERO
     refunded: Decimal = ZERO
     refund_due: Decimal = ZERO

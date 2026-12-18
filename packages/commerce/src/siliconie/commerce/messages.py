@@ -2,6 +2,7 @@
 from django.utils.translation import gettext_lazy as _
 
 MESSAGES = {
+    "no_codes_here": _("Codes cannot be used here."),
     "slot_full": _("That slot is full: choose another time."),
     "slot_not_offered": _("That time is not one of this service's slots, or it has passed."),
     "variant_not_for_sale": _("This is not for sale now."),

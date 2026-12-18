@@ -39,6 +39,7 @@ class Variants(Offer):
                 "available": None if found["available"] is None else Decimal(found["available"]),
                 "weight_grams": Decimal(str((item.get("details") or {}).get("weight_grams") or 0)),
                 "max_quantity": None, "bookable": bool(found.get("bookable")),
+                "categories": list(item.get("categories") or []),
                 "picture": found.get("picture") or found.get("cover")}
 
     def reserve(self, there, lines, reference, minutes) -> None:

@@ -1,5 +1,5 @@
-"""Commerce's ports: its store; how orders are delivered (a ``Shipping`` plug-in, such as logistics); and small
-helpers the use cases share."""
+"""Commerce's ports: its store; how orders are delivered (a ``Shipping`` plug-in, such as logistics); what is taken
+off prices (a ``Discounts`` plug-in, such as promotions); and small helpers the use cases share."""
 from __future__ import annotations
 
 from collections.abc import Iterator
@@ -52,6 +52,32 @@ class Shipping(Contract):
     def cancel(self, there: Context, shipment_id: str) -> bool:
         """Call a shipment off, if it has not left."""
         raise NotImplementedError
+
+
+@contract
+class Discounts(Contract):
+    """Prices off what places sell, plugged in by a package that keeps promotions. Without one, things cost what
+    their offers say.
+
+    ``price`` takes one place's lines at today's prices, ``[{"key", "offer_type", "offer", "item", "categories",
+    "quantity", "unit_price"}]``, and the code the buyer gave (or ""). It answers ``{"lines": {key: {"unit_price"
+    (a lower one, or None), "label", "discount" (taken off the line, or None), "deals" (other offers it is part
+    of)}}, "discount" (all taken off), "note" (what for, for the invoice), "free_delivery", "applied" (what to
+    count, given back to ``redeem``)}``; it refuses a code that cannot be used with Conflict."""
+
+    name = "commerce.discounts"
+    mode = Mode.ALL
+
+    def price(self, place: UUID, buyer: UUID | None, currency: str, lines: list[dict[str, Any]],
+              code: str = "") -> dict[str, Any]:
+        raise NotImplementedError
+
+    def redeem(self, there: Context, reference: str, buyer: UUID | None, applied: dict[str, Any]) -> None:
+        """An order was placed with what ``price`` answered: count its uses (refuse with Conflict when one ran
+        out meanwhile)."""
+
+    def release(self, there: Context, reference: str) -> None:
+        """The order was called off: give its uses back."""
 
 
 @contract
@@ -120,6 +146,11 @@ def store() -> Store:
 
 def shipping() -> Shipping | None:
     found = registry.active("commerce.shipping")
+    return found[0] if found else None
+
+
+def discounts() -> Discounts | None:
+    found = registry.active("commerce.discounts")
     return found[0] if found else None
 
 

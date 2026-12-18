@@ -113,9 +113,14 @@ def clear(ctx: Context) -> int:
     return len(lines)
 
 
-def show(ctx: Context) -> list[dict[str, Any]]:
-    """The cart by place, each with its lines at today's prices and what they come to."""
+def show(ctx: Context, codes: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """The cart by place, each with its lines at today's prices (less the place's sales) and what they come to,
+    less what promotions and the code given for the place (``codes``, by place id) take off. A code that cannot
+    be used is said in ``code_error``, not refused."""
     from siliconie.container.interface import api as containers
+    from siliconie.kernel import Conflict
+
+    from . import pricing
 
     by_place: dict[UUID, dict[str, Any]] = {}
     for line in store().carts.of(ctx.actor.id):
@@ -133,9 +138,39 @@ def show(ctx: Context) -> list[dict[str, Any]]:
                                "kind": info["kind"] if info else "", "options": info["options"] if info else {},
                                "quantity": line.quantity, "unit_price": price,
                                "total": rules.money(price * line.quantity), "for_sale": selling,
-                               "available": available})
+                               "available": available, "categories": (info or {}).get("categories") or []})
         if selling:
             group["subtotal"] += rules.money(price * line.quantity)
+    codes = codes if isinstance(codes, dict) else {}
+    for place, group in by_place.items():
+        selling = [x for x in group["lines"] if x["for_sale"]]
+        wanted = str(codes.get(str(place)) or "").strip()
+        asked = [pricing.line_of(x["id"], x["offer_type"], x["offer"], {"item": x["item"],
+                                 "categories": x.pop("categories", [])}, x["quantity"], x["unit_price"])
+                 for x in selling]
+        group.update({"discount": e.ZERO, "discount_note": "", "free_delivery": False, "code": wanted or None,
+                      "code_error": None})
+        try:
+            found = pricing.priced(place, ctx.actor.id, group["currency"], asked, wanted)
+        except Conflict as exc:
+            group["code_error"] = exc.code
+            found = pricing.priced(place, ctx.actor.id, group["currency"], asked)
+        subtotal = e.ZERO
+        for x in group["lines"]:
+            x.pop("categories", None)
+            sale = (found["lines"] or {}).get(str(x["id"])) or {}
+            x.update({"list_price": None, "promotion": None, "deals": list(sale.get("deals") or [])})
+            if sale.get("unit_price") is not None and sale["unit_price"] < x["unit_price"]:
+                x.update({"list_price": x["unit_price"], "promotion": sale.get("label") or None,
+                          "unit_price": sale["unit_price"]})
+                x["total"] = rules.money(x["unit_price"] * x["quantity"])
+            if x["for_sale"]:
+                subtotal += x["total"]
+        group["subtotal"] = subtotal
+        group["discount"] = min(rules.money(found["discount"]), subtotal)
+        group["discount_note"] = str(found.get("note") or "")
+        group["free_delivery"] = bool(found.get("free_delivery"))
+        group["total"] = subtotal - group["discount"]
     places = containers.containers_of(list(by_place))
     for place, group in by_place.items():
         there = places.get(place)

@@ -18,6 +18,7 @@ from siliconie.geo.interface import api as geo
 from ..domain import entities as e
 from ..domain import rules
 from . import events as ev
+from . import pricing
 from .carts import check_quantity, described, for_sale
 from .ports import as_uuid, now, offer, refusals, require_entitled, shipping, store
 
@@ -62,9 +63,11 @@ def _emit_line(ctx: Context, order: e.Order, line: e.OrderLine, previous: str) -
 
 # Checking out.
 
-def checkout(ctx: Context, key: str, deliveries: dict[str, Any] | None = None, note: str = "") -> list[e.Order]:
+def checkout(ctx: Context, key: str, deliveries: dict[str, Any] | None = None, note: str = "",
+             codes: dict[str, Any] | None = None) -> list[e.Order]:
     """Place the person's cart: one order per place, all or none. ``deliveries`` says, by place id, how its goods
     reach the buyer: ``{"method": "pickup"}`` or ``{"method": "delivery", "address": {...}, "phone": "..."}``.
+    ``codes`` gives, by place id, a promotion code to use there.
     Placing the same ``key`` again answers the orders it already made."""
     with refusals():
         key = rules.text(key, "checkout", 64, required=True)
@@ -80,16 +83,19 @@ def checkout(ctx: Context, key: str, deliveries: dict[str, Any] | None = None, n
     for line in cart:
         groups.setdefault(line.container_id, []).append(line)
     deliveries = deliveries or {}
+    codes = codes or {}
     if not isinstance(deliveries, dict):
         raise Invalid(fields={"deliveries": "invalid"})
-    placed = [_place(ctx, place, lines, key, deliveries.get(str(place)) or {}, note)
-              for place, lines in groups.items()]
+    if not isinstance(codes, dict):
+        raise Invalid(fields={"codes": "invalid"})
+    placed = [_place(ctx, place, lines, key, deliveries.get(str(place)) or {}, note,
+                     str(codes.get(str(place)) or "")) for place, lines in groups.items()]
     s.carts.delete([x.id for x in cart])
     return placed
 
 
 def _place(ctx: Context, place: UUID, cart: list[e.CartLine], key: str, choice: dict[str, Any],
-           note: str) -> e.Order:
+           note: str, code: str = "") -> e.Order:
     from siliconie.identity.interface import api as identity
 
     s = store()
@@ -101,6 +107,7 @@ def _place(ctx: Context, place: UUID, cart: list[e.CartLine], key: str, choice: 
         person = identity.actor(ctx.actor.id)
         order.buyer_name = person.display_name if person else ""
         lines: list[e.OrderLine] = []
+        infos: list[dict[str, Any]] = []
         weight = 0
         currencies = set()
         for i, c in enumerate(cart):
@@ -110,6 +117,7 @@ def _place(ctx: Context, place: UUID, cart: list[e.CartLine], key: str, choice: 
                 raise Conflict(code=why)
             check_quantity(info, c.quantity)
             currencies.add(info["currency"])
+            infos.append(info)
             price = Decimal(info["price"])
             kind = rules.fulfilment(info["kind"])
             if kind == e.PHYSICAL:
@@ -122,9 +130,24 @@ def _place(ctx: Context, place: UUID, cart: list[e.CartLine], key: str, choice: 
         if len(currencies) > 1:
             raise Conflict(code="mixed_currencies")
         order.currency = currencies.pop()
+        found = pricing.priced(place, order.buyer, order.currency,
+                               [pricing.line_of(i, x.offer_type, x.offer_id, infos[i], x.quantity, x.unit_price)
+                                for i, x in enumerate(lines)], code)
+        for i, x in enumerate(lines):
+            sale = (found["lines"] or {}).get(str(i)) or {}
+            if sale.get("unit_price") is not None and Decimal(str(sale["unit_price"])) < x.unit_price:
+                x.detail["list_price"] = str(x.unit_price)
+                x.detail["promotion"] = sale.get("label") or ""
+                x.unit_price = rules.money(Decimal(str(sale["unit_price"])))
+                x.total = rules.money(x.unit_price * x.quantity)
+            if sale.get("discount"):
+                x.detail["discount"] = str(rules.money(Decimal(str(sale["discount"]))))
         order.subtotal = sum((x.total for x in lines), e.ZERO)
-        _how(there, order, choice, any(x.fulfilment == e.PHYSICAL for x in lines), weight)
-        order.total = order.subtotal + order.shipping_fee
+        order.discount = min(rules.money(found["discount"]), order.subtotal)
+        order.discount_note = str(found.get("note") or "")[:300]
+        _how(there, order, choice, any(x.fulfilment == e.PHYSICAL for x in lines), weight,
+             free=bool(found.get("free_delivery")), value=order.subtotal - order.discount)
+        order.total = order.subtotal - order.discount + order.shipping_fee
         order.expires_at = at + timedelta(minutes=int(there.settings("commerce.hold_minutes") or 30))
         s.orders.add(order)
         for x in lines:
@@ -132,6 +155,7 @@ def _place(ctx: Context, place: UUID, cart: list[e.CartLine], key: str, choice: 
         minutes = int(there.settings("commerce.hold_minutes") or 30)
         for offer_type, these in _by_type(lines).items():
             offer(offer_type).reserve(there, these, reference(order), minutes)
+        pricing.redeem(there, reference(order), order.buyer, found)
         there.emit(ev.OrderPlaced(order=order.id, container=place, buyer=order.buyer, number=order.number,
                                   total=str(order.total), currency=order.currency))
         if order.total == 0:
@@ -141,10 +165,11 @@ def _place(ctx: Context, place: UUID, cart: list[e.CartLine], key: str, choice: 
                 for x in lines]
         if order.shipping_fee:
             bill.append({"description": "Delivery", "quantity": "1", "unit_price": str(order.shipping_fee)})
-        found = billing.bill(there, {"customer": order.buyer, "currency": order.currency, "lines": bill,
-                                     "notes": f"Order {order.number}", "source_type": e.ORDER,
-                                     "source_id": str(order.id)})
-        order.invoice_id, order.invoice_token = found["id"], found["token"]
+        made = billing.bill(there, {"customer": order.buyer, "currency": order.currency, "lines": bill,
+                                    "notes": f"Order {order.number}", "source_type": e.ORDER,
+                                    "source_id": str(order.id), "discount": str(order.discount),
+                                    "discount_note": order.discount_note})
+        order.invoice_id, order.invoice_token = made["id"], made["token"]
         s.orders.save(order)
         jobs.schedule(EXPIRE, {"id": str(order.id)}, container=place, at=order.expires_at,
                       key=f"{EXPIRE}:{order.id}")
@@ -171,7 +196,8 @@ def _described(x: e.OrderLine) -> str:
     return f"{x.title} ({extra})"[:300] if extra else x.title[:300]
 
 
-def _how(there: Context, order: e.Order, choice: dict[str, Any], physical: bool, weight: int) -> None:
+def _how(there: Context, order: e.Order, choice: dict[str, Any], physical: bool, weight: int, *,
+         free: bool = False, value: Decimal | None = None) -> None:
     """How the order reaches the buyer, and what delivery costs."""
     if not physical:
         order.method = e.NONE
@@ -191,16 +217,18 @@ def _how(there: Context, order: e.Order, choice: dict[str, Any], physical: bool,
     with refusals():
         order.address = geo.address(choice.get("address"))
         order.phone = rules.text(choice.get("phone"), "phone", 30, required=True)
-    quote = ship.quote(order.container_id, order.address, weight, order.subtotal, order.currency or "")
+    worth = order.subtotal if value is None else value
+    quote = ship.quote(order.container_id, order.address, weight, worth, order.currency or "")
     if quote is None:
         raise Conflict(code="no_delivery_here")
     order.method = e.DELIVERY
-    order.shipping_fee = rules.money(Decimal(str(quote["fee"])))
+    order.shipping_fee = e.ZERO if free else rules.money(Decimal(str(quote["fee"])))
     order.eta_days = quote.get("eta_days")
 
 
-def quote(ctx: Context, place: Any, address: Any) -> dict[str, Any]:
-    """What delivering the person's cart from a place to an address costs, before checking out."""
+def quote(ctx: Context, place: Any, address: Any, code: str = "") -> dict[str, Any]:
+    """What delivering the person's cart from a place to an address costs, before checking out: nothing when a
+    promotion (or ``code``) gives free delivery."""
     ship = shipping()
     place = as_uuid(place)
     with system_context(place) as there:
@@ -208,20 +236,30 @@ def quote(ctx: Context, place: Any, address: Any) -> dict[str, Any]:
             raise Conflict(code="no_delivery_here")
         with refusals():
             where = geo.address(address)
-        weight, value, currency = 0, e.ZERO, ""
-        for c in store().carts.of(ctx.actor.id):
+        weight, currency, lines = 0, "", []
+        for i, c in enumerate(store().carts.of(ctx.actor.id)):
             if c.container_id != place:
                 continue
             info = for_sale(c.offer_type, c.offer_id)
             currency = info["currency"]
-            value += Decimal(info["price"]) * c.quantity
+            lines.append(pricing.line_of(i, c.offer_type, c.offer_id, info, c.quantity, Decimal(info["price"])))
             if rules.fulfilment(info["kind"]) == e.PHYSICAL:
                 weight += int(Decimal(info["weight_grams"] or 0) * c.quantity)
-        found = ship.quote(place, where, weight, rules.money(value), currency)
+        priced = pricing.priced(place, ctx.actor.id, currency, lines, code)
+        value = sum((_line_net(x, priced) for x in lines), e.ZERO) - priced["discount"]
+        found = ship.quote(place, where, weight, rules.money(max(e.ZERO, value)), currency)
     if found is None:
         raise Conflict(code="no_delivery_here")
-    return {"fee": rules.money(Decimal(str(found["fee"]))), "eta_days": found.get("eta_days"),
-            "currency": currency}
+    fee = e.ZERO if priced.get("free_delivery") else rules.money(Decimal(str(found["fee"])))
+    return {"fee": fee, "eta_days": found.get("eta_days"), "currency": currency,
+            "free_delivery": bool(priced.get("free_delivery"))}
+
+
+def _line_net(line: dict[str, Any], priced: dict[str, Any]) -> Decimal:
+    """A line's total at its sale price, if it has one."""
+    sale = (priced.get("lines") or {}).get(line["key"]) or {}
+    unit = Decimal(str(sale["unit_price"])) if sale.get("unit_price") is not None else line["unit_price"]
+    return rules.money(min(unit, line["unit_price"]) * line["quantity"])
 
 
 # Paying and fulfilling.
@@ -402,6 +440,7 @@ def cancel(ctx: Context, order: e.Order, reason: str, *, by_buyer: bool) -> e.Or
             order.refund_due = order.total - order.refunded
         with refusals():
             order.status = rules.move_order(order.status, "cancel")
+        pricing.release(there, reference(order))
         order.cancel_reason, order.cancelled_at, order.updated_at = reason, now(), now()
         s.orders.save(order)
         for line in s.lines.of(order.id):

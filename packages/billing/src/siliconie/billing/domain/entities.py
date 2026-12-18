@@ -64,6 +64,8 @@ class Invoice:
     lines: list[dict[str, Any]] = field(default_factory=list)
     subtotal: Decimal = ZERO
     tax_total: Decimal = ZERO
+    discount: Decimal = ZERO  # taken off the subtotal and tax, such as a promotion's
+    discount_note: str = ""  # what the discount is, such as "Code SAVE10"
     total: Decimal = ZERO
     amount_paid: Decimal = ZERO  # by counted payments
     waived: Decimal = ZERO  # forgiven on waived instalments

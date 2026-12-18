@@ -15,6 +15,8 @@ class Invoice(models.Model):
     lines = models.JSONField(default=list, blank=True)
     subtotal = models.DecimalField(**MONEY, default=0)
     tax_total = models.DecimalField(**MONEY, default=0)
+    discount = models.DecimalField(**MONEY, default=0)
+    discount_note = models.CharField(max_length=200, blank=True, default="")
     total = models.DecimalField(**MONEY, default=0)
     amount_paid = models.DecimalField(**MONEY, default=0)
     waived = models.DecimalField(**MONEY, default=0)

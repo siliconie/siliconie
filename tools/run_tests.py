@@ -54,6 +54,7 @@ PACKAGES = {  # package -> its test settings
     "inventory": "testproject.inventory_settings",
     "surfacing": "testproject.surfacing_settings",
     "commerce": "testproject.commerce_settings",
+    "promotions": "testproject.promotions_settings",
     "logistics": "testproject.logistics_settings",
     "http": "testproject.http_settings",
 }

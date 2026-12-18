@@ -7,7 +7,7 @@ from siliconie.kernel import CONTAINER, Bool, Integration, Manifest, Number, Per
 from . import __version__
 from .application import personal
 from .application.events import ALL as EVENTS
-from .application.ports import Offer, Shipping, Store
+from .application.ports import Discounts, Offer, Shipping, Store
 from .infrastructure import listening
 from .infrastructure.store import DjangoStore
 from .infrastructure.variants import Variants
@@ -37,14 +37,14 @@ manifest = Manifest(
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
     requires={"kernel": ">=0.3,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.1,<0.2",
-              "authority": ">=0.1,<0.2", "inventory": ">=0.1.6,<0.2", "billing": ">=0.1.3,<0.2",
+              "authority": ">=0.1,<0.2", "inventory": ">=0.1.6,<0.2", "billing": ">=0.1.8,<0.2",
               "notifications": ">=0.1,<0.2", "geo": ">=0.1,<0.2"},
     commands=[*member.OPERATIONS, *manage.OPERATIONS, *public.OPERATIONS, *jobs.OPERATIONS],
     events=EVENTS,
     listeners=[*listening.LISTENERS],
     permissions=[*member.PERMISSIONS, *manage.PERMISSIONS, public.LOOK, *jobs.INTERNAL],
     settings=settings,
-    contracts=[Store, Shipping, Offer],
+    contracts=[Store, Shipping, Offer, Discounts],
     plugins=[DjangoStore, Variants],
     implements={"inventory.variant": ["commerce.offer"]},
     integrations=[Integration("subscriptions", "siliconie.commerce.infrastructure.plans", ">=0.1.2,<0.2",

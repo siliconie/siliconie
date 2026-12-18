@@ -20,6 +20,7 @@ def line(x: e.OrderLine) -> dict[str, Any]:
             "variant": x.offer_id if x.offer_type == e.VARIANT else None, "item": x.item_id, "title": x.title,
             "options": x.options, "kind": x.kind, "fulfilment": x.fulfilment, "quantity": qty(x.quantity),
             "unit_price": money(x.unit_price), "total": money(x.total), "status": x.status, "detail": x.detail,
+            "list_price": (x.detail or {}).get("list_price"), "promotion": (x.detail or {}).get("promotion") or None,
             "returned": qty(x.returned), "completed_at": x.completed_at}
 
 
@@ -31,7 +32,8 @@ def brief(o: e.Order) -> dict[str, Any]:
 def order(o: e.Order, lines: list[e.OrderLine], *, buyer: bool, refunds: list[e.Refund] | None = None,
           returns: list[e.Return] | None = None) -> dict[str, Any]:
     out = {**brief(o), "buyer": o.buyer, "buyer_name": o.buyer_name, "subtotal": money(o.subtotal),
-           "shipping_fee": money(o.shipping_fee), "refunded": money(o.refunded), "refund_due": money(o.refund_due),
+           "shipping_fee": money(o.shipping_fee), "discount": money(o.discount),
+           "discount_note": o.discount_note or None, "refunded": money(o.refunded), "refund_due": money(o.refund_due),
            "address": o.address, "phone": o.phone, "note": o.note, "eta_days": o.eta_days,
            "invoice": o.invoice_id, "invoice_token": o.invoice_token or None, "tracking_code": o.tracking_code or None,
            "expires_at": o.expires_at, "fulfilled_at": o.fulfilled_at, "cancelled_at": o.cancelled_at,
@@ -62,7 +64,9 @@ def review(r: e.Review, name: str = "") -> dict[str, Any]:
 def cart(groups: list[dict[str, Any]]) -> dict[str, Any]:
     out = []
     for g in groups:
-        out.append({**g, "subtotal": money(g["subtotal"]),
+        out.append({**g, "subtotal": money(g["subtotal"]), "discount": money(g.get("discount")),
+                    "total": money(g.get("total", g["subtotal"])),
                     "lines": [{**x, "quantity": qty(x["quantity"]), "unit_price": money(x["unit_price"]),
-                               "total": money(x["total"])} for x in g["lines"]]})
+                               "list_price": money(x.get("list_price")), "total": money(x["total"])}
+                              for x in g["lines"]]})
     return {"places": out}

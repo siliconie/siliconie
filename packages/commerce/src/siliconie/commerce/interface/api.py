@@ -10,10 +10,10 @@ from __future__ import annotations
 from typing import Any
 
 from ..application import orders
-from ..application.ports import Shipping, store
+from ..application.ports import Discounts, Shipping, store
 from . import shapes
 
-__all__ = ["Shipping", "order", "shipment_moved"]
+__all__ = ["Discounts", "Shipping", "order", "shipment_moved"]
 
 
 def shipment_moved(order_id: Any, shipment_id: Any, status: str, note: str = "") -> bool:

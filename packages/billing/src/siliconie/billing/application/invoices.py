@@ -24,7 +24,7 @@ OVERDUE = "billing.instalment.overdue"
 CREATE = "billing.invoice.create"
 
 FIELDS = ("currency", "lines", "customer", "customer_name", "customer_email", "customer_phone", "issue_date",
-          "due_date", "notes", "terms", "schedule", "source_type", "source_id")
+          "due_date", "notes", "terms", "schedule", "source_type", "source_id", "discount", "discount_note")
 
 
 def find(ctx: Context, invoice_id: UUID) -> e.Invoice:
@@ -50,7 +50,14 @@ def _apply(ctx: Context, inv: e.Invoice, given: dict[str, Any]) -> None:
         if "lines" in given:
             found = rules.lines(given["lines"])
             inv.lines = [rules.stored(x) for x in found]
-            inv.subtotal, inv.tax_total, inv.total = rules.totals(found)
+            inv.subtotal, inv.tax_total, _ = rules.totals(found)
+        if "discount" in given:
+            inv.discount = rules.discount(given["discount"], inv.subtotal + inv.tax_total)
+        if "discount_note" in given:
+            inv.discount_note = rules.text(given["discount_note"], "discount_note", 200)
+        if "lines" in given or "discount" in given:
+            inv.discount = min(inv.discount, inv.subtotal + inv.tax_total)
+            inv.total = inv.subtotal + inv.tax_total - inv.discount
         if "customer" in given:
             inv.customer_id = given["customer"]
             if inv.customer_id is not None and identity.actor(inv.customer_id) is None:

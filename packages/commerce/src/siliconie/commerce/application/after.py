@@ -177,7 +177,8 @@ def decide_return(ctx: Context, ret: e.Return, approve: bool, note: str = "", am
     with refusals():
         ret.note = rules.text(note, "note", 1000, required=not approve)
     if approve:
-        most = rules.money(line.unit_price * ret.quantity)
+        taken = Decimal(str((line.detail or {}).get("discount") or 0))  # its part of the order's discounts
+        most = rules.money((line.total - taken) * ret.quantity / line.quantity)
         try:
             value = most if amount in (None, "") else rules.money(Decimal(str(amount)))
         except Exception:

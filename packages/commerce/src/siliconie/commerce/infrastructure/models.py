@@ -33,6 +33,8 @@ class Order(models.Model):
     currency = models.CharField(max_length=3, blank=True, default="")
     subtotal = models.DecimalField(**MONEY, default=0)
     shipping_fee = models.DecimalField(**MONEY, default=0)
+    discount = models.DecimalField(**MONEY, default=0)
+    discount_note = models.CharField(max_length=300, blank=True, default="")
     total = models.DecimalField(**MONEY, default=0)
     refunded = models.DecimalField(**MONEY, default=0)
     refund_due = models.DecimalField(**MONEY, default=0)

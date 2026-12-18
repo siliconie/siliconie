@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -84,6 +85,8 @@ class Draft:
     schedule: list[dict[str, Any]] | None = None
     source_type: str | None = None  # what it bills, for the package that asked, such as "tourism.booking"
     source_id: str | None = None
+    discount: Decimal | None = None  # taken off the subtotal and tax
+    discount_note: str | None = None  # what it is, such as "Code SAVE10"
 
 
 def _given(data: Any) -> dict[str, Any]:
@@ -92,7 +95,7 @@ def _given(data: Any) -> dict[str, Any]:
 
 @command("billing.invoice.create", permission=ISSUE, audiences=MANAGE)
 def invoice_create(ctx: Context, data: Draft) -> dict[str, Any]:
-    """Draft an invoice. Its totals come from its lines."""
+    """Draft an invoice. Its totals come from its lines, less any discount."""
     return _invoice(invoices.create(ctx, _given(data)))
 
 

@@ -108,6 +108,14 @@ def stored(x: e.Line) -> dict[str, Any]:
             "subtotal": str(subtotal(x)), "tax": str(tax(x)), "total": str(subtotal(x) + tax(x))}
 
 
+def discount(value: Any, most: Decimal) -> Decimal:
+    """What is taken off an invoice: cents, from nothing up to its subtotal and tax."""
+    amount = _number(value or 0, "discount", "invalid_amount")
+    if amount < 0 or amount.as_tuple().exponent < -2 or amount > most:
+        raise Rejected("discount", "invalid_amount")
+    return cents(amount)
+
+
 def totals(found: list[e.Line]) -> tuple[Decimal, Decimal, Decimal]:
     """(subtotal, tax, total)."""
     sub = sum((subtotal(x) for x in found), e.ZERO)

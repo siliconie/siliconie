@@ -32,10 +32,16 @@ def _order(o) -> dict[str, Any]:
     return shapes.order(o, s.lines.of(o.id), buyer=True, refunds=s.refunds.of(o.id), returns=s.returns.of_order(o.id))
 
 
+@dataclass
+class Codes:
+    codes: dict[str, str] = field(default_factory=dict)  # by place id: a promotion code to try there
+
+
 @query("commerce.cart.show", permission=BUY, audiences=MEMBER)
-def cart_show(ctx: Context, data: Nothing) -> dict[str, Any]:
-    """Your cart by place, at today's prices, with whether each line can still be had."""
-    return shapes.cart(carts.show(ctx))
+def cart_show(ctx: Context, data: Codes) -> dict[str, Any]:
+    """Your cart by place, at today's prices less the place's sales, with whether each line can still be had,
+    and what promotions and the codes you give take off (a code that cannot be used is said in ``code_error``)."""
+    return shapes.cart(carts.show(ctx, data.codes))
 
 
 @dataclass
@@ -87,12 +93,13 @@ def cart_clear(ctx: Context, data: Nothing) -> dict[str, Any]:
 class Quote:
     place: UUID
     address: dict[str, Any]
+    code: str = ""  # the promotion code you will use there
 
 
 @query("commerce.delivery.quote", permission=BUY, audiences=MEMBER)
 def delivery_quote(ctx: Context, data: Quote) -> dict[str, Any]:
     """What delivering your cart's goods from a place to an address costs, and how long it takes."""
-    found = orders.quote(ctx, data.place, data.address)
+    found = orders.quote(ctx, data.place, data.address, data.code)
     return {**found, "fee": shapes.money(found["fee"])}
 
 
@@ -101,13 +108,15 @@ class Checkout:
     key: str  # make one per checkout; sending it again answers the same orders
     deliveries: dict[str, Any] = field(default_factory=dict)  # by place id: {"method", "address", "phone"}
     note: str = ""
+    codes: dict[str, str] = field(default_factory=dict)  # by place id: a promotion code to use there
 
 
 @command("commerce.checkout", permission=BUY, audiences=MEMBER, limits=CHECKOUT_LIMIT)
 def checkout(ctx: Context, data: Checkout) -> dict[str, Any]:
     """Place your cart: one order per place, holding the stock while you pay each order's invoice (its link is
-    ``invoice_token``). Free orders are paid at once."""
-    return {"orders": [_order(o) for o in orders.checkout(ctx, data.key, data.deliveries, data.note)]}
+    ``invoice_token``). Free orders are paid at once. Promotions are taken off, with the code given for a place."""
+    placed = orders.checkout(ctx, data.key, data.deliveries, data.note, data.codes)
+    return {"orders": [_order(o) for o in placed]}
 
 
 @query("commerce.order.mine", permission=BUY, audiences=MEMBER)
