@@ -371,6 +371,14 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
   order and its stock or slots for the shop's `commerce.pay_for_me_days` (default 3, at most 7); a request that
   closes short gives the buyer the usual minutes again; voiding the invoice (the order cancelled or expired) calls
   its requests off and everyone is refunded. Alpha Market asks from the order page and shows the link.
+- Promotions (promotions 0.1.0, commerce 0.1.6, billing 0.1.8): a shop's sales (percent or amount off, on
+  everything, some items or categories), codes with uses in all and per buyer, bundle prices ("3 for 9,000") and
+  free delivery over an amount. It plugs into commerce through the `commerce.discounts` contract: the cart prices
+  them in (a code per shop, a refused code said rather than refused), an order holds its code uses and gives them
+  back when cancelled or expired, and the invoice carries the discount. `commerce.prices` gives sale prices for a
+  listing; `promotions.deals` a shop's. Alpha Market shows both, takes codes in the cart, and has a Promotions tab.
+  Still open: market cards (search, feeds) don't show sale prices; the cart and the Promotions tab were not tried
+  signed in, only through the backend tests.
 - Surfacing: PayLink requests can't be listed yet (plans can).
 - The small UI items are done: Alpha Chat asks before removing someone from a group; a Pay For Me request's page
   lists shares still collecting and lets its requester call it off (paylink 0.1.9). The signed-in parts were not
