@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, Page, command, page_of, query
+from siliconie.kernel import Context, Limit, Page, command, page_of, query
 
 from ..application import riders, shipments
 from ..application.ports import store
@@ -77,7 +77,8 @@ class Adopt:
     delivery_code: str
 
 
-@command("logistics.parcel.add", permission=RECEIVE, audiences=MEMBER)
+@command("logistics.parcel.add", permission=RECEIVE, audiences=MEMBER,
+         limits=(Limit(10, 60, per="actor"), Limit(30, 3600, per="actor")))
 def parcel_add(ctx: Context, data: Adopt) -> dict[str, Any]:
     """Add a parcel someone sent you by hand, with its tracking code and the code you were given for the door.
     It then shows in your parcels, and you hear as it moves."""

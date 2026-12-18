@@ -10,7 +10,7 @@ import hmac
 from typing import Any
 from uuid import UUID, uuid4
 
-from siliconie.kernel import Conflict, Context, Forbidden, Invalid, NotFound
+from siliconie.kernel import Conflict, Context, Forbidden, Invalid, Limited, NotFound, registry
 
 from siliconie.documents.interface import api as documents
 from siliconie.geo.interface import api as geo
@@ -309,6 +309,9 @@ def adopt(ctx: Context, tracking_code: str, delivery_code: str) -> e.Shipment:
     a parcel already someone else's is not theirs to take."""
     found = store().shipments.by_code(str(tracking_code or "").strip().upper()[:12])
     given = str(delivery_code or "").strip()
+    if found is not None and not registry.one("kernel.rate_limiter").hit(
+            f"logistics.parcel.add|{found.id}", rules.ADOPT_TRIES, rules.ADOPT_WINDOW):
+        raise Limited()  # counted outside the transaction: whoever tries, a door code cannot be guessed
     if found is None or not given or not hmac.compare_digest(given, found.delivery_code):
         raise NotFound(code="parcel_codes_wrong")
     if found.recipient == ctx.actor.id:

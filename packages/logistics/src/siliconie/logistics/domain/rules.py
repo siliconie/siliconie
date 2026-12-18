@@ -58,6 +58,10 @@ def tracking_code() -> str:
     return "".join(secrets.choice(_ALPHABET) for _ in range(10))
 
 
+# Tries at a parcel's two codes, by anyone, before it takes no more for a while: the door code has four digits.
+ADOPT_TRIES, ADOPT_WINDOW = 10, 3600
+
+
 def delivery_code() -> str:
     return f"{secrets.randbelow(10_000):04d}"
 

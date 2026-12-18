@@ -1,7 +1,7 @@
 from decimal import Decimal
 from uuid import UUID
 
-from siliconie.kernel import Conflict, Forbidden, Invalid, NotFound, registry
+from siliconie.kernel import Conflict, Forbidden, Invalid, Limited, NotFound, registry
 from siliconie.kernel.isolation import system_context
 from siliconie.kernel.testing import LayerTests
 
@@ -188,6 +188,20 @@ class OwnRiders(Base):
         with self.assertRaises(NotFound):  # already someone's: not another's to take
             add(other, sent["delivery_code"])
         self.assertEqual(mine(other), [])
+
+    def test_a_parcels_door_code_cannot_be_guessed(self):
+        self.zones()
+        sent = self.send(recipient=None)
+        add = lambda token, door: self.call("logistics.parcel.add", {  # noqa: E731
+            "tracking_code": sent["tracking_code"], "delivery_code": door}, token=token)
+        wrong = next(c for c in ("0000", "0001") if c != sent["delivery_code"])
+        juma = self.person("Juma")[1]
+        for token in [self.asha_token] * 5 + [juma] * 5:  # ten wrong tries, by two people
+            with self.assertRaises(NotFound):
+                add(token, wrong)
+        with self.assertRaises(Limited):  # the parcel takes no more tries for now, even the right code
+            add(self.asha_token, sent["delivery_code"])
+        self.assertEqual(self.call("logistics.parcel.mine", token=self.asha_token)["items"], [])
 
     def test_anyone_tracks_by_code_without_names_phones_or_streets(self):
         self.zones()
