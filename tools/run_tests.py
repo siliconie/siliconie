@@ -23,6 +23,7 @@ PACKAGES = {  # package -> its test settings
     "boq": "testproject.boq_settings",
     "approvals": "testproject.approvals_settings",
     "scoring": "testproject.scoring_settings",
+    "credentials": "testproject.credentials_settings",
     "documents": "testproject.documents_settings",
     "routing": "testproject.routing_settings",
     "schedules": "testproject.schedules_settings",
