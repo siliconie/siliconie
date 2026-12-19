@@ -348,6 +348,25 @@ class Boq(KernelTestCase):
         self.frozen(bill)
         self.conflict("boq_measured_line_removed", boq.measure, self.ctx, bill["id"], offer_id=offer["id"])
 
+    def test_a_version_is_priced_at_the_rates_agreed_and_measured_when_it_is_not_the_latest(self):
+        bill = self.bill()
+        b, version = str(bill["id"]), self.frozen(bill)
+        ids = self.ids(version)
+        offer = boq.offer_submit(self.offer(version, FULL)["id"])
+        self.assertEqual(boq.priced(version["id"], offer["id"])["total"], offer["total"])
+        self.op("boq.line.add", {"bill": b, "title": "Drain", "unit": "m", "quantity": "20", "rate": "700"})
+        newer = self.frozen(bill, "Not agreed yet")
+        self.assertEqual(Decimal(boq.priced(newer["id"], offer["id"])["total"]) - Decimal(offer["total"]), 14000)
+        one = boq.measure(self.ctx, bill["id"], offer_id=offer["id"], version_id=version["id"])
+        self.assertEqual(str(one["version"]), str(version["id"]))
+        boq.measure_set(self.ctx, one["id"], {ids["Concrete"]: "1"})
+        for operation in ("set", "finish", "remove"):  # only the package with the contract changes it
+            self.refused("boq_measured_elsewhere", f"boq.measurement.{operation}", {"id": str(one["id"])})
+        self.op("boq.line.remove", {"bill": b, "id": ids["Concrete"]})
+        self.conflict("boq_measured_line_removed", boq.may_follow, self.frozen(bill)["id"], offer["id"])
+        boq.measure_remove(self.ctx, one["id"])
+        self.assertEqual(boq.measure(self.ctx, bill["id"], offer_id=offer["id"])["number"], 1)
+
     def test_an_offer_for_another_bill_cannot_value_this_one(self):
         mine, other = self.bill(), self.bill()
         self.frozen(mine)

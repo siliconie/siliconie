@@ -11,6 +11,7 @@ from siliconie.kernel import Context, Page, command, page_of, query
 from ..application import bills, measurements, versions
 from ..application.ports import refusals
 from ..domain import entities as e
+from ..domain.errors import Refused
 from . import shapes
 
 MANAGE = ["manage"]
@@ -280,6 +281,13 @@ def measurement_start(ctx: Context, data: StartMeasurement) -> dict[str, Any]:
         return measured(ctx, measurements.start(ctx, data.bill))
 
 
+def _by_hand(ctx: Context, measurement_id: UUID) -> UUID:
+    """Work under an accepted offer is measured through the package that keeps the contract."""
+    if measurements.get(ctx, measurement_id).offer_id is not None:
+        raise Refused("boq_measured_elsewhere")
+    return measurement_id
+
+
 @dataclass
 class SetMeasurement:
     id: UUID
@@ -292,7 +300,8 @@ class SetMeasurement:
 def measurement_set(ctx: Context, data: SetMeasurement) -> dict[str, Any]:
     """Say how much of some lines is done to date; the others stay as they are."""
     with refusals():
-        return measured(ctx, measurements.put(ctx, data.id, data.quantities, data.measured_on, data.note))
+        return measured(ctx, measurements.put(ctx, _by_hand(ctx, data.id), data.quantities, data.measured_on,
+                                              data.note))
 
 
 @dataclass
@@ -305,14 +314,14 @@ class FinishMeasurement:
 def measurement_finish(ctx: Context, data: FinishMeasurement) -> dict[str, Any]:
     """It changes no more; a correction is the next measurement."""
     with refusals():
-        return measured(ctx, measurements.finish(ctx, data.id, allow_over=data.allow_over))
+        return measured(ctx, measurements.finish(ctx, _by_hand(ctx, data.id), allow_over=data.allow_over))
 
 
 @command("boq.measurement.remove", permission=MEASURE, audiences=MANAGE)
 def measurement_remove(ctx: Context, data: One) -> dict[str, Any]:
     """Drop a measurement not finished yet."""
     with refusals():
-        measurements.remove(ctx, data.id)
+        measurements.remove(ctx, _by_hand(ctx, data.id))
     return {"removed": True}
 
 

@@ -1,6 +1,7 @@
 """Measuring work done against a bill: cumulative quantities, one measurement at a time, valued at agreed rates."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -29,12 +30,14 @@ def listed(ctx: Context, bill_id: Any, offer_id: UUID | None, after: str | None,
     return store().measurements.page(bills.get(ctx, bill_id).id, offer_id, after, limit)
 
 
-def start(ctx: Context, bill_id: Any, *, offer_id: Any = None) -> e.Measurement:
-    """Start the next one from what the last finished one had, on the latest version. ``offer_id`` names the
-    accepted offer whose rates value the work."""
+def start(ctx: Context, bill_id: Any, *, offer_id: Any = None, version_id: Any = None) -> e.Measurement:
+    """Start the next one from what the last finished one had, on the latest version or the one named. ``offer_id``
+    names the accepted offer whose rates value the work."""
     s = store()
     bill = bills.get(ctx, bill_id, lock=True)  # one start at a time
-    version = versions.latest(bill)
+    version = versions.get(ctx, version_id) if version_id else versions.latest(bill)
+    if version.bill_id != bill.id:
+        raise Refused("no_such_bill_version")
     offer = offers.get(offer_id) if offer_id else None
     if offer is not None:
         if offer.status != e.SUBMITTED:
@@ -61,6 +64,27 @@ def _rates(version: e.Version, offer: e.Offer | None) -> dict[UUID, Decimal]:
     if offer is not None:
         on = version if offer.version_id == version.id else versions.get(None, offer.version_id)
     return rules.rates(version, offer, on)
+
+
+def priced(version_id: Any, offer_id: Any) -> e.Version:
+    """A version of the bill an accepted offer was made on, with the rates agreed: the offer's, and the bill's for
+    lines added since."""
+    version, offer = versions.get(None, version_id), offers.get(offer_id)
+    if versions.get(None, offer.version_id).bill_id != version.bill_id:
+        raise Refused("boq_offer_other_bill")
+    at, items = _rates(version, offer), rules.items_of(version)
+    total = rules.value(version, {k: x.quantity for k, x in items.items() if x.quantity is not None}, at)
+    return replace(version, total=total, lines=[replace(x, rate=at[x.id]) if x.id in items else x
+                                                for x in version.lines])
+
+
+def may_follow(version_id: Any, offer_id: Any) -> None:
+    """Refused when the version left out a line already measured under the offer."""
+    version, key = versions.get(None, version_id), as_uuid(offer_id, "no_such_offer")
+    for status in (e.FINAL, e.DRAFT):
+        found = store().measurements.last(version.bill_id, key, status)
+        if found is not None:
+            rules.still_there(version, found.quantities)
 
 
 def rates_of(item: e.Measurement) -> dict[UUID, Decimal]:

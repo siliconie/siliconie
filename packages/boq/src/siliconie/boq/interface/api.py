@@ -95,10 +95,29 @@ def compare(version_id: Any, offer_ids: list[Any]) -> dict[str, Any]:
         return shapes.comparison(*offers.compare(version_id, offer_ids))
 
 
-def measure(ctx: Context, bill_id: Any, *, offer_id: Any = None) -> dict[str, Any]:
-    """Start the next measurement, under an accepted offer or at the bill's own rates."""
+def priced(version_id: Any, offer_id: Any) -> dict[str, Any]:
+    """A version at the rates agreed in an offer, with its total. Lines added after the offer have the bill's."""
     with refusals():
-        return measured(ctx, measurements.start(ctx, bill_id, offer_id=offer_id))
+        return shapes.version(measurements.priced(version_id, offer_id))
+
+
+def may_follow(version_id: Any, offer_id: Any) -> None:
+    """Refused when the version left out work already measured under the offer."""
+    with refusals():
+        measurements.may_follow(version_id, offer_id)
+
+
+def measure(ctx: Context, bill_id: Any, *, offer_id: Any = None, version_id: Any = None) -> dict[str, Any]:
+    """Start the next measurement, under an accepted offer or at the bill's own rates, on the latest version or the
+    one named. Staff can read one under an offer; only these calls change it."""
+    with refusals():
+        return measured(ctx, measurements.start(ctx, bill_id, offer_id=offer_id, version_id=version_id))
+
+
+def measure_remove(ctx: Context, measurement_id: Any) -> None:
+    """Drop one not finished yet."""
+    with refusals():
+        measurements.remove(ctx, measurement_id)
 
 
 def measure_set(ctx: Context, measurement_id: Any, quantities: dict[str, Any] | None = None,

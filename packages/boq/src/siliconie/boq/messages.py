@@ -20,6 +20,7 @@ MESSAGES = {
     "boq_offer_other_bill": _("This offer is for another bill."),
     "boq_offers_other_version": _("Only submitted offers against the same version can be compared."),
     "boq_measurement_open": _("Finish or remove the measurement already started first."),
+    "boq_measured_elsewhere": _("This work is measured through its contract."),
     "boq_measurement_final": _("This measurement is finished. Correct it with the next one."),
     "boq_over_measured": _("These lines are measured beyond the bill:"),
     "boq_no_rate": _("These lines have no agreed rate:"),
