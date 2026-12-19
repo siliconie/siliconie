@@ -22,8 +22,15 @@ from siliconie.kernel import Context
 
 from ..application import sheets
 from ..application.ports import refusals, store
+from ..domain import rules
 from . import shapes
 from .manage import full
+
+
+def checked(criteria: Any) -> list[dict[str, Any]]:
+    """Criteria as they would be kept, or an error naming what is wrong: to check them before there is a sheet."""
+    with refusals():
+        return [shapes.criterion(c) for c in rules.criteria(criteria)]
 
 
 def create(ctx: Context, owner: str, subject_id: Any, given: dict[str, Any]) -> dict[str, Any]:

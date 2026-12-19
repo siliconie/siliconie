@@ -15,7 +15,7 @@ KINDS = (SCORED, LOWEST, HIGHEST)
 
 SCORING, SUBMITTED, ASIDE, REMOVED = "scoring", "submitted", "stepped_aside", "removed"
 
-MAX_CRITERIA, MAX_ENTRIES, MAX_SCORERS = 30, 200, 50
+MAX_CRITERIA, MAX_ENTRIES, MAX_SCORERS = 30, 2000, 50
 
 
 @dataclass
