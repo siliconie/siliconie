@@ -8,9 +8,10 @@ from django.test import SimpleTestCase
 from django.utils import timezone
 
 from siliconie.kernel import Credentials, Forbidden, Invalid, Request, execute, registry
+from siliconie.kernel.personal import personal_data
 from siliconie.kernel.testing import LayerTests
 
-from siliconie.analytics.application import personal, rollups
+from siliconie.analytics.application import rollups
 from siliconie.analytics.application.ports import store
 from siliconie.analytics.domain import entities as e
 from siliconie.analytics.domain import rules
@@ -261,10 +262,12 @@ class Analytics(CommerceTestCase):
         self.send([{"kind": "page_view", "route": "/market"}], visitor=visitor)
         self.send([{"kind": "view", "subject_type": LISTING, "subject_id": "a"}], token=token, visitor=visitor)
         self.call("analytics.consent.set", {"level": "personalisation"}, token=token)
-        data = personal.export(asha.id)
+        kept = next(x for x in personal_data.all() if x.name == "analytics.events")  # as the kernel calls it
+        here = self.ctx(asha, self.root.id)
+        data = kept.export(here, asha.id)
         self.assertEqual(data["consent"], "personalisation")
         self.assertEqual([x["kind"] for x in data["events"]], ["page_view", "view"])  # before sign-in too
-        personal.erase(asha.id)
+        self.assertEqual(int(kept.erase(here, asha.id)), 4)  # two events, a browser and the consent
         self.assertEqual(m.Event.objects.count(), 0)
         self.assertEqual((m.Link.objects.count(), m.Consent.objects.count()), (0, 0))
         self.assertIsNone(store().consents.get(asha.id))

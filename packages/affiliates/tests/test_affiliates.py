@@ -8,9 +8,9 @@ from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 
 from siliconie.kernel import Conflict, Invalid, NotFound
+from siliconie.kernel.personal import personal_data
 from siliconie.kernel.testing import LayerTests
 
-from siliconie.affiliates.application import personal
 from siliconie.affiliates.domain import entities as e
 from siliconie.affiliates.domain import rules
 from siliconie.affiliates.infrastructure import models as m
@@ -210,13 +210,14 @@ class Program(CommerceTestCase):
         code = self.as_(self.asha_token, "affiliates.join", {"place": self.org["id"], "payout_note": "Bank"})["code"]
         self.as_(self.juma_token, "affiliates.referral.attribute", {"code": code})
         self.pay(self.buy(self.juma_token, soda))
-        out = personal.export(self.asha.id)
+        kept = next(x for x in personal_data.all() if x.name == "affiliates.records")  # as the kernel calls it
+        here = self.ctx(self.asha, self.org["id"])
+        out = kept.export(here, self.asha.id)
         self.assertEqual((out["affiliate_of"][0]["payout_note"], len(out["affiliate_of"][0]["commissions"])),
                          ("Bank", 1))
-        self.assertEqual(len(personal.export(self.juma.id)["bought_through"]), 1)
-        personal.erase(self.asha.id)
-        personal.erase(self.juma.id)
-        self.assertEqual(personal.export(self.asha.id)["affiliate_of"], [])
-        self.assertEqual(personal.export(self.juma.id)["bought_through"], [])
+        self.assertEqual(len(kept.export(here, self.juma.id)["bought_through"]), 1)
+        self.assertEqual((int(kept.erase(here, self.asha.id)), int(kept.erase(here, self.juma.id))), (1, 1))
+        self.assertEqual(kept.export(here, self.asha.id)["affiliate_of"], [])
+        self.assertEqual(kept.export(here, self.juma.id)["bought_through"], [])
         self.assertEqual(m.Referral.objects.count(), 0)
         self.assertEqual(m.Commission.objects.count(), 1)  # the place's books keep it, unnamed

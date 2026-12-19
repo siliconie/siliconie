@@ -1,12 +1,14 @@
 """Keep each package's pyproject.toml and spec/taxonomy.json in step with what the manifests say (Tags and
 Taxonomy design, T7). The manifest is the source. Also checks that every error code and field code a package
-raises without words of its own is explained by some manifest, so clients never show a bare code.
+raises without words of its own is explained by some manifest, so clients never show a bare code, and that the
+kernel can call what each package declares for exporting and erasing a person's data.
 
     python tools/check_metadata.py           # fail when anything drifted
     python tools/check_metadata.py --write   # rewrite the keywords, descriptions and the spec
 """
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import pathlib
@@ -45,6 +47,22 @@ def unexplained() -> list[str]:
             code = found[0] or found[1]
             if code not in errors.field_messages:
                 problems.append(f"{where}: the field code {code!r} has no message in any manifest")
+    return problems
+
+
+def uncallable() -> list[str]:
+    """Personal data whose functions do not take what the kernel gives them: the context and the person."""
+    from siliconie.kernel.personal import personal_data
+
+    problems = []
+    for item in personal_data.all():
+        for what, fn in (("export", item.export), ("erase", item.erase)):
+            try:
+                inspect.signature(fn).bind(None, None)
+            except TypeError:
+                problems.append(f"{item.name}: {what} must take (ctx, person)")
+        if inspect.signature(item.erase).return_annotation in (None, "None"):
+            problems.append(f"{item.name}: erase must answer how many records it erased")
     return problems
 
 
@@ -91,6 +109,9 @@ def main(write: bool) -> int:
             print(f"wrote {spec_path.relative_to(ROOT)}")
         else:
             problems.append("spec/taxonomy.json differs from siliconie.kernel.taxonomy")
+    wrong = uncallable()
+    for p in wrong:
+        print(p, file=sys.stderr)
     explained = unexplained()
     for p in problems + explained:
         print(p, file=sys.stderr)
@@ -99,7 +120,7 @@ def main(write: bool) -> int:
         problems += explained
     if problems:
         print("Run python tools/check_metadata.py --write and commit the result.", file=sys.stderr)
-    return 1 if problems else 0
+    return 1 if problems or wrong else 0
 
 
 if __name__ == "__main__":

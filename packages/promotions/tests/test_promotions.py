@@ -8,10 +8,10 @@ from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 
 from siliconie.kernel import Conflict, Invalid, plugin, registry
+from siliconie.kernel.personal import personal_data
 from siliconie.kernel.testing import LayerTests
 
 from siliconie.commerce.application.ports import Shipping
-from siliconie.promotions.application import personal
 from siliconie.promotions.domain import entities as e
 from siliconie.promotions.domain import rules
 from siliconie.promotions.domain.errors import Refused
@@ -211,6 +211,8 @@ class Shop(CommerceTestCase):
         self.promotion(kind="code", code="HEY", benefit="amount", value="100")
         self.add(self.asha_token, soda)
         self.as_(self.asha_token, "commerce.checkout", {"key": "p1", "codes": {self.org["id"]: "HEY"}})
-        self.assertEqual(len(personal.export(self.asha.id)["used"]), 1)
-        personal.erase(self.asha.id)
-        self.assertEqual(personal.export(self.asha.id)["used"], [])
+        kept = next(x for x in personal_data.all() if x.name == "promotions.used")  # as the kernel calls it
+        here = self.ctx(self.asha, self.org["id"])
+        self.assertEqual(len(kept.export(here, self.asha.id)["used"]), 1)
+        self.assertEqual(int(kept.erase(here, self.asha.id)), 1)
+        self.assertEqual(kept.export(here, self.asha.id)["used"], [])

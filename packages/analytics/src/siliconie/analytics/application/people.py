@@ -51,10 +51,11 @@ def set_level(ctx: Context, level: str) -> e.Consent:
     return item
 
 
-def forget(person: UUID, ctx: Context | None = None) -> None:
-    """Everything kept about a person under their key, and the browsers seen as them."""
+def forget(person: UUID, ctx: Context | None = None) -> int:
+    """Everything kept about a person under their key, and the browsers seen as them; how many events went."""
     s = store()
     visitors = [link.visitor for link in s.links.of_person(person)]
     keys = list({key_of(person, ctx), *[link.key for link in s.links.of_person(person)]})
-    s.events.forget(keys, visitors)
+    gone = s.events.forget(keys, visitors)
     s.sessions.forget(keys, visitors)
+    return gone

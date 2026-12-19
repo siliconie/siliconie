@@ -5,11 +5,13 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
+from siliconie.kernel import Context
+
 from ..domain import entities as e
 from .ports import store
 
 
-def export(person: UUID) -> dict[str, Any]:
+def export(ctx: Context, person: UUID) -> dict[str, Any]:
     s = store()
     mine = s.affiliates.of_person(person)
     return {
@@ -24,16 +26,18 @@ def export(person: UUID) -> dict[str, Any]:
     }
 
 
-def erase(person: UUID) -> None:
+def erase(ctx: Context, person: UUID) -> int:
     """Their codes stop and lose their name and payout details; what places paid stays in the books, unnamed.
     Codes they came through as a buyer are forgotten."""
     s = store()
-    for a in s.affiliates.of_person(person):
+    mine, bought = s.affiliates.of_person(person), s.commissions.of_buyer(person)
+    for a in mine:
         a.person = None
         a.payout_note = ""
         a.status = e.LEFT
         s.affiliates.save(a)
     s.referrals.forget_buyer(person)
-    for c in s.commissions.of_buyer(person):
+    for c in bought:
         c.buyer = None
         s.commissions.save(c)
+    return len(mine) + len(bought)

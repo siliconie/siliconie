@@ -4,11 +4,13 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
+from siliconie.kernel import Context
+
 from . import people
 from .ports import store
 
 
-def export(person: UUID) -> dict[str, Any]:
+def export(ctx: Context, person: UUID) -> dict[str, Any]:
     s = store()
     links = s.links.of_person(person)
     keys = list({people.key_of(person), *[x.key for x in links]})
@@ -25,8 +27,9 @@ def export(person: UUID) -> dict[str, Any]:
     return {"consent": consent.level if consent else None, "browsers": len(links), "events": events}
 
 
-def erase(person: UUID) -> None:
+def erase(ctx: Context, person: UUID) -> int:
     s = store()
-    people.forget(person)
+    gone = people.forget(person) + len(s.links.of_person(person)) + (s.consents.get(person) is not None)
     s.links.delete_person(person)
     s.consents.delete(person)
+    return gone
