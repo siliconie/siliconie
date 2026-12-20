@@ -136,6 +136,11 @@ class Credentials(CredentialsTestCase):
         self.assertTrue(started["upload"]["url"])
         made = self.add(file=started["file"]["id"])  # the store says the bytes have arrived
         self.assertEqual((made["file"]["name"], bool(made["file"]["url"])), ("scan.pdf", True))
+        # an edit that gives the file back as it was shown keeps it
+        kept = self.call("credentials.record.update", {"id": made["id"], "note": "Early",
+                                                        "file": made["file"]["id"]},
+                         self.boss, self.firm)
+        self.assertEqual(kept["file"]["id"], started["file"]["id"])
         self.call("credentials.record.share", {"id": made["id"], "to": self.office["id"]}, self.boss, self.firm)
         seen = self.call("credentials.shared.show", {"id": made["id"]}, self.buyer, self.office)
         self.assertTrue(seen["file"]["url"])

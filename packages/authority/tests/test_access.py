@@ -174,6 +174,19 @@ class Workspaces(AuthorityTestCase):
         self.manage("kernel.settings.set", {"key": "authority.open", "value": ["container.member.read"]})
         self.manage("container.member.list", token=self.token)
 
+    def test_a_member_opens_the_place_whatever_role_they_hold(self):
+        self.join()
+        for role in list(Assignment.objects.filter(person_id=self.p.id, container_id=self.org["id"])):
+            self.manage("authority.assignment.revoke", {"id": str(role.id)})
+        self.assertNotIn("member", self.call("authority.access.mine", token=self.token,
+                                             container=self.org["id"])["roles"])
+        self.call("container.show", token=self.token, container=self.org["id"])
+        with self.assertRaises(Forbidden):
+            self.manage("container.member.list", token=self.token)
+        self.manage("container.member.suspend", {"member": str(self.p.id)})
+        with self.assertRaises(Forbidden):
+            self.call("container.show", token=self.token, container=self.org["id"])
+
     def test_escalation_and_own_assignments(self):
         self.join()
         self.manage("authority.assignment.grant", {"person": str(self.p.id), "role": "manager"})

@@ -25,8 +25,8 @@ from siliconie.kernel.settings import resolve
 
 from siliconie.container.interface import api as containers
 
-from ..domain.entities import (CONTAINER_WIDE, EVERYONE_ROLE, EVERYTHING, MEMBERS, NONE, OWNER, PERSON, ROLE, Link,
-                               Relationship, Role)
+from ..domain.entities import (CONTAINER_WIDE, EVERYONE_ROLE, EVERYTHING, MEMBER_BASICS, MEMBERS, NONE, OWNER, PERSON,
+                               ROLE, Link, Relationship, Role)
 from ..domain.rules import MAX_DEPTH
 from .catalogue import catalogue
 from .ports import at_platform, platform_root, ref, store, version
@@ -119,8 +119,9 @@ def access(actor_id: UUID, where: ContainerRef, now: datetime) -> Access:
     return found
 
 
-def open_here(where: ContainerRef) -> set[str]:
-    return set(resolve("authority.open", where) or [])
+def open_here(where: ContainerRef) -> frozenset[str]:
+    """What every active member may use here without a role: the basics, and what the place opened to them."""
+    return MEMBER_BASICS | set(resolve("authority.open", where) or [])
 
 
 # The decision ------------------------------------------------------------------------------------------------------

@@ -28,6 +28,9 @@ SUBJECTS = (PERSON, ROLE, MEMBERS)
 ON_LEAVE = (HELD, ORPHANED, "keep")
 
 OWNER_ROLE = "owner"
+# What membership alone gives in a place, whatever roles someone holds there or none: opening it, seeing what they may
+# do in it and what is installed. To keep a person out, suspend or remove them.
+MEMBER_BASICS = frozenset({"container.read", "authority.access.read", "kernel.capabilities.read"})
 EVERYONE_ROLE = "everyone"  # held by every signed-in actor, everywhere; packages suggest what it grants
 
 

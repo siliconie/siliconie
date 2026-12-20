@@ -13,7 +13,7 @@ from .infrastructure.store import DjangoStore
 from .interface import manage, member, platform
 
 settings = Settings("authority", [
-    Many("open", default=[], label="Permissions every member has here without a role",
+    Many("open", default=[], label="Permissions every member has here without a role, besides opening the place",
          choices=lambda: sorted(catalogue().permissions - catalogue().root_only)),
     Bool("roles.custom", default=True, label="This container may define its own roles"),
     Duration("assignment.max_duration", default=0, maximum="3650d",

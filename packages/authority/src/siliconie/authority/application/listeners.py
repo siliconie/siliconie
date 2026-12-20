@@ -7,7 +7,7 @@ from siliconie.kernel import Context, NotFound, on
 from siliconie.kernel.settings import resolve
 
 from . import assignments, entitlements, ownership, roles
-from .ports import ref
+from .ports import changed, ref
 
 
 @on("container.created")
@@ -18,6 +18,7 @@ def created(ctx: Context, event: Any) -> None:
 
 @on("container.member.joined")
 def joined(ctx: Context, event: Any) -> None:
+    changed()  # a member opens the place even when none of the roles is offered here
     where = ref(event.container)
     codes = list(event.roles) or list(resolve("container.member.roles", where) or [])
     for code in codes:

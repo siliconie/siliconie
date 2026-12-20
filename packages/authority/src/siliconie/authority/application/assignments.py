@@ -18,7 +18,7 @@ from .access import access
 from .catalogue import catalogue
 from .roles import offered
 from .events import Expired, Granted, Restored, Revoked, Suspended
-from .ports import now, refusals, store
+from .ports import changed, now, refusals, store
 
 
 def get(assignment_id: UUID, where: ContainerRef | None = None) -> Assignment:
@@ -133,6 +133,7 @@ def expire_due(ctx: Context, limit: int = 1000) -> int:
 def follow(ctx: Context, container_id: UUID, person_id: UUID, action: str) -> int:
     """A member was suspended, restored, removed or left: their assignments there follow. Ownership checks do
     not apply here: container asked authority (the member guard) before it let the member go."""
+    changed()  # membership alone gives access, so kept answers are stale even when no assignment changes
     s, at = store(), now()
     count = 0
     for a in s.assignments.held(person_id, [container_id]):

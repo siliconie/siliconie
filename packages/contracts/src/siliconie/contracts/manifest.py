@@ -46,6 +46,7 @@ manifest = Manifest(
     roles=[
         Role("owner", "manage", [*manage.PERMISSIONS, working.PLACE], label="Owner"),
         Role("manager", "manage", [manage.READ, manage.WRITE, manage.VALUE, working.PLACE], label="Manager"),
+        Role("accountant", "manage", [manage.READ, manage.PAY], label="Accountant"),
         Role("everyone", "member", [working.MINE], label="Everyone signed in"),
     ],
     personal_data=[PersonalData("contracts.contracts", personal.export, personal.erase,

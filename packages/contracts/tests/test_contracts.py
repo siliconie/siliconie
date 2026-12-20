@@ -640,6 +640,19 @@ class Contracts(ContractsBase):
             self.staff("contracts.payment.record", {"id": c, "certificate": x, "amount": "1",
                                                     "paid_on": self.day(0)}, self.clerk)
 
+    def test_an_accountant_sees_contracts_and_records_payments_but_values_nothing(self):
+        books = self.person("Books")
+        self.join(books, self.office)
+        self.grant(books, "accountant", self.office)
+        c = self.signed()
+        x = self.certified(c, concrete="5")["id"]
+        self.assertEqual(self.staff("contracts.contract.show", {"id": c}, books)["id"], c)
+        self.staff("contracts.payment.record", {"id": c, "certificate": x, "amount": "1", "paid_on": self.day(0)}, books)
+        y = self.claimed(c, concrete="6")
+        for act in ("value", "certify"):
+            with self.subTest(act), self.assertRaises(Forbidden):
+                self.cert(act, c, y, books)
+
     def test_work_under_a_contract_is_not_measured_around_it(self):
         c = self.signed()
         x = self.claimed(c, concrete="5")

@@ -91,14 +91,15 @@ def _drop_file(record: e.Record) -> None:
 
 
 def file_of(record: e.Record) -> dict[str, Any] | None:
-    """The record's file with a short-lived link."""
+    """The record's file with a short-lived link. An edit that keeps the file gives its ``id`` back."""
     if record.file_id is None:
         return None
     with system_context(record.container_id) as there:
         found = storage.file(there, record.file_id)
         if found is None or found["status"] != "ready":
             return None
-        return {"name": found["name"], "content_type": found["content_type"], **storage.link(there, record.file_id)}
+        return {"id": str(record.file_id), "name": found["name"], "content_type": found["content_type"],
+                **storage.link(there, record.file_id)}
 
 
 # -- keeping --------------------------------------------------------------------------------------------------------

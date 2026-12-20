@@ -358,6 +358,13 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
   code and the code for the door. A rate's surcharge may be `optional` (an extra such as Fragile, pricing 0.1.1):
   it is charged only when a quote or parcel asks for it (`extras`). Still open: Alpha Logistics has no screen to
   mark a surcharge optional or to choose extras when sending; the Documents tab has not been tried.
+- Alpha Tenders (`../alphatenders`, alphatenders.localhost:5186): the whole flow was run through its screens against
+  the backend (December 2026): bill, tender, documents, addenda, bids, withdrawing, judging, award, contract, claims,
+  certificates, changes, completion, termination, final certificates, payments recorded and voided. Still open:
+  paying a certificate online (billing invoices a person, not a business), splitting a tender between bidders, two-round
+  shortlisting, tracking bid security, materials on site, price adjustment, interest on late payment.
+- Membership alone opens a place (authority 0.1.5, `MEMBER_BASICS`): a role need not name `container.read`. To keep a
+  person out, suspend or remove them.
 - Commerce: refunds go back online (an order's or a return's), and invoices show what went back.
 - Inventory (0.1.6): starter catalogues (`inventory.starter.list` / `.apply`), a picture per variant, and
   services with opening hours booked by the slot (`inventory.public.slots`, `inventory.booking.list`, the place's
