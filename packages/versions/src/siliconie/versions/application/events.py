@@ -8,7 +8,7 @@ from siliconie.kernel import event
 
 @event("versions.revision.saved")
 class RevisionSaved:
-    """``main`` says whether it is on the main branch; ``how`` is how it came about (save or restore)."""
+    """``main`` says whether it is on the main branch; ``how`` is how it came about (save, restore or merge)."""
 
     revision: UUID
     repository: UUID

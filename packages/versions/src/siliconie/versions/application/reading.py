@@ -40,6 +40,18 @@ def items(shown: At, ids: list[Any]) -> list[tuple[UUID, e.Content]]:
     return [(i, contents[shown.tree.entries[i].content]) for i in wanted]
 
 
+def contents(ctx: Context, repository_id: Any, ids: list[UUID]) -> list[e.Content]:
+    repo = repositories.get(ctx, repository_id)
+    found = store().contents.many(ids)
+    if any(i not in found or found[i].repository_id != repo.id for i in ids):
+        raise Refused("no_such_content")
+    return list(found.values())
+
+
+def graph(ctx: Context, repository_id: Any, upto: int, limit: int) -> list[tuple[UUID, int, UUID | None, UUID | None]]:
+    return store().revisions.graph(repositories.get(ctx, repository_id).id, upto, limit)
+
+
 def _reach(start: e.Revision) -> list[tuple[UUID, int]]:
     """Where a revision's history lies: on its branch up to its number, then on the branch that one started from, up
     to where it did, and so on."""

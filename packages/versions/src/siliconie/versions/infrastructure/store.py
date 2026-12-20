@@ -99,6 +99,9 @@ class Contents(_Table):
     def many(self, ids: list[UUID]) -> dict[UUID, e.Content]:
         return {r.id: self._read(r) for r in self.model.objects.filter(id__in=ids)}
 
+    def owners(self, ids: list[UUID]) -> dict[UUID, UUID]:
+        return dict(self.model.objects.filter(id__in=ids).values_list("id", "item_id"))
+
     def titles(self, ids: list[UUID]) -> dict[UUID, str]:
         return dict(self.model.objects.filter(id__in=ids).values_list("id", "title"))
 
@@ -155,6 +158,10 @@ class Revisions(_Table):
                 row.snapshot_id, kept = snapshot_id, changes
         row.entries = {str(i): _kept(x) for i, x in kept.items()}
         row.save(force_insert=True)
+
+    def graph(self, repository_id: UUID, upto: int, limit: int) -> list[tuple[UUID, int, UUID | None, UUID | None]]:
+        rows = self.model.objects.filter(repository_id=repository_id, number__lte=upto).order_by("-number")
+        return list(rows.values_list("id", "number", "parent_id", "merged_id")[:limit])
 
     def history(self, repository_id: UUID, reach: list[tuple[UUID, int]], item: UUID | None, before: int | None,
                 limit: int) -> list[e.Revision]:

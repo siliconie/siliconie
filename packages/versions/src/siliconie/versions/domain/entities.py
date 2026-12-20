@@ -21,7 +21,7 @@ OPEN, CLOSED = "open", "closed"
 MAIN = "main"
 
 # How a revision came about
-SAVE, RESTORE = "save", "restore"
+SAVE, RESTORE, MERGE = "save", "restore", "merge"
 
 # What happened to an item
 ADDED, EDITED, MOVED, REMOVED = "added", "edited", "moved", "removed"
@@ -101,6 +101,7 @@ class Revision:
     number: int
     how: str = SAVE
     parent_id: UUID | None = None
+    merged_id: UUID | None = None  # the revision of another branch it brought in
     message: str = ""
     hash: str = ""  # of the tree; equal trees have equal hashes
     items: int = 0

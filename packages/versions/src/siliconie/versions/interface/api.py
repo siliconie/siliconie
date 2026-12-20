@@ -31,7 +31,7 @@ from uuid import UUID
 from siliconie.kernel import Context
 
 from ..application import erasing, reading, repositories, saving
-from ..application.ports import Kind, files, refusals  # noqa: F401 - Kind is for packages with kinds
+from ..application.ports import Kind, files, kind_of, refusals  # noqa: F401 - Kind is for packages with kinds
 from ..application.saving import ANY
 from ..domain.content import CHOICE, DATE, FILE, NUMBER, TEXT, YES_NO, Field, ItemType  # noqa: F401 - for kinds
 from ..domain.errors import Rejected  # noqa: F401 - for a kind's ``clean``
@@ -43,6 +43,19 @@ def create(ctx: Context, kind: str, title: str, description: str = "", *, subjec
     with refusals():
         return shapes.repository(repositories.create(ctx, kind, title, description, subject_type=subject_type,
                                                      subject_id=subject_id, owner=True))
+
+
+def kind(name: str) -> dict[str, Any] | None:
+    """A kind's item types and their fields, or None when the package that owns it is not installed."""
+    found = kind_of(name)
+    return shapes.kind(name, found) if found else None
+
+
+def general(ctx: Context, repository_id: Any) -> dict[str, Any]:
+    """The repository, for the general operations of a package that works on any: there is no such repository when its
+    own package manages it."""
+    with refusals():
+        return shapes.repository(repositories.get(ctx, repositories.general(ctx, repository_id)))
 
 
 def repository(ctx: Context, repository_id: Any) -> dict[str, Any]:
@@ -118,6 +131,36 @@ def compare(ctx: Context, repository_id: Any, old: Any, new: Any) -> dict[str, A
 def compare_item(ctx: Context, repository_id: Any, item: Any, old: Any, new: Any) -> dict[str, Any]:
     with refusals():
         return shapes.item_compared(reading.item_compared(ctx, repository_id, item, old, new))
+
+
+def contents(ctx: Context, repository_id: Any, ids: list[UUID]) -> dict[UUID, dict[str, Any]]:
+    """Contents by their ids, whatever revision they are in."""
+    with refusals():
+        return {x.id: shapes.content(x) for x in reading.contents(ctx, repository_id, ids)}
+
+
+def graph(ctx: Context, repository_id: Any, upto: int, limit: int = 500
+          ) -> list[tuple[UUID, int, UUID | None, UUID | None]]:
+    """How revisions follow from one another: ``(id, number, parent, merged)``, newest first from ``upto`` down. A
+    revision's number is above those of everything before it."""
+    with refusals():
+        return reading.graph(ctx, repository_id, upto, limit)
+
+
+def put(ctx: Context, repository_id: Any, items: list[dict[str, Any]], *, branch: Any = None, seen: Any = ANY,
+        merged: Any = None, message: str = "", manager: bool = True) -> dict[str, Any]:
+    """Make a whole tree the branch's next revision, as after a merge. ``items`` are ``{"id", "parent", "content"}``,
+    parents before what is under them and siblings in order; a content is the id of one the item has, or a new
+    ``{"title", "body", "fields"}``. ``merged`` is another branch's revision that is now wholly in this one."""
+    with refusals():
+        return shapes.revision(saving.put(ctx, repository_id, items, branch=branch, seen=seen, merged=merged,
+                                          message=message, manager=manager))
+
+
+def branch(ctx: Context, repository_id: Any, branch_id: Any = None) -> dict[str, Any]:
+    """A branch; the main one without an id."""
+    with refusals():
+        return shapes.branch(repositories.branch(repositories.get(ctx, repository_id), branch_id))
 
 
 def branch_start(ctx: Context, repository_id: Any, name: str, at: Any = None) -> dict[str, Any]:

@@ -45,7 +45,7 @@ class _Writing:
     title: Any
     body: Any
     fields: dict[str, Any]
-    change: int  # the last change to it, to name in an error
+    change: Any  # the last change to it, to name in an error
 
 
 class _Draft:
@@ -56,8 +56,9 @@ class _Draft:
         self.added: dict[UUID, e.Item] = {}
         self.known: dict[UUID, str] = {}  # item -> type
         self.writing: dict[UUID, _Writing] = {}
-        self.placed: dict[UUID, int] = {}  # items put somewhere, by which change
+        self.placed: dict[UUID, Any] = {}  # items put somewhere, by which change
         self.old: dict[str, Tree] = {}  # trees restored from
+        self.given = "changes"  # what errors call the things given
 
     # -- what a change names --------------------------------------------------------------------------------------
     def _id(self, value: Any, field: str) -> UUID:
@@ -206,7 +207,7 @@ class _Draft:
             try:
                 made[item] = self._content(item, w)
             except Rejected as exc:
-                raise Rejected(f"changes.{w.change}.{exc.field}", exc.code) from None
+                raise Rejected(f"{self.given}.{w.change}.{exc.field}", exc.code) from None
         same = store().contents.same([(i, x.hash) for i, x in made.items() if i not in self.added])
         for item, x in made.items():
             self.tree.put(item, same.get((item, x.hash), x.id))
@@ -233,7 +234,7 @@ class _Draft:
         for x in new:
             for file_id in x.files:
                 if file_id not in checked and not files().ready(self.ctx, file_id):
-                    raise Rejected(f"changes.{self.writing[x.item_id].change}.fields", "versions_file_unknown")
+                    raise Rejected(f"{self.given}.{self.writing[x.item_id].change}.fields", "versions_file_unknown")
                 checked.add(file_id)
 
     def _places(self) -> None:
@@ -243,7 +244,7 @@ class _Draft:
             item_type = self.types.get(self.known.get(item, ""))
             over = self.known.get(parent, "") if parent else ""
             if item_type is not None and item_type.under is not None and over not in item_type.under:
-                raise Rejected(f"changes.{n}.parent", "versions_wrong_place")
+                raise Rejected(f"{self.given}.{n}.parent", "versions_wrong_place")
 
 
 def save(ctx: Context, repository_id: Any, changes: list[Any], *, branch: Any = None, seen: Any = ANY,
@@ -273,6 +274,34 @@ def save(ctx: Context, repository_id: Any, changes: list[Any], *, branch: Any = 
     return made, {ref: i for ref, i in draft.refs.items() if i in draft.tree}
 
 
+def put(ctx: Context, repository_id: Any, items: list[dict[str, Any]], *, branch: Any = None, seen: Any = ANY,
+        merged: Any = None, message: str = "", manager: bool = False) -> e.Revision:
+    """Make a whole tree, put together by another package, the branch's next revision. ``merged`` is the revision of
+    another branch that is wholly in it."""
+    repo, kind = repositories.opened(ctx, repository_id)
+    line = repositories.writable(repo, branch, manager)
+    _current(line, seen)
+    message = c.text(message, "message", e.MAX_MESSAGE, lines=True)
+    whole = repositories.revision_at(repo, merged) if merged else None
+    s, before = store(), _tree(line.head_id)
+    written = {x["id"]: x["content"] for x in items if isinstance(x["content"], dict)}
+    after = before.arranged([(x["id"], UNSAVED if x["id"] in written else x["content"], x["parent"]) for x in items])
+    draft = _Draft(ctx, repo, kind, after)
+    draft.given = "items"
+    here = before.entries
+    owners = s.contents.owners([x.content for i, x in after.entries.items()
+                                if i not in written and (i not in here or here[i].content != x.content)])
+    draft._know([i for i in after.entries if i not in here])
+    for i, x in after.entries.items():
+        if (i not in here and i not in draft.known) or owners.get(x.content, i) != i or (
+                i not in written and x.content not in owners and (i not in here or here[i].content != x.content)):
+            raise Rejected("items", "unknown")
+    draft.writing = {i: _Writing(x["title"], x["body"], dict(x["fields"]), i) for i, x in written.items()}
+    draft.placed = {i: i for i, x in after.entries.items() if i not in here or here[i].parent != x.parent}
+    s.contents.add(draft.finish())
+    return write(ctx, repo, line, before, draft.tree, how=e.MERGE, message=message, merged=whole and whole.id)
+
+
 def _tree(revision_id: UUID | None) -> Tree:
     return Tree(store().revisions.entries(revision_id) if revision_id else {})
 
@@ -295,17 +324,17 @@ def restore(ctx: Context, repository_id: Any, revision_id: Any, *, branch: Any =
     return write(ctx, repo, line, _tree(line.head_id), _tree(then.id), how=e.RESTORE, message=message)
 
 
-def write(ctx: Context, repo: e.Repository, line: e.Branch, before: Tree, after: Tree, *, how: str, message: str
-          ) -> e.Revision:
+def write(ctx: Context, repo: e.Repository, line: e.Branch, before: Tree, after: Tree, *, how: str, message: str,
+          merged: UUID | None = None) -> e.Revision:
     """Keep ``after`` as the branch's next revision. The caller holds the repository."""
     s, at = store(), now()
     changed = compare(before, after)
-    if not changed:
+    if not changed and not merged:
         raise Refused("versions_nothing_changed")
     repo.revisions += 1
     made = e.Revision(
         id=new_id(), repository_id=repo.id, branch_id=line.id, number=repo.revisions, how=how,
-        parent_id=line.head_id, message=message, hash=after.hash(), items=len(after),
+        parent_id=line.head_id, merged_id=merged, message=message, hash=after.hash(), items=len(after),
         changed={str(i): {"how": what, "content": str((after if i in after else before).entries[i].content)}
                  for i, what in changed.items()},
         created_by=ctx.actor.id, created_at=at)

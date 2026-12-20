@@ -48,6 +48,9 @@ class Contents(Protocol):
 
     def many(self, ids: list[UUID]) -> dict[UUID, Content]: ...
 
+    def owners(self, ids: list[UUID]) -> dict[UUID, UUID]:
+        """Whose each content is: content -> item."""
+
     def titles(self, ids: list[UUID]) -> dict[UUID, str]: ...
 
     def same(self, pairs: list[tuple[UUID, str]]) -> dict[tuple[UUID, str], UUID]:
@@ -71,6 +74,9 @@ class Revisions(Protocol):
 
     def add(self, item: Revision, entries: Entries) -> None:
         """Keep a revision and its tree."""
+
+    def graph(self, repository_id: UUID, upto: int, limit: int) -> list[tuple[UUID, int, UUID | None, UUID | None]]:
+        """(id, number, parent, merged), the newest first, from number ``upto`` down."""
 
     def history(self, repository_id: UUID, reach: list[tuple[UUID, int]], item: UUID | None, before: int | None,
                 limit: int) -> list[Revision]:

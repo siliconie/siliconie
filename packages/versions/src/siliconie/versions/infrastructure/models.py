@@ -83,6 +83,7 @@ class Revision(models.Model):
     number = models.PositiveIntegerField()
     how = models.CharField(max_length=10)
     parent_id = models.UUIDField(null=True, blank=True)
+    merged_id = models.UUIDField(null=True, blank=True)
     message = models.TextField(blank=True, default="")
     hash = models.CharField(max_length=64)
     items = models.PositiveIntegerField()

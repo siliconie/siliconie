@@ -100,6 +100,30 @@ class Tree:
         self.remove(item)
         return kids
 
+    def arranged(self, items: list[tuple[UUID, UUID, UUID | None]]) -> Tree:
+        """A tree of these (item, content, parent), parents before what is under them and siblings in order. Items
+        that keep their place among their siblings keep their rank."""
+        order: dict[UUID | None, list[UUID]] = {}
+        known: set[UUID] = set()
+        contents = {}
+        for item, content, parent in items:
+            if item in known or (parent is not None and parent not in known):
+                raise Rejected("items", "invalid")
+            known.add(item)
+            contents[item] = content
+            order.setdefault(parent, []).append(item)
+        stay: Entries = {}
+        for parent, ids in order.items():
+            here = [i for i in ids if i in self.entries and self.entries[i].parent == parent]
+            kept = _kept([self.entries[i].rank for i in here])
+            stay.update({i: self.entries[i]._replace(content=contents[i]) for n, i in enumerate(here) if n in kept})
+        out = Tree(stay)
+        for parent, ids in order.items():
+            for n, item in enumerate(ids):
+                if item not in out:
+                    out.insert(item, contents[item], parent, n)
+        return out
+
     # -- checking -------------------------------------------------------------------------------------------------
     def check(self) -> None:
         if len(self) > e.MAX_ITEMS:

@@ -41,8 +41,8 @@ def revision(r: e.Revision | None) -> dict[str, Any] | None:
     for x in r.changed.values():
         for how in x["how"]:
             counts[how] += 1
-    return {"id": r.id, "number": r.number, "branch": r.branch_id, "parent": r.parent_id, "how": r.how,
-            "message": r.message, "items": r.items, "counts": counts, "created_by": r.created_by,
+    return {"id": r.id, "number": r.number, "branch": r.branch_id, "parent": r.parent_id, "merged": r.merged_id,
+            "how": r.how, "message": r.message, "items": r.items, "counts": counts, "created_by": r.created_by,
             "created_at": r.created_at}
 
 

@@ -3,7 +3,7 @@
 Structured content with a history: a tree of typed items (a section, an article, a task), saved as revisions, on
 branches. Not source code hosting. Products such as ideas, courses, regulations and policies are built on it.
 
-Status: `versions` built (0.1.0, December 2026). The rest is proposed, in this order.
+Status: `versions` (0.1.1) and `merging` (0.1.0) built, December 2026. The rest is proposed, in this order.
 
 | Package | What it does | Stands on |
 | --- | --- | --- |
@@ -52,6 +52,19 @@ The old code is `sysc-packages/packages/repository` and, before it, `services.ha
   looking at; when the branch has moved on since, the save is refused.
 - **Managed kinds**: a kind with `managed = True` is hidden from the place's general operations. Its own package
   decides who may do what, and calls the API.
+
+## merging
+
+- The **base** is found by walking back from both heads, a run of revisions at a time. When two branches took each other
+  in, there are several newest common revisions; they are merged first, quietly, to make one base.
+- A merge is one revision on the target with two parents: `parent` is the target's head before, `merged` the source's.
+- The old engine treated an item as one thing. Here its title, each field, its body, its place and its removal are
+  settled on their own, and bodies merge line by line.
+- The old engine marked everything behind the source as merged even when only a part was taken, so the rest was lost
+  silently. Here a partial merge has no second parent. What was taken is kept as (revision, source revision, items), and
+  the next merge counts those items as already settled.
+- Looking and merging take the same choices, and merging needs both heads the person looked at.
+- A kind's rules are checked on the merged result by `versions`, as for any other save.
 
 ## Rules
 
