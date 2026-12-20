@@ -30,6 +30,10 @@ class Roles(AuthorityTestCase):
         roles.sync()
         self.assertEqual(Role.objects.filter(code="owner").count(), 1)
 
+    def test_an_owner_or_a_manager_can_open_the_place_without_also_being_made_a_member(self):
+        for code in ("owner", "manager"):
+            self.assertIn("container.read", Role.objects.get(code=code, container_id__isnull=True).permissions)
+
     def test_an_invited_person_can_be_made_the_first_administrator(self):
         from types import SimpleNamespace
 

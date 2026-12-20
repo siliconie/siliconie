@@ -61,9 +61,10 @@ manifest = Manifest(
     roles=[
         Role("everyone", "member", [member.DISCOVER, member.JOIN], label="Everyone signed in"),
         Role("member", "member", member.PERMISSIONS, label="Member"),
-        Role("owner", "manage", manage.PERMISSIONS, label="Owner"),
-        Role("manager", "manage", [manage.MEMBERS_READ, manage.MEMBERS, manage.INVITATIONS, manage.REQUESTS],
-             label="Manager"),
+        # An invitation may name only one of these, so each can open the place by itself.
+        Role("owner", "manage", [member.READ, *manage.PERMISSIONS], label="Owner"),
+        Role("manager", "manage", [member.READ, manage.MEMBERS_READ, manage.MEMBERS, manage.INVITATIONS,
+                                   manage.REQUESTS], label="Manager"),
         Role("super_admin", "platform", platform.PERMISSIONS, label="Super administrator"),
         Role("support", "platform", [platform.READ], label="Support"),
     ],

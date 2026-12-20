@@ -13,6 +13,7 @@ to do next, so you can start without reading the whole codebase. Written 2026-12
 | `alphapay` | AlphaPay: payment links, Pay For Me, subscriptions, invoices; own small backend + web, same database | local only |
 | `alphachat` | Alpha Chat: chats on engagement + thread + realtime (web only, Alpha's backend) | local only |
 | `alphamarket` | Alpha Market: marketplace, shops, orders, delivery (web only, Alpha's backend) | local only |
+| `alphatenders` | Alpha Tenders: bills, tenders, bids, approvals, contracts and claims, for buyers and contractors (web only, Alpha's backend, port 5186) | local only |
 
 Old code, **read-only reference**, never change it: `D:\halasoftware\services.halasoftware.com`,
 `D:\halasoftware\sysc-packages`, `D:\halasoftware\syscadmin.halasoftware.com`.
@@ -27,11 +28,12 @@ Plans live in `framework/spec/plans/`:
 
 | Group | Packages |
 | --- | --- |
-| Core | `kernel` (0.3.6), `actor` (0.1.3), `identity` (0.1.5), `service` (0.1.0), `container` (0.1.9), `authority`, `http`, `realtime` |
+| Core | `kernel` (0.3.6), `actor` (0.1.3), `identity` (0.1.5), `service` (0.1.0), `container` (0.1.10), `authority`, `http`, `realtime` |
 | Places and work | `geo` (0.1.0), `tracking` (0.1.0), `assets` (0.1.0), `roster` (0.1.0), `pricing` (0.1.0), `routing` (0.1.0), `documents` (0.1.0), `settlement` (0.1.1), `claims` (0.1.2), `schedules` (0.1.1) |
 | Files and messages | `storage` (+ `local_disk`, `s3_store`), `notifications` (+ `firebase_push`, `smtp_mail`) |
 | Money | `payments` (+ providers `azampay`, `selcom`, `vodacom`, `flutterwave`, `gateway`), `finance`, `paylink`, `subscriptions`, `billing` |
 | People and content | `form`, `engagement`, `thread` |
+| Buying work | `boq`, `approvals`, `scoring`, `credentials`, `tender`, `contracts` |
 | Market | `inventory`, `surfacing`, `commerce`, `logistics`, `freight`, `customs`, `warehouse` |
 
 Every package has the same shape: `src/siliconie/<name>/{domain,application,infrastructure,interface}`,
