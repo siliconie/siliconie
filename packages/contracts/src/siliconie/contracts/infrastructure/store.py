@@ -82,6 +82,9 @@ class _OfContract(_Rows):
 class Payments(_OfContract):
     order = "paid_on"
 
+    def billed(self, billed_id: UUID) -> e.Payment | None:
+        return self.out(m.Payment.objects.filter(billed_id=billed_id).first())
+
 
 @plugin("django", default=True)
 class DjangoStore(Store):

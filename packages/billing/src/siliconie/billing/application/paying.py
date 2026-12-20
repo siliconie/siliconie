@@ -25,7 +25,7 @@ from ..domain import entities as e
 from ..domain import rules
 from . import events as ev
 from . import invoices
-from .ports import now, refusals, require_entitled, store, today
+from .ports import entitled, now, refusals, require_entitled, store, today
 
 PURPOSE = "billing.payment"
 PAY = "billing.public.pay"
@@ -47,7 +47,8 @@ def _announce(ctx: Context, inv: e.Invoice, p: e.Payment, previous: str) -> None
     ctx.emit(ev.PaymentChanged(payment=p.id, invoice=inv.id, container=inv.container_id, number=inv.number,
                                status=p.status, previous=previous, amount=str(p.amount), currency=p.currency,
                                method=p.method, customer=inv.customer_id, issuer=inv.created_by,
-                               failure=p.failure))
+                               failure=p.failure, source_type=inv.source_type, source_id=inv.source_id,
+                               payer=p.payer_id))
 
 
 def _new(inv: e.Invoice, value: Any, method: str, status: str, *, instalment: UUID | None, reference: Any = "",
@@ -75,6 +76,7 @@ def record(ctx: Context, invoice_id: UUID, value: Any, method: str, *, instalmen
     inv = s.invoices.locked(invoice_id)
     if inv is None or inv.container_id != ctx.container.id:
         raise NotFound(code="invoice_not_found")
+    invoices.by_hand(inv)
     if method in e.BY_LINK:
         raise Conflict(code="online_is_paid_online")
     p = _new(inv, value, method, e.RECEIVED, instalment=instalment, reference=reference, note=note,
@@ -85,9 +87,11 @@ def record(ctx: Context, invoice_id: UUID, value: Any, method: str, *, instalmen
 
 
 def report(ctx: Context, invoice_id: UUID, value: Any, method: str, *, instalment: UUID | None = None,
-           reference: str = "", note: str = "") -> e.Payment:
-    """The customer says they paid, such as by bank transfer. It does not count until the place confirms it."""
-    inv = invoices.of_mine(ctx, invoice_id)
+           reference: str = "", note: str = "", for_place: bool = False) -> e.Payment:
+    """The customer says they paid, such as by bank transfer. It does not count until the place confirms it.
+    ``for_place``: the customer is the place in ``ctx``, not the caller as themself."""
+    inv = (invoices.of_ours if for_place else invoices.of_mine)(ctx, invoice_id)
+    invoices.by_hand(inv)
     if method in e.BY_LINK:
         raise Conflict(code="online_is_paid_online")
     with system_context(inv.container_id) as there:
@@ -117,23 +121,70 @@ def _move(ctx: Context, payment_id: UUID, status: str, **changes: Any) -> e.Paym
     return p
 
 
+def settle(ctx: Context, invoice_id: UUID, value: Any, method: str, *, reference: str = "", note: str = "",
+           received_at: datetime | None = None) -> e.Payment:
+    """The package a managed invoice bills for learned of a payment made elsewhere: it counts at once."""
+    _managed(ctx, invoice_id)
+    inv = store().invoices.locked(invoice_id)
+    _none_waiting(inv)
+    p = _new(inv, value, method, e.RECEIVED, instalment=None, reference=reference, note=note,
+             payer_name=inv.customer_name, recorded_by=ctx.actor.id, received_at=received_at or now())
+    invoices.recompute(ctx, inv)
+    _announce(ctx, inv, p, "")
+    return p
+
+
+def unsettle(ctx: Context, payment_id: UUID, reason: str) -> e.Payment:
+    """Take back one ``settle`` made."""
+    return _move(ctx, payment_id, e.CANCELLED, failure=reason[:500])
+
+
+def waiting(invoice_id: UUID) -> bool:
+    """Whether a payment started for the invoice may still end. One its provider never answered for is given up on,
+    though an answer that comes after all still counts."""
+    for p in store().payments.of(invoice_id):
+        if p.status == e.INITIATED:
+            with system_context(p.container_id) as there:
+                found = payments.payment(there, p.payment_id) if p.payment_id else None
+            if found is None or found["status"] != "expired":
+                return True
+    return False
+
+
+def _none_waiting(inv: e.Invoice) -> None:
+    """Between places, one payment at a time: two people of the same office must not both pay the whole of it."""
+    if waiting(inv.id):
+        raise Conflict(code="payment_waiting")
+
+
+def _hand(payment_id: UUID) -> None:
+    p = store().payments.get(payment_id)
+    inv = store().invoices.get(p.invoice_id) if p is not None else None
+    if inv is not None:
+        invoices.by_hand(inv)
+
+
 def confirm(ctx: Context, payment_id: UUID) -> e.Payment:
     """The place received a payment the customer reported."""
+    _hand(payment_id)
     return _move(ctx, payment_id, e.RECEIVED, received_at=now(), recorded_by=ctx.actor.id)
 
 
 def verify(ctx: Context, payment_id: UUID) -> e.Payment:
     """Checked a second time, such as against the bank's notice."""
+    _hand(payment_id)
     return _move(ctx, payment_id, e.VERIFIED, verified_by=ctx.actor.id, verified_at=now())
 
 
 def reconcile(ctx: Context, payment_id: UUID) -> e.Payment:
     """Matched against the place's own statement."""
+    _hand(payment_id)
     return _move(ctx, payment_id, e.RECONCILED, reconciled_at=now())
 
 
 def cancel(ctx: Context, payment_id: UUID, reason: str) -> e.Payment:
     """A payment that did not happen, such as one reported by mistake, or recorded twice."""
+    _hand(payment_id)
     with refusals():
         why = rules.text(reason, "reason", 500, required=True)
     return _move(ctx, payment_id, e.CANCELLED, failure=why)
@@ -144,12 +195,48 @@ def pay_online(token: str, phone: str, *, amount: Any = None, instalment: UUID |
                person: UUID | None = None) -> tuple[e.Payment, str]:
     """Pay an invoice by mobile money or card, from its link. Answers the payment and, for a card, the provider's
     page to pay on. ``phone`` is the mobile number that pays, or for a card the payer's email or phone."""
-    inv = invoices.by_token(token)
+    return _pay(invoices.by_token(token), phone, amount=amount, instalment=instalment, network=network, method=method,
+                name=name, payer=payer, return_url=return_url, person=person)
+
+
+def pay_ours(ctx: Context, invoice_id: UUID, phone: str, **given: Any) -> tuple[e.Payment, str]:
+    """Pay, as ``pay_online`` does, an invoice the place in ``ctx`` was sent."""
+    inv = invoices.of_ours(ctx, invoice_id)
+    invoices.by_hand(inv)
+    return _pay(inv, phone, person=ctx.actor.id, **given)
+
+
+def pay_managed(there: Context, invoice_id: UUID, phone: str, **given: Any) -> tuple[e.Payment, str]:
+    """Pay a managed invoice of the place in ``there``, for the package that keeps its payments."""
+    return _pay(_managed(there, invoice_id), phone, **given)
+
+
+def managed_status(there: Context, invoice_id: UUID, payment_id: UUID) -> e.Payment:
+    return _status(_managed(there, invoice_id), payment_id)
+
+
+def _managed(there: Context, invoice_id: UUID) -> e.Invoice:
+    inv = store().invoices.get(invoice_id)
+    if inv is None or inv.container_id != there.container.id or not inv.managed:
+        raise NotFound(code="invoice_not_found")
+    return inv
+
+
+def methods(there: Context, currency: str) -> list[str]:
+    """How an invoice of the place can be paid online; empty without a licence or a provider set up."""
+    return payments.methods(there, currency) if entitled(there, PAY) else []
+
+
+def _pay(inv: e.Invoice, phone: str, *, person: UUID | None, amount: Any = None, instalment: UUID | None = None,
+         network: str = "", method: str = "", name: str = "", payer: dict[str, str] | None = None,
+         return_url: str = "") -> tuple[e.Payment, str]:
     if not phone:
         raise Conflict(code="payer_account_required")
     with system_context(inv.container_id) as there:
         require_entitled(there, PAY)
         inv = store().invoices.locked(inv.id)
+        if inv.customer_place is not None:
+            _none_waiting(inv)
         p = _new(inv, amount, e.ONLINE, e.INITIATED, instalment=instalment, payer_name=name or inv.customer_name,
                  payer=person)
         what = f"{inv.number} {inv.customer_name}".strip()[:100]
@@ -164,7 +251,14 @@ def pay_online(token: str, phone: str, *, amount: Any = None, instalment: UUID |
 
 
 def online_status(token: str, payment_id: UUID) -> e.Payment:
-    inv = invoices.by_token(token)
+    return _status(invoices.by_token(token), payment_id)
+
+
+def our_status(ctx: Context, invoice_id: UUID, payment_id: UUID) -> e.Payment:
+    return _status(invoices.of_ours(ctx, invoice_id), payment_id)
+
+
+def _status(inv: e.Invoice, payment_id: UUID) -> e.Payment:
     p = store().payments.get(payment_id)
     if p is None or p.invoice_id != inv.id:
         raise NotFound(code="payment_not_found")
@@ -262,6 +356,8 @@ def ask_others(token: str, person: UUID, *, amount: Any = None, instalment: UUID
     until the request is paid, when it counts, or closes without its goal, when it fails. Answers the payment and
     the request: its slug and the address to share."""
     inv = invoices.by_token(token)
+    if inv.customer_place is not None:
+        raise Conflict(code="invoice_to_a_place")
     with system_context(inv.container_id) as there:
         require_entitled(there, PAY)
         inv = store().invoices.locked(inv.id)

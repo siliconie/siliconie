@@ -1,13 +1,18 @@
 from contextlib import ExitStack
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from unittest import mock
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from siliconie.kernel import Conflict, Invalid, NotFound, Unauthenticated, plugin, registry
+from siliconie.kernel import Conflict, Forbidden, Invalid, NotFound, Unauthenticated, plugin, registry
+from siliconie.kernel.isolation import system_context
 from siliconie.kernel.testing import LayerTests
 
 from siliconie.billing.application import personal
 from siliconie.billing.infrastructure.models import Instalment
+from siliconie.billing.interface import api
+from siliconie.payments.infrastructure.models import Payment as Collected
 from siliconie.payments.interface.providers import Provider, Started
 from support import BillingTestCase
 
@@ -72,6 +77,104 @@ class Base(BillingTestCase):
 
 class Layers(LayerTests):
     package = "siliconie.billing"
+
+
+class Places(Base):
+    """Invoices one place sends another."""
+
+    def setUp(self):
+        super().setUp()
+        self.zuri, self.zuri_token, self.shop = self.owner("Zuri")
+
+    def theirs(self, operation, data=None):
+        return self.call(operation, data, token=self.zuri_token, container=self.shop["id"], audience="manage")
+
+    def billed(self, **extra):
+        return self.issued(customer=None, customer_place=self.shop["id"], **extra)
+
+    def refused(self, code, act, *args, **kwargs):
+        with self.assertRaises((Conflict, NotFound)) as caught:
+            act(*args, **kwargs)
+        self.assertEqual(caught.exception.code, code)
+
+    def test_the_place_sees_pays_and_reports(self):
+        waits = self.draft(customer=None, customer_place=self.shop["id"])
+        self.assertEqual(self.theirs("billing.received.list")["items"], [])
+        self.refused("invoice_not_found", self.theirs, "billing.received.show", {"id": waits["id"]})
+        inv = self.manage("billing.invoice.issue", {"id": waits["id"]})
+        self.assertEqual((inv["customer"], inv["customer_place"], inv["customer_name"]),
+                         (None, self.shop["id"], "Zuri Co"))
+        self.assertIn(f"Invoice {inv['number']}", self.inbox(self.zuri_token))
+        found = self.theirs("billing.received.list", {"unpaid": True})["items"]
+        self.assertEqual([(i["id"], i["from"]["name"]) for i in found], [(inv["id"], "Boss Co")])
+        self.assertIsNone(self.theirs("billing.received.show", {"id": inv["id"]})["token"])
+        self.assertEqual(self.mine("billing.invoice.mine", token=self.zuri_token)["items"], [])  # not theirs as a person
+        self.refused("invoice_not_found", self.manage, "billing.received.show", {"id": inv["id"]})
+
+        paid = self.theirs("billing.received.pay", {"id": inv["id"], "phone": "+255712000001", "amount": "33000"})
+        self.assertEqual(paid["amount"], "33000.00")
+        now = self.theirs("billing.received.payment", {"id": inv["id"], "payment": paid["id"]})
+        self.assertEqual(now["status"], "verified")
+        told = self.theirs("billing.received.report", {"id": inv["id"], "method": "bank_transfer", "reference": "T1"})
+        self.assertEqual(self.manage("billing.payment.confirm", {"id": told["id"]})["status"], "paid")
+        self.assertEqual(self.theirs("billing.received.list", {"unpaid": True})["items"], [])
+        self.assertIn("Payment received", self.inbox(self.zuri_token))
+
+    def test_one_payment_at_a_time(self):
+        inv = self.billed()
+        self.till.answer = "sent"
+        pay = {"id": inv["id"], "phone": "+255712000001"}
+        self.theirs("billing.received.pay", pay)
+        self.refused("payment_waiting", self.theirs, "billing.received.pay", pay)
+        Collected.objects.update(status="expired")  # its provider never answered
+        self.till.answer = "succeeded"
+        self.theirs("billing.received.pay", pay)
+        self.assertEqual(self.manage("billing.invoice.show", {"id": inv["id"]})["status"], "paid")
+
+    def test_a_person_or_another_place_never_both(self):
+        for given, code in (({"customer_place": self.shop["id"]}, "customer_person_or_place"),
+                            ({"customer": None, "customer_place": self.org["id"]}, "customer_not_found"),
+                            ({"customer": None, "customer_place": str(self.asha.id)}, "customer_not_found")):
+            with self.assertRaises(Invalid) as caught:
+                self.draft(**given)
+            self.assertEqual(caught.exception.fields, {"customer_place": code})
+
+    def test_nobody_else_is_asked_to_pay_it_or_claims_it(self):
+        inv = self.billed()
+        self.refused("invoice_to_a_place", self.mine, "billing.public.ask", {"token": inv["token"]})
+
+    def test_a_manager_sees_what_the_place_was_sent_and_does_not_pay(self):
+        inv = self.billed()
+        juma, token = self.person("Juma")
+        self.grant_command(juma, "manager", self.shop["id"])
+        def as_juma(operation, data):
+            return self.call(operation, data, token=token, container=self.shop["id"], audience="manage")
+        self.assertEqual(as_juma("billing.received.show", {"id": inv["id"]})["id"], inv["id"])
+        with self.assertRaises(Forbidden):
+            as_juma("billing.received.pay", {"id": inv["id"], "phone": "+255712000001"})
+
+    def test_payments_of_a_managed_invoice_are_kept_by_its_package(self):
+        with system_context(UUID(self.org["id"])) as there:
+            made = api.bill(there, {"currency": "TZS", "customer_place": UUID(self.shop["id"]), "managed": True,
+                                    "lines": [{"description": "Work", "quantity": "1", "unit_price": "1000"}]})
+        inv = made["id"]
+        for act, operation, data in (
+                (self.manage, "billing.payment.record", {"invoice": str(inv), "method": "cash"}),
+                (self.manage, "billing.invoice.void", {"id": str(inv), "reason": "No"}),
+                (self.theirs, "billing.received.report", {"id": str(inv), "method": "cash"}),
+                (self.theirs, "billing.received.pay", {"id": str(inv), "phone": "+255712000001"})):
+            self.refused("invoice_managed", act, operation, data)
+        with system_context(UUID(self.org["id"])) as there:
+            p = api.settle(there, inv, Decimal("400"), "other")
+        self.refused("invoice_managed", self.manage, "billing.payment.cancel", {"id": str(p), "reason": "No"})
+        with system_context(UUID(self.org["id"])) as there:
+            self.assertEqual(api.invoice(inv)["balance"], "600.00")
+            api.unsettle(there, p, "Mistake")
+            self.assertEqual(api.invoice(inv)["balance"], "1000.00")
+            self.till.answer = "sent"
+            api.pay(there, inv, "+255712000001", person=self.zuri.id)
+            self.refused("payment_waiting", api.settle, there, inv, Decimal("1000"), "other")
+        self.assertEqual(self.inbox(self.zuri_token), [])
 
 
 class Invoices(Base):

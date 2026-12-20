@@ -59,6 +59,9 @@ class PaymentChanged:
     customer: UUID | None
     issuer: UUID
     failure: str = ""
+    source_type: str = ""  # what the invoice bills, as whoever made it named it
+    source_id: str = ""
+    payer: UUID | None = None  # who paid or reported it, when they were signed in
 
 
 @event("billing.instalment.due_soon")

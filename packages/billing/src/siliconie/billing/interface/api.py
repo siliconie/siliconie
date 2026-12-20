@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -29,9 +30,13 @@ def _out(inv: Any) -> dict[str, Any]:
 
 def bill(there: Context, given: dict[str, Any]) -> dict[str, Any]:
     """Make and issue an invoice in the place in ``there``: ``currency``, ``lines`` ([{"description", "quantity",
-    "unit_price", "tax_rate"}]), ``customer`` (a person) or ``customer_name``, ``due_date``, ``notes``,
-    ``source_type`` and ``source_id``. The place needs billing's licence."""
-    inv = invoices.create(there, {k: v for k, v in given.items() if k in invoices.FIELDS})
+    "unit_price", "tax_rate"}]), ``customer`` (a person), ``customer_place`` or ``customer_name``, ``due_date``,
+    ``notes``, ``source_type`` and ``source_id``. The place needs billing's licence.
+
+    With ``managed``, you keep its payments: staff record and undo none by hand in billing. Tell it of money paid
+    elsewhere with ``settle``, and hear of money paid online through ``billing.payment.changed``."""
+    inv = invoices.create(there, {k: v for k, v in given.items() if k in invoices.FIELDS},
+                          managed=bool(given.get("managed")))
     return _out(invoices.issue(there, inv.id))
 
 
@@ -42,6 +47,42 @@ def void(there: Context, invoice_id: UUID, reason: str) -> bool:
     except Conflict:
         return False
     return True
+
+
+def settle(there: Context, invoice_id: UUID, amount: Decimal, method: str, *, reference: str = "", note: str = "",
+           received_at: datetime | None = None) -> UUID:
+    """Count money paid elsewhere on a managed invoice of the place in ``there``; refused while an online payment
+    waits. Answers the payment's id, which ``unsettle`` takes back."""
+    return paying.settle(there, invoice_id, amount, method, reference=reference, note=note,
+                         received_at=received_at).id
+
+
+def unsettle(there: Context, payment_id: UUID, reason: str) -> None:
+    paying.unsettle(there, payment_id, reason)
+
+
+def methods(there: Context, currency: str) -> list[str]:
+    """How an invoice of the place can be paid online now, such as ``["mobile_money"]``; maybe not at all."""
+    return paying.methods(there, currency)
+
+
+def pay(there: Context, invoice_id: UUID, phone: str, *, person: UUID | None, amount: Any = None, network: str = "",
+        method: str = "", name: str = "", payer: dict[str, str] | None = None, return_url: str = "") -> dict[str, Any]:
+    """Pay a managed invoice online, one payment at a time when it is to a place. Check first that ``person`` may.
+    Answers the payment, with a card's ``next_url``."""
+    p, next_url = paying.pay_managed(there, invoice_id, phone, person=person, amount=amount, network=network,
+                                     method=method, name=name, payer=payer, return_url=return_url)
+    return {**shapes.payment(p), "next_url": next_url or None}
+
+
+def payment(there: Context, invoice_id: UUID, payment_id: UUID) -> dict[str, Any]:
+    """How a payment of a managed invoice went."""
+    return shapes.payment(paying.managed_status(there, invoice_id, payment_id))
+
+
+def waiting(invoice_id: UUID) -> bool:
+    """Whether a payment started for the invoice has not ended yet."""
+    return paying.waiting(invoice_id)
 
 
 def waiting_for_others(invoice_id: UUID) -> bool:

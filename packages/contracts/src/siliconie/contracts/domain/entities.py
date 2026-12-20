@@ -112,7 +112,8 @@ class Certificate:
     reason: str = ""  # why it was sent back to the contractor
     statement: dict[str, str] = field(default_factory=dict)  # as it was certified
     payable: Decimal = ZERO
-    paid: Decimal = ZERO
+    paid: Decimal = ZERO  # over what is payable when a provider answers late for money it did take
+    invoice_id: UUID | None = None  # the contractor's, in billing, once it was to be paid online
     due_on: date | None = None
     valued_by: UUID | None = None
     created_at: datetime | None = None
@@ -131,6 +132,8 @@ class Payment:
     method: str = ""
     reference: str = ""
     recorded_by: UUID | None = None
+    billed_id: UUID | None = None  # the same payment, in billing
+    online: bool = False
     created_at: datetime | None = None
     void_reason: str = ""
     voided_by: UUID | None = None

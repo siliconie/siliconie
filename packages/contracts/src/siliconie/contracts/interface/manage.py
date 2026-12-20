@@ -1,12 +1,12 @@
 """Contracts for the staff of the place that has the work done (``manage``)."""
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from datetime import date
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, Page, command, page_of, query
+from siliconie.kernel import Context, Limit, Page, command, page_of, query
 
 from ..application import agreements, certificates, changes, documents, payments
 from ..application.ports import CONTRACT, refusals
@@ -22,6 +22,7 @@ PERMISSIONS = [READ, WRITE, VALUE, CERTIFY, PAY]
 def _again(ctx: Context, contract_id: UUID) -> dict[str, Any]:
     return shapes.inside(ctx, agreements.get(ctx, contract_id))
 
+ONLINE_LIMIT = (Limit(10, 60, per="actor"), Limit(60, 3600, per="actor"))
 
 def _given(data: Any, *but: str) -> dict[str, Any]:
     return {f.name: v for f in fields(data) if f.name not in but and (v := getattr(data, f.name)) is not None}
@@ -333,6 +334,43 @@ def payment_record(ctx: Context, data: RecordPayment) -> dict[str, Any]:
 
 
 @dataclass
+class PayOnline:
+    id: UUID
+    certificate: UUID
+    phone: str  # the mobile number that pays, or for a card the payer's email or phone
+    amount: str | None = None  # empty: all that is left
+    network: str = ""
+    method: str = ""  # "card", or empty for mobile money
+    name: str = ""
+    payer: dict[str, str] = field(default_factory=dict)  # for a card: name, email, phone
+    return_url: str = ""  # for a card: where the provider's page sends the payer back
+
+
+@command("contracts.payment.online", permission=PAY, audiences=MANAGE, limits=ONLINE_LIMIT)
+def payment_online(ctx: Context, data: PayOnline) -> dict[str, Any]:
+    """Pay the contractor, one payment at a time, for what ``online.methods`` on the certificate names. A mobile payer
+    confirms on their phone; a card payer goes to ``next_url``. It is recorded once the money went through: follow it
+    with ``contracts.payment.progress``."""
+    with refusals():
+        return payments.online(ctx, data.id, data.certificate, data.phone, _given(data, "id", "certificate", "phone"))
+
+
+@dataclass
+class Progress:
+    id: UUID
+    certificate: UUID
+    payment: UUID  # as contracts.payment.online answered
+
+
+@query("contracts.payment.progress", permission=READ, audiences=MANAGE)
+def payment_progress(ctx: Context, data: Progress) -> dict[str, Any]:
+    """How an online payment is going: ``initiated``, ``verified`` once paid, or ``failed`` with why. ``recorded`` once
+    the certificate counts it, a moment after it is paid."""
+    with refusals():
+        return payments.progress(ctx, data.id, data.certificate, data.payment)
+
+
+@dataclass
 class VoidPayment:
     id: UUID
     payment: UUID
@@ -351,4 +389,4 @@ OPERATIONS = [contract_list, contract_show, contract_create, contract_update, co
               contract_send, contract_take_back, contract_cancel, contract_complete, contract_terminate,
               change_propose, change_show, change_take_back, certificate_show, certificate_start, certificate_value,
               certificate_send_back, certificate_remove, certificate_certify, certificate_take_back, payment_record,
-              payment_void]
+              payment_online, payment_progress, payment_void]

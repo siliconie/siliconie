@@ -9,7 +9,7 @@ from siliconie.approvals.interface import api as approvals
 from siliconie.boq.interface import api as boq
 from siliconie.container.interface import api as containers
 
-from ..application import certificates, documents, people, working
+from ..application import certificates, documents, payments, people, working
 from ..application.ports import CERTIFICATE, CHANGE, CONTRACT, store, today
 from ..domain import entities as e
 from ..domain import rules
@@ -125,7 +125,8 @@ def _statement(s: e.Statement) -> dict[str, Any]:
 
 def _payments(x: e.Certificate) -> list[dict[str, Any]]:
     return [{"id": p.id, "kind": p.kind, "amount": money(p.amount), "paid_on": p.paid_on, "method": p.method,
-             "reference": p.reference, "void": p.voided_at is not None, "void_reason": p.void_reason}
+             "reference": p.reference, "void": p.voided_at is not None, "void_reason": p.void_reason,
+             "online": p.online}
             for p in store().payments.of(x.contract_id) if p.certificate_id == x.id]
 
 
@@ -148,7 +149,8 @@ def cert_inside(ctx: Context, c: e.Contract, x: e.Certificate) -> dict[str, Any]
         return {**cert_brief(x), "statement": None, "work": None}
     assert x.valued_on
     return {**cert_brief(x), **_full(c, x), "late_days": rules.days_late(c, x.valued_on),
-            "most_damages": money(rules.most_damages(c, x.valued_on)), "approval": _approval(ctx, CERTIFICATE, x.id)}
+            "most_damages": money(rules.most_damages(c, x.valued_on)), "approval": _approval(ctx, CERTIFICATE, x.id),
+            "online": {"methods": payments.methods(c, x), "waiting": payments.waiting(x)}}
 
 
 def cert_outside(c: e.Contract, x: e.Certificate) -> dict[str, Any]:

@@ -11,6 +11,7 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
+from siliconie.container.interface import api as containers
 from siliconie.identity.interface import api as identity
 from siliconie.kernel import Conflict, Context, NotFound, jobs, new_id
 
@@ -23,7 +24,7 @@ REMIND = "billing.instalment.remind"
 OVERDUE = "billing.instalment.overdue"
 CREATE = "billing.invoice.create"
 
-FIELDS = ("currency", "lines", "customer", "customer_name", "customer_email", "customer_phone", "issue_date",
+FIELDS = ("currency", "lines", "customer", "customer_place", "customer_name", "customer_email", "customer_phone", "issue_date",
           "due_date", "notes", "terms", "schedule", "source_type", "source_id", "discount", "discount_note")
 
 
@@ -62,7 +63,17 @@ def _apply(ctx: Context, inv: e.Invoice, given: dict[str, Any]) -> None:
             inv.customer_id = given["customer"]
             if inv.customer_id is not None and identity.actor(inv.customer_id) is None:
                 raise rules.Rejected("customer", "customer_not_found")
+        if "customer_place" in given:
+            inv.customer_place = given["customer_place"]
+            place = containers.container_of(inv.customer_place) if inv.customer_place is not None else None
+            if inv.customer_place is not None and (place is None or not place.active
+                                                   or place.id == inv.container_id):
+                raise rules.Rejected("customer_place", "customer_not_found")
+        if inv.customer_id is not None and inv.customer_place is not None:
+            raise rules.Rejected("customer_place", "customer_person_or_place")
         name = given.get("customer_name", inv.customer_name)
+        if inv.customer_place is not None and not name:
+            name = containers.names([inv.customer_place]).get(inv.customer_place, "")
         if inv.customer_id is not None and not name:
             found_person = identity.actor(inv.customer_id)
             name = found_person.display_name if found_person else ""
@@ -86,10 +97,17 @@ def _apply(ctx: Context, inv: e.Invoice, given: dict[str, Any]) -> None:
             rules.schedule(inv.total, inv.schedule, inv.due_date or today(ctx))
 
 
-def create(ctx: Context, given: dict[str, Any]) -> e.Invoice:
+def by_hand(inv: e.Invoice) -> None:
+    """Refuse where the package the invoice bills for keeps its payments."""
+    if inv.managed:
+        raise Conflict(code="invoice_managed")
+
+
+def create(ctx: Context, given: dict[str, Any], *, managed: bool = False) -> e.Invoice:
     require_entitled(ctx, CREATE)
     at = now()
     inv = e.Invoice(id=new_id(), container_id=ctx.container.id, currency="", created_by=ctx.actor.id,
+                    managed=managed,
                     created_at=at, updated_at=at)
     _apply(ctx, inv, given)
     store().invoices.add(inv)
@@ -154,11 +172,13 @@ def _plan_reminders(ctx: Context, inv: e.Invoice, items: list[e.Instalment]) -> 
                       at=max(at, morning + timedelta(days=1)), key=f"billing:overdue:{i.id}")
 
 
-def void(ctx: Context, invoice_id: UUID, reason: str) -> e.Invoice:
+def void(ctx: Context, invoice_id: UUID, reason: str, *, hand: bool = False) -> e.Invoice:
     s = store()
     inv = s.invoices.locked(invoice_id)
     if inv is None or inv.container_id != ctx.container.id:
         raise NotFound(code="invoice_not_found")
+    if hand:
+        by_hand(inv)
     if inv.status in (e.DRAFT, e.VOID):
         raise Conflict(code="invoice_not_open" if inv.status == e.VOID else "invoice_not_draft")
     if any(p.counted for p in s.payments.of(inv.id)):
@@ -194,6 +214,7 @@ def waive(ctx: Context, instalment_id: UUID) -> e.Invoice:
     inv = s.invoices.locked(i.invoice_id) if i is not None else None
     if inv is None or inv.container_id != ctx.container.id:
         raise NotFound(code="instalment_not_found")
+    by_hand(inv)
     if not inv.is_open:
         raise Conflict(code="invoice_not_open")
     if i.status in (e.PAID, e.WAIVED):
@@ -242,6 +263,19 @@ def of_mine(ctx: Context, invoice_id: UUID) -> e.Invoice:
     return inv
 
 
+def received(ctx: Context, before: str | None, limit: int, *, unpaid: bool = False) -> list[e.Invoice]:
+    """Invoices other places sent the place in ``ctx``."""
+    return store().invoices.of_place(ctx.container.id, before, limit, unpaid=unpaid)
+
+
+def of_ours(ctx: Context, invoice_id: UUID) -> e.Invoice:
+    """An issued invoice to the place in ``ctx``."""
+    inv = store().invoices.get(invoice_id)
+    if inv is None or inv.customer_place != ctx.container.id or inv.status == e.DRAFT:
+        raise NotFound(code="invoice_not_found")
+    return inv
+
+
 def by_token(token: str) -> e.Invoice:
     inv = store().invoices.by_token((token or "").strip()) if token else None
     if inv is None or inv.status == e.DRAFT:
@@ -252,7 +286,7 @@ def by_token(token: str) -> e.Invoice:
 def claimable(inv: e.Invoice, person: UUID | None) -> bool:
     """Whether a signed-in person may keep an invoice among theirs: it is made out to an address they proved, and
     to nobody on the platform yet. Asking reveals nothing about anyone else's account."""
-    if person is None or inv.customer_id is not None or not inv.customer_email:
+    if person is None or inv.customer_id is not None or inv.customer_place is not None or not inv.customer_email:
         return False
     return inv.customer_email in {m.lower() for m in identity.verified_emails(person)}
 

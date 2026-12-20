@@ -73,6 +73,7 @@ class Draft:
     currency: str | None = None  # such as TZS
     lines: list[dict[str, Any]] | None = None  # description, quantity, unit_price, tax_rate (percent), unit
     customer: UUID | None = None  # a person on the platform; they see it among their invoices
+    customer_place: UUID | None = None  # or a place, whose staff see and pay it
     customer_name: str | None = None
     customer_email: str | None = None
     customer_phone: str | None = None
@@ -132,7 +133,7 @@ class Void:
 @command("billing.invoice.void", permission=ISSUE, audiences=MANAGE)
 def invoice_void(ctx: Context, data: Void) -> dict[str, Any]:
     """Cancel an issued invoice that has no counted payments; its customer is told why."""
-    return _invoice(invoices.void(ctx, data.id, data.reason))
+    return _invoice(invoices.void(ctx, data.id, data.reason, hand=True))
 
 
 @command("billing.instalment.waive", permission=PAYMENTS, audiences=MANAGE)

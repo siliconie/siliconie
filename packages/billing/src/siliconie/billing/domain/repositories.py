@@ -21,6 +21,8 @@ class Invoices(Protocol):
         """Newest first."""
     def of_customer(self, person: UUID, before: str | None, limit: int) -> list[Invoice]:
         """Issued ones (not drafts) to a person, newest first."""
+    def of_place(self, place: UUID, before: str | None, limit: int, *, unpaid: bool = False) -> list[Invoice]:
+        """Issued ones (not drafts) to a place, newest first; with ``unpaid``, only those still open."""
     def next_number(self, container_id: UUID, year: int) -> int:
         """The next number of the year in the place, counted under a lock."""
     def totals(self, container_id: UUID, today: date) -> dict[str, dict[str, Decimal | int]]:

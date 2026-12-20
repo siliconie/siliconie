@@ -9,3 +9,7 @@ Work agreed with a contractor, changes to it, certificates for what is done, and
 
 Nobody types in what is due. The work is measured in `siliconie-boq` at the agreed rates, and one calculation takes off
 retention, the advance, damages and what was certified before. See `spec/plans/contracts.md`.
+
+Staff record what they paid, or pay online: where `siliconie-billing` is installed and the contractor's place can be paid
+through it, `contracts.payment.online` pays the contractor's place and records it. A certificate's `online.methods` says
+how, if at all.

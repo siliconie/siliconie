@@ -80,6 +80,10 @@ class Invoices(_Simple):
         rows = m.Invoice.objects.filter(customer_id=person).exclude(status=e.DRAFT)
         return self._all(_page(rows, before, limit))
 
+    def of_place(self, place: UUID, before: str | None, limit: int, *, unpaid: bool = False) -> list[e.Invoice]:
+        rows = m.Invoice.objects.filter(customer_place=place).exclude(status=e.DRAFT)
+        return self._all(_page(rows.filter(status__in=e.OPEN) if unpaid else rows, before, limit))
+
     def next_number(self, container_id: UUID, year: int) -> int:
         m.Sequence.objects.get_or_create(container_id=container_id, year=year)
         row = m.Sequence.objects.select_for_update().get(container_id=container_id, year=year)

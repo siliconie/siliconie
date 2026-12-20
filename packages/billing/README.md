@@ -9,7 +9,11 @@ Invoices a place issues, the instalments they are paid in, and the payments made
   `billing.number_prefix`, `INV` by default), and a link token anyone holding it may use to see and pay it. A
   draft may be changed or deleted; an issued invoice is voided instead, with a reason its customer is told.
 - **Customers.** An invoice may be to a person on the platform, who sees it among their invoices from any place,
-  or just to a name, email and phone.
+  or just to a name, email and phone. It may also be to another **place**: those who may there
+  (`billing.received`, `billing.received.pay`) see it among the invoices the place was sent, pay it online or say
+  how they paid. One online payment waits at a time, so two colleagues do not both pay it.
+- **Managed invoices.** A package that keeps the payments itself bills with `managed`. Staff then cannot record, undo
+  or void anything on it here; the package uses `api.settle`, `api.unsettle` and `api.pay`, and tells both sides.
 - **Schedules.** The total may be split into instalments, each an amount or a percent with a due day; the last
   takes what rounding left, so they always add up. Payments fill instalments in the order they are due, or the one
   they name first. An instalment may be waived.
@@ -37,5 +41,6 @@ Invoices a place issues, the instalments they are paid in, and the payments made
 | Audience | Operations |
 | --- | --- |
 | `manage` | `billing.invoice.list`, `.show`, `.create`, `.update`, `.delete`, `.issue`, `.void`; `billing.summary`; `billing.instalment.waive`; `billing.payment.record`, `.confirm`, `.verify`, `.reconcile`, `.cancel` |
+| `manage`, as the customer | `billing.received.list`, `.show`, `.pay`, `.payment`, `.report` |
 | `member` | `billing.invoice.mine`, `billing.invoice.view`, `billing.payment.report` |
 | anyone | `billing.public.show`, `billing.public.pay`, `billing.public.payment` |

@@ -1,5 +1,6 @@
 import json
 import random
+from contextlib import ExitStack
 from datetime import date, timedelta
 from decimal import Decimal
 from unittest import mock
@@ -8,7 +9,7 @@ from uuid import uuid4
 from django.test import SimpleTestCase
 from django.utils import timezone as clock
 
-from siliconie.kernel import Conflict, Forbidden, Invalid, KernelError, NotFound
+from siliconie.kernel import Conflict, Forbidden, Invalid, KernelError, NotFound, plugin, registry
 from siliconie.kernel.isolation import system_context
 from siliconie.kernel.models import Job
 from siliconie.kernel.personal import personal_data
@@ -19,6 +20,10 @@ from siliconie.contracts.domain import rules
 from siliconie.contracts.domain.errors import Refused, Rejected
 from siliconie.contracts.infrastructure import models as m
 from siliconie.notifications.models import Notification
+from siliconie.payments.application import payments
+from siliconie.payments.application.ports import Outcome
+from siliconie.payments.infrastructure.models import Payment as Collected
+from siliconie.payments.interface.providers import Provider, Started
 
 from support import ContractsBase
 
@@ -143,7 +148,9 @@ class Money(SimpleTestCase):
             rules.may_be(e.INTERIM, c, None, DAY)
 
 
-class Contracts(ContractsBase):
+class Steps(ContractsBase):
+    """A buyer's office, a contractor's firm, and what they do."""
+
     def setUp(self):
         super().setUp()
         self.boss, self.office = self.owner("Boss")
@@ -241,6 +248,8 @@ class Contracts(ContractsBase):
     def day(self, days):
         return (clock.now().astimezone(rules_zone()).date() + timedelta(days=days)).isoformat()
 
+
+class Contracts(Steps):
     # -- the whole way ----------------------------------------------------------------------------------------------
     def test_from_a_bill_to_a_closed_contract(self):
         c = self.signed(advance_rate="20", recovery_rate="25", defects_days=0)
@@ -679,6 +688,134 @@ class Contracts(ContractsBase):
             data.erase(ctx, self.chiku.id)
         kept = m.Certificate.objects.get(id=x)
         self.assertEqual((kept.note, kept.documents, kept.payable), ("", [], D("53100.00")))
+
+
+@plugin("till")
+class Till(Provider):
+    """A provider whose payer confirms at once, or whose answer comes later."""
+
+    label = "Till"
+    methods = ("mobile_money",)
+
+    def __init__(self):
+        self.answer, self.places = "succeeded", []
+
+    def collect(self, ctx, charge):
+        self.places.append(str(ctx.container.id))
+        return Started(provider_ref=f"t-{charge.id[:8]}", status=self.answer)
+
+
+class Online(Steps):
+    """Paying the contractor through billing."""
+
+    def setUp(self):
+        super().setUp()
+        self.till = Till()
+        stack = ExitStack()
+        stack.enter_context(registry.use("payments.provider", self.till))
+        self.addCleanup(stack.close)
+
+    def online(self, c, x, by=None, **data):
+        return self.staff("contracts.payment.online", {"id": c, "certificate": x, "phone": "+255712000001", **data}, by)
+
+    def progress(self, c, x, payment):
+        return self.staff("contracts.payment.progress", {"id": c, "certificate": x, "payment": payment})
+
+    def invoices(self):
+        return self.call("billing.invoice.list", None, self.asha, self.firm)["items"]
+
+    def late(self, status="succeeded"):
+        """The provider answers for the payment it was asked for."""
+        p = Collected.objects.get(status__in=["sent", "expired"])
+        with self.captureOnCommitCallbacks(execute=True), system_context(p.container_id) as there:
+            payments.settle(there, p.id, Outcome(succeeded=status == "succeeded", detail="No"))
+        self.settle()
+
+    def test_a_certificate_is_paid_to_the_contractor_and_recorded(self):
+        c = self.signed()
+        x = self.certified(c, concrete="5")  # 53,100 with VAT
+        self.assertEqual(x["online"], {"methods": ["mobile_money"], "waiting": False})
+        x = x["id"]
+        self.pay(c, x, "3100", kind="tax")
+        made = self.online(c, x, amount="20000")
+        now = self.progress(c, x, made["payment"])
+        self.assertEqual((now["status"], now["recorded"]), ("verified", True))
+        self.assertEqual(self.till.places, [self.firm["id"]])
+        (inv,) = self.invoices()
+        self.assertEqual((inv["total"], inv["balance"], inv["customer_place"]), ("53100.00", "30000.00", self.office["id"]))
+        self.pay(c, x, "10000", method="Bank")
+        self.online(c, x)  # the rest
+        seen = self.cert("show", c, x)
+        self.assertEqual((seen["paid"], seen["online"]["methods"]), ("53100.00", []))
+        self.assertEqual(sorted((p["amount"], p["online"]) for p in seen["payments"]),
+                         [("10000.00", False), ("20000.00", True), ("20000.00", True), ("3100.00", False)])
+        self.assertEqual([i["status"] for i in self.invoices()], ["paid"])
+        self.refused("contract_paid_up", self.online, c, x)
+        self.assertEqual(self.told(self.asha, "paid"), 4)
+        self.assertEqual(self.told(self.boss, "paid"), 2)
+        self.assertFalse(Notification.objects.filter(type__startswith="billing.").exists())  # contracts tells them
+
+    def test_nothing_is_paid_twice_while_one_waits(self):
+        c = self.signed()
+        x = self.certified(c, concrete="5")["id"]
+        self.till.answer = "sent"
+        made = self.online(c, x)
+        self.assertTrue(self.cert("show", c, x)["online"]["waiting"])
+        self.refused("payment_waiting", self.online, c, x)
+        self.refused("payment_waiting", self.pay, c, x, "53100")
+        self.late("failed")
+        now = self.progress(c, x, made["payment"])
+        self.assertEqual((now["status"], now["recorded"]), ("failed", False))
+        self.assertEqual(self.cert("show", c, x)["paid"], "0.00")
+        self.pay(c, x, "53100")
+        self.assertEqual(self.invoices()[0]["status"], "paid")
+
+    def test_money_that_comes_after_all_is_recorded_even_past_what_was_due(self):
+        c = self.signed()
+        x = self.certified(c, concrete="5")["id"]
+        self.till.answer = "sent"
+        self.online(c, x)
+        Collected.objects.update(status="expired")
+        self.pay(c, x, "53100")
+        self.late()
+        self.assertEqual(self.cert("show", c, x)["paid"], "106200.00")
+        self.assertEqual(self.show(c)["so_far"]["unpaid"], "-53100.00")
+
+    def test_voiding_frees_the_invoice_and_online_money_is_not_voided(self):
+        c = self.signed()
+        x = self.certified(c, concrete="5")["id"]
+        self.online(c, x, amount="100")
+        self.pay(c, x, "53000")
+        by_hand, online = sorted(self.cert("show", c, x)["payments"], key=lambda p: p["online"])
+        self.refused("contract_payment_online", self.staff, "contracts.payment.void",
+                     {"id": c, "payment": online["id"], "reason": "No"})
+        self.staff("contracts.payment.void", {"id": c, "payment": by_hand["id"], "reason": "Typed wrong"})
+        self.assertEqual(self.invoices()[0]["balance"], "53000.00")
+        self.refused("invoice_managed", self.call, "billing.invoice.void",
+                     {"id": self.invoices()[0]["id"], "reason": "No"}, self.asha, self.firm)
+
+    def test_who_may_pay_and_how_much(self):
+        c = self.signed()
+        x = self.certified(c, concrete="5")["id"]
+        self.wrong({"amount": "contract_paid_too_much"}, self.online, c, x, amount="53100.01")
+        self.refused("contract_not_online", self.online, c, x, method="card")
+        with self.assertRaises(Forbidden):
+            self.online(c, x, self.clerk)
+        self.join(self.asha, self.office)
+        self.grant(self.asha, "owner", self.office)
+        self.refused("contract_contractor_s_own", self.online, c, x, self.asha)
+        self.assertEqual(self.invoices(), [])
+
+    def test_a_person_or_a_firm_with_no_provider_is_paid_another_way(self):
+        c = self.signed(self.chiku)
+        x = self.certified(c, self.chiku, concrete="5")
+        self.assertEqual(x["online"]["methods"], [])
+        self.refused("contract_not_online", self.online, c, x["id"])
+        c = self.signed()
+        x = self.certified(c, concrete="5")
+        self.till.methods = ()
+        self.assertEqual(self.cert("show", c, x["id"])["online"]["methods"], [])
+        self.refused("contract_not_online", self.online, c, x["id"])
 
 
 def rules_zone():

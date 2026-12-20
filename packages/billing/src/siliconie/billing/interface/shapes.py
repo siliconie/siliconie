@@ -34,7 +34,8 @@ def payment(p: e.Payment, *, issuer: bool = False, refunded: Decimal | None = No
 def brief(inv: e.Invoice) -> dict[str, Any]:
     return {"id": inv.id, "place": inv.container_id, "number": inv.number, "status": inv.status,
             "currency": inv.currency, "total": money(inv.total), "amount_paid": money(inv.amount_paid),
-            "balance": money(inv.balance), "customer": inv.customer_id, "customer_name": inv.customer_name,
+            "balance": money(inv.balance), "customer": inv.customer_id,
+            "customer_place": inv.customer_place, "customer_name": inv.customer_name,
             "issue_date": inv.issue_date, "due_date": inv.due_date, "created_at": inv.created_at}
 
 
@@ -57,7 +58,7 @@ def invoice(inv: e.Invoice, instalments: list[e.Instalment], payments: list[e.Pa
            "customer_phone": inv.customer_phone, "notes": inv.notes, "terms": inv.terms,
            "instalments": [instalment(i) for i in instalments],
            "payments": [payment(p, issuer=issuer, refunded=back.get(p.id)) for p in shown],
-           "refunded": money(sum(back.values(), Decimal("0"))),
+           "managed": inv.managed, "refunded": money(sum(back.values(), Decimal("0"))),
            "issued_at": inv.issued_at, "paid_at": inv.paid_at, "voided_at": inv.voided_at,
            "void_reason": inv.void_reason}
     if issuer:

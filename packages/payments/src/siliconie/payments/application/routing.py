@@ -68,6 +68,15 @@ def carrier(ctx: Context, kind: str, method: str, currency: str, network: str,
     raise Conflict(code="payments_not_set_up")
 
 
+def methods(ctx: Context, currency: str) -> list[str]:
+    """How somebody can pay here in this currency: the methods some ready provider on the route takes."""
+    out: list[str] = []
+    for found in (providers()[name] for name in route(ctx)):
+        out += [m for m in found.methods if m not in out and takes(found, CHARGE, m, currency, "")
+                and is_ready(ctx, found, m)]
+    return out
+
+
 def overview(ctx: Context) -> dict[str, Any]:
     """Every provider installed, what it takes, whether it is set up here, and the order payments go to them."""
     order = route(ctx)

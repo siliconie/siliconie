@@ -3,12 +3,12 @@ from zoneinfo import available_timezones
 
 from django.utils.translation import gettext_lazy as _
 
-from siliconie.kernel import CONTAINER, Choice, Manifest, PersonalData, Role, Settings, TypeSpec
+from siliconie.kernel import CONTAINER, Choice, Integration, Manifest, PersonalData, Role, Settings, TypeSpec
 
 from . import __version__
 from .application import personal
 from .application.events import EVENTS
-from .application.ports import CERTIFICATE, CHANGE, CONTRACT, Store
+from .application.ports import CERTIFICATE, CHANGE, CONTRACT, Billing, Store
 from .infrastructure import notices
 from .infrastructure.approving import Certificates, Changes, Contracts
 from .infrastructure.store import DjangoStore
@@ -41,8 +41,9 @@ manifest = Manifest(
     settings=settings,
     events=EVENTS,
     listeners=notices.LISTENERS,
-    contracts=[Store],
+    contracts=[Store, Billing],
     plugins=[DjangoStore, Contracts, Changes, Certificates],
+    integrations=[Integration("billing", "siliconie.contracts.infrastructure.billed", ">=0.1.9,<0.2")],
     roles=[
         Role("owner", "manage", [*manage.PERMISSIONS, working.PLACE], label="Owner"),
         Role("manager", "manage", [manage.READ, manage.WRITE, manage.VALUE, working.PLACE], label="Manager"),
@@ -57,6 +58,6 @@ manifest = Manifest(
                        manage.WRITE: _("Write contracts and propose changes"),
                        manage.VALUE: _("Value work done"),
                        manage.CERTIFY: _("Certify payments, completion and termination"),
-                       manage.PAY: _("Record payments"), working.PLACE: _("Work under contracts for the place"),
+                       manage.PAY: _("Pay certificates and record payments"), working.PLACE: _("Work under contracts for the place"),
                        working.MINE: _("Work under contracts as themself")},
 )

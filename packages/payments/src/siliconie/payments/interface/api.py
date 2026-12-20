@@ -20,7 +20,7 @@ from uuid import UUID
 
 from siliconie.kernel import Context, NotFound
 
-from ..application import payments
+from ..application import payments, routing
 from ..domain.entities import MOBILE_MONEY
 from . import shapes
 
@@ -35,6 +35,12 @@ def collect(ctx: Context, amount: Any, account: str, *, purpose: str, reference:
     return shapes.payment(payments.collect(ctx, amount, account, method=method, currency=currency, network=network,
                                            purpose=purpose, reference=reference, description=description,
                                            person=person, payer=payer, return_url=return_url))
+
+
+def methods(ctx: Context, currency: str) -> list[str]:
+    """How somebody can pay the place in ``ctx`` now, such as ``["mobile_money", "card"]``; empty when no provider is
+    set up for the currency."""
+    return routing.methods(ctx, currency)
 
 
 def pay_out(ctx: Context, amount: Any, account: str, *, purpose: str, reference: str = "", network: str = "",

@@ -61,6 +61,16 @@ When that is below zero nothing is due, and the difference is carried to the nex
 Staff record what they paid on a certificate, and tax they withheld, up to what is payable. One recorded by mistake is
 voided, saying why. They are reminded on the day it is due.
 
+**Online**, where `billing` is installed and the contractor's place has its licence and a payment provider. The first
+online payment makes an invoice from the contractor's place to the buyer's, for all that was certified; what was recorded
+by hand before counts on it. From then on billing holds the balance and both ways of paying go through it, so
+nothing is paid twice: one online payment at a time, and none by hand while one waits. The invoice is *managed*:
+billing's own screens cannot change it. Money goes to the contractor's place, through its providers, and is recorded here
+once it went through. It cannot be voided. An answer that comes after its provider was given up on is still recorded,
+even past what was due. A person working as themself has no place to be paid into, so they are paid another way.
+
+Certificate payments stay out of `settlement`, which would set them off against other debts.
+
 ## Who does what
 
 `contracts.read`, `contracts.manage` (contracts, changes, completion), `contracts.value` (value work),
@@ -69,5 +79,5 @@ voided, saying why. They are reminded on the day it is due.
 ## Later
 
 - Materials on site, price adjustment for inflation, and interest on late payment.
-- Paying certificates online; invoices through `billing`, which can only bill a person or a typed name today.
+- Money the contractor sends back for an online payment shows in payments and billing, not on the certificate.
 - Subcontracts that follow the main contract's certificates.

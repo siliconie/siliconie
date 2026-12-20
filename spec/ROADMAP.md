@@ -360,8 +360,10 @@ In the plan's order (details in `types-and-inheritance.md`, "Other bases", "Trai
   mark a surcharge optional or to choose extras when sending; the Documents tab has not been tried.
 - Alpha Tenders (`../alphatenders`, alphatenders.localhost:5186): the whole flow was run through its screens against
   the backend (December 2026): bill, tender, documents, addenda, bids, withdrawing, judging, award, contract, claims,
-  certificates, changes, completion, termination, final certificates, payments recorded and voided. Still open:
-  paying a certificate online (billing invoices a person, not a business), splitting a tender between bidders, two-round
+  certificates, changes, completion, termination, final certificates, payments recorded and voided. A certificate is also paid online
+  (contracts 0.1.2): the contractor's place invoices the buyer's through billing 0.1.9, which can now bill a place, and
+  is paid through its own provider. Tried with `testpay` only, never with a real provider or a card. Still open:
+  splitting a tender between bidders, two-round
   shortlisting, tracking bid security, materials on site, price adjustment, interest on late payment.
 - Membership alone opens a place (authority 0.1.5, `MEMBER_BASICS`): a role need not name `container.read`. To keep a
   person out, suspend or remove them.

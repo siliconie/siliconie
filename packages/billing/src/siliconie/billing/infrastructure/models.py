@@ -21,6 +21,8 @@ class Invoice(models.Model):
     amount_paid = models.DecimalField(**MONEY, default=0)
     waived = models.DecimalField(**MONEY, default=0)
     customer_id = models.UUIDField(null=True, blank=True)
+    customer_place = models.UUIDField(null=True, blank=True)
+    managed = models.BooleanField(default=False)
     customer_name = models.CharField(max_length=160, blank=True, default="")
     customer_email = models.CharField(max_length=200, blank=True, default="")
     customer_phone = models.CharField(max_length=32, blank=True, default="")
@@ -45,6 +47,7 @@ class Invoice(models.Model):
         indexes = [
             models.Index(fields=["container_id", "status"], name="billing_invoice_place"),
             models.Index(fields=["customer_id"], name="billing_invoice_customer"),
+            models.Index(fields=["customer_place"], name="billing_invoice_received"),
             models.Index(fields=["source_type", "source_id"], name="billing_invoice_source"),
             models.Index(fields=["token"], name="billing_invoice_token"),
         ]

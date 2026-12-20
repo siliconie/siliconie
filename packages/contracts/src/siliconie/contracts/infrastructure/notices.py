@@ -144,6 +144,10 @@ def paid(ctx: Context, event: Any) -> None:
     c = _contract(event)
     title = _("A payment was sent: %(title)s") if event.kind == e.MONEY else _("Tax was kept back: %(title)s")
     _contractor(c, "paid", title, _money(event.amount, c.currency))
+    made = store().payments.get(event.payment)
+    if made is not None and made.online and made.recorded_by is not None:
+        _tell(c.container_id, [made.recorded_by], "paid", _("Your payment went through: %(title)s") % {
+            "title": c.title}, _money(event.amount, c.currency))
 
 
 @on("contracts.payment.voided")

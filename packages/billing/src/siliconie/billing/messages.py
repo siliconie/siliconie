@@ -5,6 +5,9 @@ MESSAGES = {
     "invoice_not_found": _("There is no such invoice."),
     "invoice_not_draft": _("Only a draft invoice can be changed."),
     "invoice_not_open": _("This invoice is not open for payment."),
+    "invoice_managed": _("This invoice's payments are kept where it came from. Pay, record or undo them there."),
+    "invoice_to_a_place": _("This invoice is made out to a business, so others cannot be asked to pay it."),
+    "payment_waiting": _("An online payment is still waiting. See how it ends first."),
     "invoice_empty": _("An invoice needs at least one line and a total above zero."),
     "invoice_has_payments": _("This invoice has payments: cancel them before voiding it."),
     "instalment_not_found": _("There is no such instalment."),
@@ -36,5 +39,6 @@ FIELD_MESSAGES = {
     "percents_not_100": _("The percentages must add up to 100."),
     "schedule_not_total": _("The instalments must add up to the invoice's total."),
     "more_than_balance": _("This is more than what is owed."),
-    "customer_not_found": _("There is no such person."),
+    "customer_not_found": _("There is no such customer."),
+    "customer_person_or_place": _("Name a person or a place, not both."),
 }

@@ -70,6 +70,8 @@ class Invoice:
     amount_paid: Decimal = ZERO  # by counted payments
     waived: Decimal = ZERO  # forgiven on waived instalments
     customer_id: UUID | None = None  # a person on the platform, who sees it among their invoices
+    customer_place: UUID | None = None  # or a place, whose staff see and pay it among the invoices it was sent
+    managed: bool = False  # the package it bills for keeps its payments: none is recorded or undone by hand here
     customer_name: str = ""
     customer_email: str = ""
     customer_phone: str = ""

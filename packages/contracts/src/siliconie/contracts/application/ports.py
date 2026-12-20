@@ -11,6 +11,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from siliconie.kernel import Conflict, Contract, Invalid, Mode, NotFound, contract, registry
 from siliconie.kernel.isolation import system_context
 
+from ..domain.entities import Certificate, Payment
+from ..domain.entities import Contract as Contracted
 from ..domain.errors import Refused, Rejected
 from ..domain.repositories import Certificates, Changes, Contracts, Payments
 
@@ -28,6 +30,43 @@ class Store(Contract):
     changes: Changes
     certificates: Certificates
     payments: Payments
+
+
+@contract
+class Billing(Contract):
+    """Paying certificates online: the contractor's place invoices the place that has the work done. Plugged in where
+    billing is installed. Ids are billing's; what is paid online comes back through ``payments.arrived``."""
+
+    name = "contracts.billing"
+    mode = Mode.ALL
+
+    def methods(self, c: Contracted) -> list[str]:
+        """How the contractor can be paid online now; empty when it cannot."""
+        raise NotImplementedError
+
+    def invoice(self, c: Contracted, cert: Certificate) -> UUID:
+        raise NotImplementedError
+
+    def pay(self, c: Contracted, invoice_id: UUID, phone: str, person: UUID, **given: Any) -> dict[str, Any]:
+        raise NotImplementedError
+
+    def payment(self, c: Contracted, invoice_id: UUID, payment_id: UUID) -> dict[str, Any]:
+        raise NotImplementedError
+
+    def settle(self, c: Contracted, invoice_id: UUID, made: Payment) -> UUID:
+        """Count one recorded by hand; refused while an online one waits."""
+        raise NotImplementedError
+
+    def unsettle(self, c: Contracted, payment_id: UUID, reason: str) -> None:
+        raise NotImplementedError
+
+    def waiting(self, invoice_id: UUID) -> bool:
+        raise NotImplementedError
+
+
+def billing() -> Billing | None:
+    found = registry.active("contracts.billing")
+    return found[0] if found else None
 
 
 def store() -> Store:

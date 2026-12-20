@@ -102,6 +102,7 @@ class Certificate(models.Model):
     statement = models.JSONField(default=dict)
     payable = models.DecimalField(**MONEY)
     paid = models.DecimalField(**MONEY)
+    invoice_id = models.UUIDField(null=True, blank=True)
     due_on = models.DateField(null=True, blank=True)
     valued_by = models.UUIDField(null=True, blank=True)
     created_at = models.DateTimeField()
@@ -114,8 +115,7 @@ class Certificate(models.Model):
             models.UniqueConstraint(fields=["contract", "number"], name="contracts_certificate_number"),
             models.UniqueConstraint(fields=["contract"], name="contracts_certificate_one_open",
                                     condition=~models.Q(status="certified")),
-            models.CheckConstraint(condition=models.Q(paid__gte=0) & models.Q(paid__lte=models.F("payable")),
-                                   name="contracts_certificate_paid")]
+            models.CheckConstraint(condition=models.Q(paid__gte=0), name="contracts_certificate_paid")]
 
 
 class Payment(models.Model):
@@ -128,6 +128,8 @@ class Payment(models.Model):
     method = models.CharField(max_length=60, blank=True, default="")
     reference = models.CharField(max_length=120, blank=True, default="")
     recorded_by = models.UUIDField(null=True, blank=True)
+    billed_id = models.UUIDField(null=True, blank=True, unique=True)
+    online = models.BooleanField(default=False)
     created_at = models.DateTimeField()
     void_reason = models.CharField(max_length=1000, blank=True, default="")
     voided_by = models.UUIDField(null=True, blank=True)
