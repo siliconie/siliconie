@@ -3,13 +3,14 @@
 Structured content with a history: a tree of typed items (a section, an article, a task), saved as revisions, on
 branches. Not source code hosting. Products such as ideas, courses, regulations and policies are built on it.
 
-Status: `versions` (0.1.1) and `merging` (0.1.0) built, December 2026. The rest is proposed, in this order.
+Status: `versions` (0.1.1), `merging` (0.1.0) and `proposals` (0.1.0) built, December 2026. The rest is proposed,
+in this order.
 
 | Package | What it does | Stands on |
 | --- | --- | --- |
 | `versions` | Items, revisions, branches, compare, restore, editions (named versions) | kernel; storage for files, if there |
 | `merging` | Three-way merge of two branches, field by field; conflicts and settling them | versions |
-| `proposals` | Suggest a change, review it, accept all or part, credit who did it | merging, approvals, thread |
+| `proposals` | Suggest a change, review it, accept all or part, credit who did it | merging; approvals, thread and notifications, if there |
 | `forks` | Copy with its origin and licence; take updates from the original, send changes back | merging, proposals |
 | `links` | Typed links between things ("supports", "replaces") and the map of them | kernel |
 | `sharing` | Private links to one thing, with an end date | kernel |
@@ -65,6 +66,21 @@ The old code is `sysc-packages/packages/repository` and, before it, `services.ha
   the next merge counts those items as already settled.
 - Looking and merging take the same choices, and merging needs both heads the person looked at.
 - A kind's rules are checked on the merged result by `versions`, as for any other save.
+
+## proposals
+
+- A proposal **is** its branch: what is proposed is read, compared, reviewed and merged like any other work. Without a
+  branch of their own, a person gets one, which is closed with the proposal.
+- `proposals.propose` is enough to save to one's own proposal, so people can help without the right to save elsewhere.
+- Taking a part leaves the proposal open with the rest, as `merging` knows what is left. The old engine closed it.
+- A review is about the work as the reviewer saw it. It no longer stands when the work changes. Sending it again answers
+  what was asked for, so nothing has to be dismissed by hand.
+- The old engine counted approvals itself. Here `approvals` does: a place that sets a flow for `proposals.proposal`
+  needs its sign-off, for exactly the work that was signed. Where no flow is set, nobody has to sign: the usual flow
+  would leave somebody who works alone with nobody to ask.
+- Credit goes to everybody who saved work on the branch, the reviewers who said yes, and who accepted. It is history,
+  not ownership.
+- The author settles conflicts too, by bringing the target's news into the proposal.
 
 ## Rules
 

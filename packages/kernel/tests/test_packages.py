@@ -1,6 +1,6 @@
 from django.test import SimpleTestCase
 
-from siliconie.kernel import ConfigurationError, Limited, NotFound, Invalid
+from siliconie.kernel import ConfigurationError, Invalid, Limited, NotFound, TypeSpec, types
 from siliconie.kernel.models import AuditRecord
 from siliconie.kernel.packages import Integration, Manifest, check_requirements, installed, integrate
 from siliconie.kernel.testing import KernelTestCase
@@ -52,7 +52,17 @@ class Versions(SimpleTestCase):
         with self.assertRaisesRegex(ConfigurationError, "which is not its own"):
             install(Manifest("claimz", "1.0", integrations=[
                 Integration("other", "siliconie.claimz.with_other", implements={"other.thing": ["third.trait"]})]))
-        for name in ("claimx", "claimy", "claimz"):
+        own = TypeSpec("claimo.thing")
+        with self.assertRaisesRegex(ConfigurationError, "which is not other's"):
+            install(Manifest("claimo", "1.0", types=[own], integrations=[
+                Integration("other", "siliconie.claimo.with_other", implements={"claimo.thing": ["third.trait"]})]))
+        fine = Manifest("claimo", "1.0", types=[own], integrations=[  # its own type, for where the other is there
+            Integration("other", "siliconie.claimo.with_other", implements={"claimo.thing": ["other.trait"]})])
+        with types.use("claimo"):
+            install(fine)
+            self.assertFalse(types.implements("claimo.thing", "other.trait"))
+            del installed["claimo"]
+        for name in ("claimx", "claimy", "claimz", "claimo"):
             self.assertNotIn(name, installed)
 
 

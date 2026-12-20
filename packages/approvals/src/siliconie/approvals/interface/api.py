@@ -43,3 +43,16 @@ def drop(ctx: Context, subject_type: str, subject_id: Any) -> bool:
     """Take back what waits for a thing; whether anything did."""
     with refusals():
         return requests.drop(ctx, subject_type, subject_id) is not None
+
+
+def wanted(ctx: Context, subject_type: str) -> bool:
+    """Whether the place, or one above it, set a flow for such things itself. For packages that go on without an
+    approval where nobody asked for one; ``ask`` uses the usual flow there."""
+    return requests.wanted(ctx, subject_type)
+
+
+def answers(ctx: Context, subject_type: str, subject_id: Any) -> list[dict[str, Any]]:
+    """What people answered to the last request for a thing: ``{"person", "answer", "note", "at"}``, oldest first. The
+    caller decides who may see it."""
+    return [{"person": d.person_id, "answer": d.answer, "note": d.note, "at": d.created_at}
+            for d in requests.answers(ctx, subject_type, subject_id)]

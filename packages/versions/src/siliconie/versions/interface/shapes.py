@@ -16,7 +16,7 @@ def _field(f: Field) -> dict[str, Any]:
 
 
 def kind(name: str, k: Kind) -> dict[str, Any]:
-    return {"kind": name, "label": str(k.label or name), "items": [
+    return {"kind": name, "label": str(k.label or name), "managed": k.managed, "items": [
         {"type": t.key, "label": str(t.label or t.key), "body": t.body,
          "under": None if t.under is None else list(t.under), "fields": [_field(f) for f in t.fields]}
         for t in k.items]}

@@ -135,6 +135,16 @@ def stands(ctx: Context, subject_type: str, subject_id: Any) -> bool:
     return about is not None and about.fingerprint == last.fingerprint
 
 
+def wanted(ctx: Context, subject_type: str) -> bool:
+    """A flow was set for these, here or above, where approvals can be used."""
+    return authority.licensed(ctx.container.id, "approvals") and flows.reaching(ctx, subject_type) is not None
+
+
+def answers(ctx: Context, subject_type: str, subject_id: Any) -> list[e.Decision]:
+    last = latest(ctx, subject_type, subject_id)
+    return store().decisions.of_request(last.id) if last is not None else []
+
+
 # -- deciding -------------------------------------------------------------------------------------------------------
 def decide(ctx: Context, request_id: UUID, answer: str, note: str = "") -> tuple[e.Request, list[e.Decision]]:
     if answer not in (e.APPROVE, e.REJECT):

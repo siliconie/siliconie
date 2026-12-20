@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-approvals"
-version = "0.1.0"
+version = "0.1.1"
 description = "Who approves what, in which order: steps by role, person and amount. Nobody approves their own work."
 readme = "README.md"
 license = "Apache-2.0"

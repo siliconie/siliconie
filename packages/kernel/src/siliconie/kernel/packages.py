@@ -39,7 +39,8 @@ class Integration:
     package: str
     module: str
     version: str = ""  # the other package's versions it works with, such as ">=0.1.5,<0.2"
-    implements: Mapping[str, Sequence[str]] = field(default_factory=dict)  # the other's type -> this one's traits
+    # the other's type -> this one's traits, or this one's type -> the other's traits
+    implements: Mapping[str, Sequence[str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -141,13 +142,15 @@ def install(manifest: Manifest) -> None:
                                          f"is its own")
     for link in manifest.integrations:
         for type_name, traits in link.implements.items():
-            if not type_name.startswith(f"{link.package}."):
+            own = type_name in owned_types
+            if not own and not type_name.startswith(f"{link.package}."):
                 raise ConfigurationError(f"{manifest.name}: its integration with {link.package} says {type_name!r} "
                                          f"implements traits, but {type_name!r} is not {link.package}'s")
             for trait in traits:
-                if not trait.startswith(f"{manifest.name}."):
+                if not trait.startswith(f"{link.package if own else manifest.name}."):
+                    whose = f"not {link.package}'s" if own else "not its own"
                     raise ConfigurationError(f"{manifest.name}: its integration with {link.package} says "
-                                             f"{type_name!r} implements {trait!r}, which is not its own")
+                                             f"{type_name!r} implements {trait!r}, which is {whose}")
     for rel in manifest.relations:
         _owned(manifest, rel.resource, "resource")
         for p in rel.permissions:
