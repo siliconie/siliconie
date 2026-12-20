@@ -1,0 +1,19 @@
+# siliconie-versions
+
+Structured content with a history, for anything people write together and need to look back on: policies, courses,
+regulations, plans, ideas.
+
+- A **repository** holds a tree of **items** (sections, lessons, articles). Each has a title, a body and typed fields.
+- A **save** is a list of changes, kept as one numbered **revision** or not at all. If somebody saved since you opened
+  it, yours is refused rather than written over theirs.
+- A **branch** is a line of work of its own. A protected branch takes saves from managers only.
+- **Compare** two revisions: which items were added, edited, moved or removed, and which lines of a body changed.
+- **Restore** one item, or everything, as it was. Nothing in between is lost.
+- An **edition** names a revision, such as "2026 edition", for good.
+- A manager can **erase** one text from the whole history, such as a password typed by mistake.
+
+A package adds a kind of repository with a type that extends `versions.repository` and a `Kind` plug-in: see
+`siliconie.versions.interface.api`. Versions brings one kind itself, `versions.document`. Files in fields need
+`siliconie-storage`; the rest needs only the kernel.
+
+Merging branches is the job of a package to come, `merging`: see `spec/plans/version-control.md`.

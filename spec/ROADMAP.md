@@ -21,6 +21,8 @@ Old code, **read-only reference**, never change it: `D:\halasoftware\services.ha
 Plans live in `framework/spec/plans/`:
 
 - `types-and-inheritance.md`: packages as classes. **The current work.** Read it before step 3 below.
+- `version-control.md`: structured content with a history. `versions` is built; `merging`, `proposals`, `forks`,
+  `links` and `sharing` come next, in that order. No app has `versions` installed yet.
 - `inventory-and-surfacing.md`: findings from the old code and the design of inventory, surfacing, commerce,
   logistics (all built).
 
@@ -33,6 +35,7 @@ Plans live in `framework/spec/plans/`:
 | Files and messages | `storage` (+ `local_disk`, `s3_store`), `notifications` (+ `firebase_push`, `smtp_mail`) |
 | Money | `payments` (+ providers `azampay`, `selcom`, `vodacom`, `flutterwave`, `gateway`), `finance`, `paylink`, `subscriptions`, `billing` |
 | People and content | `form`, `engagement`, `thread` |
+| Version control | `versions` (0.1.0) |
 | Buying work | `boq`, `approvals`, `scoring`, `credentials`, `tender`, `contracts` |
 | Market | `inventory`, `surfacing`, `commerce`, `logistics`, `freight`, `customs`, `warehouse` |
 
