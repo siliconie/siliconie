@@ -24,10 +24,11 @@ from . import shapes
 
 
 def create(ctx: Context, repository_id: Any, title: str, description: str = "", *, source: Any = None,
-           target: Any = None) -> dict[str, Any]:
+           target: Any = None, at: Any = None) -> dict[str, Any]:
+    """On a branch with the work, or a new one from the target, or from its earlier revision ``at``."""
     with refusals():
         return shapes.proposal(proposing.create(ctx, repository_id, title, description, source=source, target=target,
-                                                any_branch=True))
+                                                at=at, any_branch=True))
 
 
 def show(ctx: Context, proposal_id: Any) -> dict[str, Any]:
@@ -54,6 +55,13 @@ def save(ctx: Context, proposal_id: Any, changes: list[dict[str, Any]], *, seen:
          ) -> dict[str, Any]:
     with refusals():
         return proposing.save(ctx, proposal_id, changes, seen, message)
+
+
+def put(ctx: Context, proposal_id: Any, items: list[dict[str, Any]], *, merged: Any = None, message: str = ""
+        ) -> dict[str, Any]:
+    """Make a whole tree from another repository the proposal's work, as ``versions.put`` takes it."""
+    with refusals():
+        return proposing.put(ctx, proposal_id, items, merged, message)
 
 
 def behind(ctx: Context, proposal_id: Any, **given: Any) -> dict[str, Any]:

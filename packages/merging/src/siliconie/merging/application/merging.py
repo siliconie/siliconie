@@ -118,6 +118,21 @@ def plan(ctx: Context, repository_id: Any, source: Any, target: Any = None, *, i
                 types=read.types, titles=read.titles, named=read.named)
 
 
+def holds(ctx: Context, repository_id: Any, revision: UUID, head: UUID) -> bool:
+    """Is a revision's work wholly in another: is it that one, or behind it?"""
+    return _Reader(ctx, versions.repository(ctx, repository_id)).graph.behind(revision, head)
+
+
+def pick(ctx: Context, repository_id: Any, base: UUID, head: UUID, items: list[Any]) -> tuple[Tree, set[UUID], _Reader]:
+    """``base`` with only the changes made to some items since, and those changes with the ones they need."""
+    read = _Reader(ctx, versions.repository(ctx, repository_id))
+    old, new = read.tree(base), read.tree(head)
+    asked = {_uuid(x, "items") for x in items}
+    if not asked or not asked <= trees.changes(old, new):
+        raise Rejected("items", "merging_not_changed")
+    return *trees.only(old, new, asked), read
+
+
 def settle(given: list[dict[str, Any]]) -> trees.Settled:
     """``{"item", "part", "take"}`` each: a side (``target`` or ``source``), ``old`` for what was there before,
     ``both`` for a body, or ``value`` with a ``value`` of your own for a title, a body or a field."""

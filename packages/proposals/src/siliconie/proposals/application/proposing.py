@@ -48,8 +48,9 @@ def head(ctx: Context, p: e.Proposal) -> UUID | None:
 
 
 def create(ctx: Context, repository_id: Any, title: str, description: str = "", *, source: Any = None,
-           target: Any = None, any_branch: bool = False) -> e.Proposal:
-    """From a branch of the person's own (anybody's with ``any_branch``), or a new one started from the target."""
+           target: Any = None, at: Any = None, any_branch: bool = False) -> e.Proposal:
+    """From a branch of the person's own (anybody's with ``any_branch``), or a new one started from the target, or
+    from its earlier revision ``at``."""
     repo = versions.repository(ctx, repository_id)
     if repo["status"] != "active":
         raise Refused("versions_archived")
@@ -74,7 +75,7 @@ def create(ctx: Context, repository_id: Any, title: str, description: str = "", 
         number = store().proposals.number(repo["id"])
     else:
         number = store().proposals.number(repo["id"])
-        out = _start(ctx, repo["id"], number, into["id"])
+        out = _start(ctx, repo["id"], number, at or into["id"])
     made = e.Proposal(id=new_id(), repository_id=repo["id"], container_id=ctx.container.id, kind=repo["kind"],
                       number=number, title=title, description=description, source_id=out["id"], target_id=into["id"],
                       made_branch=source is None, author_id=ctx.actor.id, created_at=now(), updated_at=now())
@@ -106,6 +107,15 @@ def save(ctx: Context, proposal_id: Any, changes: list[dict[str, Any]], seen: An
     """Save to the proposal's branch. Its author may, also without the right to save elsewhere."""
     p = held(ctx, proposal_id, "change")
     made = versions.save(ctx, p.repository_id, changes, branch=p.source_id, seen=seen, message=message, manager=False)
+    keep(ctx, p)
+    return made
+
+
+def put(ctx: Context, proposal_id: Any, items: list[dict[str, Any]], merged: Any, message: str) -> dict[str, Any]:
+    """Make a whole tree, from another repository, the work."""
+    p = held(ctx, proposal_id, "change")
+    made = versions.put(ctx, p.repository_id, items, branch=p.source_id, merged=merged, copied=True, message=message,
+                        manager=False)
     keep(ctx, p)
     return made
 

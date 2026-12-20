@@ -156,6 +156,41 @@ def finish(ctx: Context, file_id: UUID) -> File:
     return _stored(ctx, f, "")
 
 
+def copy(ctx: Context, f: File, there: Context, *, purpose: str = "", person: UUID | None = None) -> File:
+    """The same bytes as a new file of another place, kept by that place's provider and within its limits. ``ctx`` is
+    in the place the file belongs to."""
+    if not f.ready:
+        raise Invalid(fields={"file": "not_ready"})
+    with refusals():
+        purpose = rules.check_purpose(purpose)
+        largest, types = limits(there, purpose)
+        rules.check_size(f.size, largest)
+        rules.check_type(f.content_type, types)
+    source = providers().get(f.provider)
+    try:
+        provider_name, provider = routing.writer(there)
+        if source is None:
+            raise NotSetUp()
+        stream = source.open(ctx, f.key)
+    except Missing:
+        raise NotFound(code="file_not_found") from None
+    except Exception:
+        raise Conflict(code="storage_not_set_up") from None
+    at, file_id = now(), new_id()
+    made = File(id=file_id, container_id=there.container.id, name=f.name, content_type=f.content_type, size=f.size,
+                provider=provider_name, key=rules.key_for(there.container.id, file_id, at), purpose=purpose,
+                created_by=person, created_at=at)
+    try:
+        stored = provider.put(there, made.key, stream, made.content_type, made.size)
+    finally:
+        stream.close()
+    if stored.size != f.size:
+        provider.delete(there, made.key)
+        raise Conflict(code="storage_not_set_up")
+    store().files.add(made)
+    return _stored(there, made, stored.sha256)
+
+
 def link(ctx: Context, f: File, *, download: bool = False) -> dict[str, Any]:
     """A short-lived link to a ready file's bytes. Safe types open in the browser unless ``download``."""
     if not f.ready:

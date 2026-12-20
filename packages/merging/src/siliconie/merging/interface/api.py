@@ -33,6 +33,20 @@ def preview_item(ctx: Context, repository_id: Any, item: UUID, source: Any, targ
         return shapes.item(merging.plan(ctx, repository_id, source, target, items=items, settled=settled), item)
 
 
+def holds(ctx: Context, repository_id: Any, revision: UUID, head: UUID) -> bool:
+    """Is a revision's work wholly in another one: is it that one, or behind it?"""
+    return merging.holds(ctx, repository_id, revision, head)
+
+
+def pick(ctx: Context, repository_id: Any, base: UUID, head: UUID, items: list[Any]) -> list[dict[str, Any]]:
+    """The tree of ``base`` with only the changes made to some items up to ``head``, and what those need: ``{"id",
+    "type", "parent", "content"}`` in reading order, as ``versions.put`` takes them."""
+    with refusals():
+        tree, _, read = merging.pick(ctx, repository_id, base, head, items)
+        return [{"id": x, "type": read.types[x], "parent": tree.nodes[x].parent, "content": tree.nodes[x].content}
+                for x in tree.walk()]
+
+
 def merge(ctx: Context, repository_id: Any, source: Any, target: Any = None, *, source_seen: Any, target_seen: Any,
           items: list[Any] | None = None, settled: list[dict[str, Any]] | None = None, message: str = "",
           manager: bool = True) -> dict[str, Any]:

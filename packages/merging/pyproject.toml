@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-merging"
-version = "0.1.0"
+version = "0.1.1"
 description = "Bring one branch of a repository into another, whole or in part, and settle what both changed."
 readme = "README.md"
 license = "Apache-2.0"

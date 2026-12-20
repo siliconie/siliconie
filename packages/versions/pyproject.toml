@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-versions"
-version = "0.1.1"
+version = "0.1.2"
 description = "Structured content with a history: branches, revisions, comparing, restoring and named editions."
 readme = "README.md"
 license = "Apache-2.0"

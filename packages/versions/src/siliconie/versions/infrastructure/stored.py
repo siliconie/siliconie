@@ -40,6 +40,11 @@ class ThroughStorage(Files):
             raise NotFound(code="no_such_version_file")
         return {"name": found["name"], "content_type": found["content_type"], **storage.link(ctx, found["id"])}
 
+    def copy(self, ctx: Context, file_id: str, there: Context) -> str:
+        if self._file(ctx, file_id) is None:
+            raise NotFound(code="no_such_version_file")
+        return str(storage.copy(ctx, UUID(file_id), there, purpose=FILE, person=there.actor.id)["id"])
+
     def remove(self, ctx: Context, file_id: str) -> None:
         if self._file(ctx, file_id) is not None:
             storage.delete(ctx, UUID(file_id))

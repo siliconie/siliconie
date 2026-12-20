@@ -21,7 +21,7 @@ manifest = Manifest(
     links={"source": "https://github.com/siliconie/siliconie",
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
-    requires={"kernel": ">=0.3.9,<0.4", "versions": ">=0.1.1,<0.2", "merging": ">=0.1,<0.2"},
+    requires={"kernel": ">=0.3.9,<0.4", "versions": ">=0.1.2,<0.2", "merging": ">=0.1,<0.2"},
     integrations=[
         Integration("approvals", "siliconie.proposals.infrastructure.signing", ">=0.1.1,<0.2",
                     implements={PROPOSAL: ["approvals.subject"]}),

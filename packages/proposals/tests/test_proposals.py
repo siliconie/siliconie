@@ -232,6 +232,19 @@ class Proposing(Case):
                           (str(self.boss.id), "acceptor")})
         self.assertEqual({x["revision"] for x in credits}, {done["revision"]["id"]})
 
+    def test_work_from_another_repository(self):
+        first = self.op("versions.tree", {"repository": self.repo})
+        self.edit_main("C", title="Cherry")
+        ann = self.ctx(self.ann, self.place["id"])
+        p = proposals.create(ann, self.repo, "Better", at=first["revision"]["id"])
+        nodes = [{"id": UUID(x["id"]), "parent": None, "content": UUID(x["content"])} for x in first["items"][:2]]
+        boss = self.ctx(self.boss, self.place["id"])
+        self.refused("proposals_not_yours", proposals.put, boss, p["id"], nodes)
+        self.assertEqual(proposals.put(ann, p["id"], nodes[::-1], message="From a copy")["how"], "copy")
+        shown = self.boss_("show", {"id": str(p["id"])})
+        self.assertNotEqual(shown["source"]["head"], first["revision"]["id"])
+        self.assertEqual(self.titles(), ["A", "B", "Cherry"])
+
     def test_refusing_withdrawing_and_replacing(self):
         one, two, three = self.sent("One"), self.sent("Two", B="Bee"), self.sent("Three", C="Sea")
         self.assertEqual([x["number"] for x in (one, two, three)], [1, 2, 3])

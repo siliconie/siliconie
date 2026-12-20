@@ -48,6 +48,12 @@ def finish(ctx: Context, file_id: UUID) -> dict[str, Any]:
     return shapes.file(files.finish(ctx, file_id))
 
 
+def copy(ctx: Context, file_id: UUID, there: Context, *, purpose: str, person: UUID | None = None) -> dict[str, Any]:
+    """The same bytes as a new file of another place, where ``there`` is, within that place's limits. Check first that
+    the person may have them there."""
+    return shapes.file(files.copy(ctx, files.get(ctx, file_id), there, purpose=purpose, person=person))
+
+
 def link(ctx: Context, file_id: UUID, *, download: bool = False) -> dict[str, Any]:
     """A short-lived link to a ready file's bytes: ``{"url", "expires_at"}``."""
     return files.link(ctx, files.get(ctx, file_id), download=download)

@@ -118,6 +118,40 @@ class MergingTestCase(KernelTestCase):
 
 
 class Merging(MergingTestCase):
+    def test_a_tree_from_another_repository_comes_in_with_its_items(self):
+        self.filled("A")
+        new, under = new_id(), new_id()
+        content = versions.tree(self.ctx, self.repo)["items"][0]["content"]
+        said = {"title": "New", "body": "", "fields": {}}
+        nodes = [{"id": self.ids["A"], "parent": None, "content": content},
+                 {"id": new, "type": "section", "parent": None, "content": said},
+                 {"id": under, "type": "section", "parent": new, "content": {**said, "title": "Under"}}]
+        self.assertEqual(versions.put(self.ctx, self.repo, nodes, branch=self.side, copied=True)["how"], "copy")
+        self.assertEqual(self.titles(self.side), ["A", "New", "Under"])
+        self.merge()
+        self.assertEqual(self.titles(), ["A", "New", "Under"])
+        bad = {"id": new_id(), "parent": None, "content": said}
+        for wrong in (bad, {**bad, "type": "chapter"}):  # a new item says what it is
+            with self.assertRaises(Invalid):
+                versions.put(self.ctx, self.repo, [*nodes[:1], wrong], branch=self.side, copied=True)
+
+    def test_what_holds_what_and_picking_some_changes(self):
+        self.filled()
+        base = versions.branch(self.ctx, self.repo)["head"]
+        self.edit(self.side, "A", title="Apple")
+        self.edit(self.side, "B", title="Banana")
+        side = versions.branch(self.ctx, self.repo, self.side)["head"]
+        self.assertTrue(merging.holds(self.ctx, self.repo, base, side))
+        self.assertTrue(merging.holds(self.ctx, self.repo, side, side))
+        self.assertFalse(merging.holds(self.ctx, self.repo, side, base))
+        nodes = merging.pick(self.ctx, self.repo, base, side, [self.ids["B"]])
+        said = versions.contents(self.ctx, self.repo, [x["content"] for x in nodes])
+        self.assertEqual([(x["type"], said[x["content"]]["title"]) for x in nodes],
+                         [("section", x) for x in ("A", "Banana", "C", "D")])
+        self.wrong({"items": "merging_not_changed"}, merging.pick, self.ctx, self.repo, base, side, [self.ids["C"]])
+        self.merge()
+        self.assertTrue(merging.holds(self.ctx, self.repo, side, versions.branch(self.ctx, self.repo)["head"]))
+
     def test_work_on_both_branches_comes_together_in_one_revision(self):
         self.filled()
         self.edit(None, "A", body="A1\nA2\nmain")

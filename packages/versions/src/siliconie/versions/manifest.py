@@ -23,7 +23,7 @@ manifest = Manifest(
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
     requires={"kernel": ">=0.3.6,<0.4"},
-    integrations=[Integration("storage", "siliconie.versions.infrastructure.stored", ">=0.1.2,<0.2")],
+    integrations=[Integration("storage", "siliconie.versions.infrastructure.stored", ">=0.1.3,<0.2")],
     types=[
         TypeSpec(e.REPOSITORY, abstract=True, hooks=KIND, summary="A tree of items with a history"),
         TypeSpec(e.DOCUMENT, extends=e.REPOSITORY, parent_version=1, summary="A document in sections"),

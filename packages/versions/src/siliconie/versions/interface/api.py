@@ -34,6 +34,7 @@ from ..application import erasing, reading, repositories, saving
 from ..application.ports import Kind, files, kind_of, refusals  # noqa: F401 - Kind is for packages with kinds
 from ..application.saving import ANY
 from ..domain.content import CHOICE, DATE, FILE, NUMBER, TEXT, YES_NO, Field, ItemType  # noqa: F401 - for kinds
+from ..domain.entities import COPY, MERGE
 from ..domain.errors import Rejected  # noqa: F401 - for a kind's ``clean``
 from . import shapes
 
@@ -148,13 +149,14 @@ def graph(ctx: Context, repository_id: Any, upto: int, limit: int = 500
 
 
 def put(ctx: Context, repository_id: Any, items: list[dict[str, Any]], *, branch: Any = None, seen: Any = ANY,
-        merged: Any = None, message: str = "", manager: bool = True) -> dict[str, Any]:
+        merged: Any = None, copied: bool = False, message: str = "", manager: bool = True) -> dict[str, Any]:
     """Make a whole tree the branch's next revision, as after a merge. ``items`` are ``{"id", "parent", "content"}``,
     parents before what is under them and siblings in order; a content is the id of one the item has, or a new
-    ``{"title", "body", "fields"}``. ``merged`` is another branch's revision that is now wholly in this one."""
+    ``{"title", "body", "fields"}``. ``merged`` is another branch's revision that is now wholly in this one. An
+    item the repository never had needs a new id and its ``type``. ``copied`` says it comes from another repository."""
     with refusals():
         return shapes.revision(saving.put(ctx, repository_id, items, branch=branch, seen=seen, merged=merged,
-                                          message=message, manager=manager))
+                                          how=COPY if copied else MERGE, message=message, manager=manager))
 
 
 def branch(ctx: Context, repository_id: Any, branch_id: Any = None) -> dict[str, Any]:
@@ -195,6 +197,13 @@ def upload(ctx: Context, name: str, content_type: str, size: int) -> dict[str, A
     """``{"file", "upload"}``: a new file to name in a field, and where to send its bytes."""
     with refusals():
         return files().start(ctx, name, content_type, size)
+
+
+def copy_file(ctx: Context, file_id: Any, there: Context) -> str:
+    """A file named in a field, for a repository of the place where ``there`` is. Answers the new file's id. Check
+    first that the person may see the repository it is from."""
+    with refusals():
+        return files().copy(ctx, str(file_id), there)
 
 
 def file_link(ctx: Context, repository_id: Any, content_id: UUID, file_id: UUID) -> dict[str, Any]:

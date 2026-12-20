@@ -2,6 +2,7 @@ import hashlib
 import io
 from contextlib import ExitStack
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from siliconie.kernel import Conflict, Forbidden, Invalid, NotFound, Upload, plugin, registry
 from siliconie.kernel.isolation import system_context
@@ -241,6 +242,27 @@ class Owning(Base):
         self.call("storage.place.delete", {"id": fid}, token=boss_token, container=org["id"], audience="manage")
         self.assertFalse(File.objects.filter(id=fid).exists())  # the purge job ran
         self.assertEqual(self.memory.kept, {})
+
+    def test_a_copy_for_another_place_is_a_file_of_its_own(self):
+        boss, boss_token, org = self.owner("Boss")
+        made = self.start()
+        fid = UUID(made["file"]["id"])
+        here, there = self.ctx(self.p, self.root), self.ctx(boss, org["id"])
+        with self.assertRaises(Invalid):  # its bytes are not here yet
+            storage.copy(here, fid, there, purpose="test.copy")
+        self.send(made["upload"]["url"], PNG)
+        with self.assertRaises(NotFound):  # not one of that place
+            storage.copy(there, fid, here, purpose="test.copy")
+        copy = storage.copy(here, fid, there, purpose="test.copy", person=boss.id)
+        self.assertEqual((copy["name"], copy["container"], copy["status"], copy["purpose"], copy["created_by"]),
+                         ("cake.png", UUID(org["id"]), "ready", "test.copy", boss.id))
+        self.assertEqual(File.objects.get(id=copy["id"]).sha256, hashlib.sha256(PNG).hexdigest())
+        self.call("storage.file.delete", {"id": str(fid)}, token=self.token)
+        self.assertEqual(list(self.memory.kept.values()), [PNG])
+        self.call("kernel.settings.set", {"key": "storage.purposes", "value": {"test.copy": {"types": ["text/*"]}}},
+                  token=boss_token, container=org["id"], audience="manage")
+        with self.assertRaises(Invalid):  # the other place's limits
+            storage.copy(there, copy["id"], self.ctx(boss, org["id"]), purpose="test.copy")
 
     def test_deleting_removes_the_bytes_and_unfinished_uploads_are_forgotten(self):
         done = self.start()

@@ -3,8 +3,8 @@
 Structured content with a history: a tree of typed items (a section, an article, a task), saved as revisions, on
 branches. Not source code hosting. Products such as ideas, courses, regulations and policies are built on it.
 
-Status: `versions` (0.1.1), `merging` (0.1.0) and `proposals` (0.1.0) built, December 2026. The rest is proposed,
-in this order.
+Status: `versions` (0.1.2), `merging` (0.1.1), `proposals` (0.1.1) and `forks` (0.1.0) built, December 2026. The rest
+is proposed, in this order.
 
 | Package | What it does | Stands on |
 | --- | --- | --- |
@@ -81,6 +81,21 @@ The old code is `sysc-packages/packages/repository` and, before it, `services.ha
 - Credit goes to everybody who saved work on the branch, the reviewers who said yes, and who accepted. It is history,
   not ownership.
 - The author settles conflicts too, by bringing the target's news into the proposal.
+
+## forks
+
+- A copy is a repository of its own, with new item ids and a list of which item here is which one there. The old engine
+  only made the copy; taking updates and sending back are new.
+- A protected branch inside the copy holds the original as last fetched, under the copy's ids. So an update is an
+  ordinary merge: conflicts, taking a part and settling all come from `merging`.
+- Sending back starts a branch in the original from the newest revision the two have in common, puts the copy's tree on
+  it, and opens an ordinary proposal. Changes that were accepted as they were sent count as common from then on, fetched
+  or not. An update fetched but not taken in does not, so sending never undoes it.
+- The person crosses to the other place as themselves. The offer is what lets them; one that is not offered looks like
+  one that does not exist.
+- Files are copied once each way, into the place that will hold them.
+- Licences are checked against everything the copy stands on, also through copies of copies. Inside one place no licence
+  is needed.
 
 ## Rules
 

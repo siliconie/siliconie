@@ -68,6 +68,10 @@ class Files(Contract):
     def link(self, ctx: Any, file_id: str) -> dict[str, Any]:
         raise NotImplementedError
 
+    def copy(self, ctx: Any, file_id: str, there: Any) -> str:
+        """The same file for a repository of another place, where ``there`` is."""
+        raise NotImplementedError
+
     def remove(self, ctx: Any, file_id: str) -> None:
         raise NotImplementedError
 

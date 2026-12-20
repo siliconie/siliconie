@@ -275,9 +275,9 @@ def save(ctx: Context, repository_id: Any, changes: list[Any], *, branch: Any = 
 
 
 def put(ctx: Context, repository_id: Any, items: list[dict[str, Any]], *, branch: Any = None, seen: Any = ANY,
-        merged: Any = None, message: str = "", manager: bool = False) -> e.Revision:
+        merged: Any = None, how: str = e.MERGE, message: str = "", manager: bool = False) -> e.Revision:
     """Make a whole tree, put together by another package, the branch's next revision. ``merged`` is the revision of
-    another branch that is wholly in it."""
+    another branch that is wholly in it. An item the repository never had comes with its ``type``."""
     repo, kind = repositories.opened(ctx, repository_id)
     line = repositories.writable(repo, branch, manager)
     _current(line, seen)
@@ -292,14 +292,20 @@ def put(ctx: Context, repository_id: Any, items: list[dict[str, Any]], *, branch
     owners = s.contents.owners([x.content for i, x in after.entries.items()
                                 if i not in written and (i not in here or here[i].content != x.content)])
     draft._know([i for i in after.entries if i not in here])
+    for x in items:
+        if x.get("type") and x["id"] not in here and x["id"] not in draft.known:
+            draft.added[x["id"]] = e.Item(id=x["id"], repository_id=repo.id, type=x["type"])
+            draft.known[x["id"]] = x["type"]
     for i, x in after.entries.items():
         if (i not in here and i not in draft.known) or owners.get(x.content, i) != i or (
                 i not in written and x.content not in owners and (i not in here or here[i].content != x.content)):
             raise Rejected("items", "unknown")
     draft.writing = {i: _Writing(x["title"], x["body"], dict(x["fields"]), i) for i, x in written.items()}
     draft.placed = {i: i for i, x in after.entries.items() if i not in here or here[i].parent != x.parent}
-    s.contents.add(draft.finish())
-    return write(ctx, repo, line, before, draft.tree, how=e.MERGE, message=message, merged=whole and whole.id)
+    contents = draft.finish()
+    s.items.add(list(draft.added.values()))
+    s.contents.add(contents)
+    return write(ctx, repo, line, before, draft.tree, how=how, message=message, merged=whole and whole.id)
 
 
 def _tree(revision_id: UUID | None) -> Tree:

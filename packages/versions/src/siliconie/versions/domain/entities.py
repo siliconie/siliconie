@@ -21,7 +21,7 @@ OPEN, CLOSED = "open", "closed"
 MAIN = "main"
 
 # How a revision came about
-SAVE, RESTORE, MERGE = "save", "restore", "merge"
+SAVE, RESTORE, MERGE, COPY = "save", "restore", "merge", "copy"
 
 # What happened to an item
 ADDED, EDITED, MOVED, REMOVED = "added", "edited", "moved", "removed"
