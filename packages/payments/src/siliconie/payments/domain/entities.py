@@ -22,7 +22,8 @@ STATUSES = (PENDING, SENT, SUCCEEDED, FAILED, EXPIRED)
 OPEN = (PENDING, SENT)
 
 MOBILE_MONEY, BANK, CARD = "mobile_money", "bank", "card"
-METHODS = (MOBILE_MONEY, BANK, CARD)
+WALLET = "wallet"  # money the payer keeps with the platform, paid by a provider whose money is in escrows
+METHODS = (MOBILE_MONEY, BANK, CARD, WALLET)
 
 
 @dataclass

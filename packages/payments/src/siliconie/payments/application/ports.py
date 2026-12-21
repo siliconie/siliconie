@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, ClassVar
+from uuid import UUID
 
 from siliconie.kernel import Contract, Incoming, Invalid, Mode, contract, registry
 
@@ -43,6 +44,7 @@ class Charge:
     # name, email, phone, address, city, region, postcode, country. Passed on, never kept.
     payer: dict[str, str] = field(default_factory=dict)
     return_url: str = ""  # where the provider's page sends the payer back to, when it has one
+    person: UUID | None = None  # the person paying, when the package that asked knows them
 
 
 @dataclass(frozen=True)
@@ -148,6 +150,11 @@ class Provider(Contract):
     payouts: ClassVar[bool] = False  # it can send money
     refunds: ClassVar[bool] = False  # it can refund a charge itself; otherwise a refund is a payout
     callbacks: ClassVar[bool] = False  # its service calls back at /hooks/payments.<plugin name>
+    # The platform's own money, kept in escrows of payments' ledger, such as people's wallets: ``collect`` answers
+    # the escrow's name as ``provider_ref``, and payments takes the charge from that escrow into the place's
+    # balance, and gives refunds back to it. Such a provider is ready only where the platform holds the place's
+    # money (``api.in_custody``).
+    escrow: ClassVar[bool] = False
 
     def ready(self, ctx: Any) -> bool:
         """Whether it has what it needs to move money here."""

@@ -131,13 +131,17 @@ def set_custody(ctx: Context, place: UUID, held_: bool) -> None:
 
 def took(ctx: Context, p: Payment) -> g.Posting | None:
     """A charge succeeded: the provider holds more for us, and the place has more with us."""
+    escrow = _escrow_of(p)
     if not in_custody(p.container_id):
+        if escrow is not None:  # its money would leave the escrow and land nowhere
+            raise Conflict(code="escrow_needs_custody")
         return None
     to, kind, memo = held(p.container_id, p.currency), g.PAYMENT, p.description
     if not g.accepts_credit(to):
         to, kind = platform(ctx, g.SUSPENSE, p.currency), g.HOLD
         memo = "Held: the place's balance takes nothing in"
-    lines = [(at_provider(ctx, p.provider, p.currency), -p.amount), (to, p.amount - p.fee)]
+    source = escrow if escrow is not None else at_provider(ctx, p.provider, p.currency)
+    lines = [(source, -p.amount), (to, p.amount - p.fee)]
     if p.fee:
         lines.append((platform(ctx, g.FEES, p.currency), p.fee))
     return post(ctx, f"payment:{p.id}:in", kind, p.currency, lines, place=p.container_id, payment=p.id, memo=memo)
@@ -147,10 +151,13 @@ def setting_aside(ctx: Context, p: Payment) -> g.Posting | None:
     """A payout or refund is about to go: take it and its fee from the place's balance, onto the provider's account
     and the fees. Refused when the balance or the provider's float is short, before anything is sent. If it fails,
     ``gave_back`` returns both."""
+    escrow = _escrow_of(p)
     if not in_custody(p.container_id):
+        if escrow is not None:
+            raise Conflict(code="escrow_needs_custody")
         return None
     lines = [(held(p.container_id, p.currency), -(p.amount + p.fee)),
-             (at_provider(ctx, p.provider, p.currency), p.amount)]
+             (escrow if escrow is not None else at_provider(ctx, p.provider, p.currency), p.amount)]
     if p.fee:
         lines.append((platform(ctx, g.FEES, p.currency), p.fee))
     return post(ctx, f"payment:{p.id}:out", g.PAYOUT, p.currency, lines, place=p.container_id, payment=p.id,
@@ -168,6 +175,27 @@ def gave_back(ctx: Context, p: Payment) -> g.Posting | None:
 
 
 # -- escrow: a place's money another package sets aside ---------------------
+
+def _escrow_of(p: Payment) -> g.Account | None:
+    """For a provider whose money is in escrows: the escrow a charge takes from, or a refund gives back to."""
+    provider = providers().get(p.provider)
+    if provider is None or not getattr(provider, "escrow", False):
+        return None
+    charge = store().payments.get(p.refund_of) if p.refund_of else p
+    name = (charge.provider_ref if charge is not None else "") or ""
+    if not name:
+        raise Conflict(code="escrow_unknown")
+    found = store().ledger.account(g.escrow_key(name, p.currency))
+    if found is None or found.kind != g.ESCROW:
+        raise Conflict(code="escrow_unknown")
+    return found
+
+
+def escrow_balance(name: str, currency: str) -> Decimal:
+    found = store().ledger.account(g.escrow_key(name, currency))
+    return g.ZERO if found is None else found.balance
+
+
 
 def _escrow(place: UUID, name: str, currency: str) -> g.Account:
     return _open(g.escrow_key(name, currency), g.ESCROW, currency, place)

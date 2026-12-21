@@ -78,7 +78,7 @@ def collect(ctx: Context, amount: Any, account: str, *, method: str = MOBILE_MON
     store().payments.add(p)
     _send(ctx, p, lambda: provider.collect(ctx, Charge(
         id=p.id.hex, amount=p.amount, currency=p.currency, method=p.method, account=p.account, network=p.network,
-        description=p.description, payer=payer, return_url=return_url)))
+        description=p.description, payer=payer, return_url=return_url, person=p.person)))
     return p
 
 

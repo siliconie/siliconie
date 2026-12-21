@@ -24,7 +24,8 @@ Plans live in `framework/spec/plans/`:
 - `version-control.md`: structured content with a history. `versions`, `merging`, `proposals`, `forks`,
   `links` and `sharing` are built. Next: install them in an app, with screens. No app has them yet.
 - SonicPesa's move onto the platform (`D:\apps\siliconie\sonicpesa\MIGRATION.md`): `credit` (customers
-  who buy now and pay later) and `pos` (the till) are built. Next: additions to `payments` and `billing`, then `wallet`.
+  who buy now and pay later), `pos` (the till) and `wallet` (money people keep on the platform) are built. Next: the
+  Dart SDK output, then SonicPesa's own backend.
 - `inventory-and-surfacing.md`: findings from the old code and the design of inventory, surfacing, commerce,
   logistics (all built).
 
@@ -35,7 +36,7 @@ Plans live in `framework/spec/plans/`:
 | Core | `kernel` (0.3.6), `actor` (0.1.3), `identity` (0.1.5), `service` (0.1.0), `container` (0.1.10), `authority`, `http`, `realtime` |
 | Places and work | `geo` (0.1.0), `tracking` (0.1.0), `assets` (0.1.0), `roster` (0.1.0), `pricing` (0.1.0), `routing` (0.1.0), `documents` (0.1.0), `settlement` (0.1.1), `claims` (0.1.2), `schedules` (0.1.1) |
 | Files and messages | `storage` (+ `local_disk`, `s3_store`), `notifications` (+ `firebase_push`, `smtp_mail`) |
-| Money | `payments` (+ providers `azampay`, `selcom`, `vodacom`, `flutterwave`, `gateway`), `finance` (0.1.2), `paylink`, `subscriptions`, `billing`, `credit` (0.1.0), `pos` (0.1.0) |
+| Money | `payments` (+ providers `azampay`, `selcom`, `vodacom`, `flutterwave`, `gateway`), `finance` (0.1.2), `paylink`, `subscriptions`, `billing`, `credit` (0.1.0), `pos` (0.1.0), `wallet` (0.1.0) |
 | People and content | `form`, `engagement`, `thread` |
 | Version control | `versions` (0.1.4), `merging` (0.1.1), `proposals` (0.1.1), `forks` (0.1.0), `links` (0.1.1), `sharing` (0.1.0) |
 | Buying work | `boq`, `approvals`, `scoring`, `credentials`, `tender`, `contracts` |

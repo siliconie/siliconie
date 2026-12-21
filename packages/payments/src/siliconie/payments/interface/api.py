@@ -15,6 +15,7 @@ place the money is for. Amounts are decimals, or text such as "2000.50".
 """
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -64,6 +65,20 @@ def payment(ctx: Context, payment_id: UUID) -> dict[str, Any] | None:
     except NotFound:
         return None
     return shapes.payment(p, payments.refundable(ctx, p))
+
+
+def in_custody(place: UUID) -> bool:
+    """Whether the platform holds the place's money, so that its payments move balances in payments' ledger."""
+    from ..application import ledger
+
+    return ledger.in_custody(place)
+
+
+def escrow_balance(name: str, currency: str) -> str:
+    """What the escrow ``name`` holds, such as "1500.00"; "0.00" for one never used."""
+    from ..application import ledger
+
+    return str(ledger.escrow_balance(name, currency).quantize(Decimal("0.01")))
 
 
 def set_aside(ctx: Context, payment_id: UUID, name: str) -> str:

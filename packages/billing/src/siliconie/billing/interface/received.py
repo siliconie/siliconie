@@ -46,7 +46,7 @@ def received_show(ctx: Context, data: ById) -> dict[str, Any]:
 @dataclass
 class PayOurs:
     id: UUID
-    phone: str  # the mobile number that pays, or for a card the payer's email or phone
+    phone: str = ""  # the mobile number that pays, or for a card the payer's email or phone; empty for a wallet
     amount: str | None = None  # empty: the whole balance
     instalment: UUID | None = None
     network: str = ""

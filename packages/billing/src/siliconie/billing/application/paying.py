@@ -230,6 +230,8 @@ def methods(there: Context, currency: str) -> list[str]:
 def _pay(inv: e.Invoice, phone: str, *, person: UUID | None, amount: Any = None, instalment: UUID | None = None,
          network: str = "", method: str = "", name: str = "", payer: dict[str, str] | None = None,
          return_url: str = "") -> tuple[e.Payment, str]:
+    if method == "wallet":  # paid from the signed-in person's wallet: no number to give
+        phone = "wallet"
     if not phone:
         raise Conflict(code="payer_account_required")
     with system_context(inv.container_id) as there:

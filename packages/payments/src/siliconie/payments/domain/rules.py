@@ -7,7 +7,8 @@ from collections.abc import Iterable
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from .entities import CARD, CHARGE, EXPIRED, FAILED, METHODS, MOBILE_MONEY, PENDING, SENT, SUCCEEDED, Payment
+from .entities import (CARD, CHARGE, EXPIRED, FAILED, METHODS, MOBILE_MONEY, PENDING, SENT, SUCCEEDED, WALLET,
+                       Payment)
 from .errors import Rejected
 
 MAX_AMOUNT = Decimal("9999999999999.99")
@@ -59,6 +60,8 @@ def clean_method(value: str) -> str:
 def clean_account(method: str, value: str) -> str:
     """A phone number for mobile money (digits, with or without a leading +), otherwise an account number; the
     spaces people write them with are dropped."""
+    if method == WALLET:  # whose wallet it is comes from the payment's person, never from what was typed
+        return WALLET
     if method == CARD:  # who pays by card: their email, or phone number
         text = (value or "").strip()
         if _EMAIL.match(text) and len(text) <= 100:

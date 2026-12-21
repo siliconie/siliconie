@@ -52,6 +52,12 @@ Another package may set a place's money aside under a name of its own (`api.set_
 `api.move_aside`): it stays in an escrow account, out of the place's balance, until the package lets it go, as
 PayLink does for Pay For Me's contributions until the goal is met.
 
+A provider may keep its money in such escrows instead of at an outside service (`Provider.escrow = True`), as
+`siliconie-wallet` does: its `collect` answers the escrow's name as `provider_ref`, and payments takes the charge
+from that escrow into the place's balance, and puts refunds back into it. Such a provider works only for places
+in custody. `Charge.person` tells a provider who pays, when the package that asked knows them; the method `wallet`
+needs no account number.
+
 ### Fees
 
 While the platform holds a place's money it can take a fee for moving it. A fee rule (`payments.fee.set`) is

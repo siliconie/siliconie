@@ -5,6 +5,8 @@ MESSAGES = {
     "payment_not_found": _("There is no such payment."),
     "payments_not_set_up": _("No payment provider here takes this kind of payment yet."),
     "ledger_account_not_found": _("There is no such ledger account."),
+    "escrow_needs_custody": _("This way of paying needs the platform to hold this place's money."),
+    "escrow_unknown": _("The money this payment should come from was not found."),
     "posting_not_found": _("There is no such posting."),
     "posting_key_used": _("A different posting was already recorded under this reference."),
     "posting_not_reversible": _("This posting follows a payment, so it cannot be undone by hand."),

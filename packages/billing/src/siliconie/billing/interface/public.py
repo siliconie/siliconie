@@ -51,7 +51,7 @@ def claim(ctx: Context, data: ByToken) -> dict[str, Any]:
 @dataclass
 class Pay:
     token: str
-    phone: str  # the mobile number that pays, or for a card the payer's email or phone
+    phone: str = ""  # the mobile number that pays, or for a card the payer's email or phone; empty for a wallet
     amount: str | None = None  # empty: the whole balance
     instalment: UUID | None = None
     network: str = ""
