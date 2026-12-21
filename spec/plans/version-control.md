@@ -3,8 +3,8 @@
 Structured content with a history: a tree of typed items (a section, an article, a task), saved as revisions, on
 branches. Not source code hosting. Products such as ideas, courses, regulations and policies are built on it.
 
-Status: `versions` (0.1.3), `merging` (0.1.1), `proposals` (0.1.1), `forks` (0.1.0) and `links` (0.1.1) built,
-December 2026. `sharing` is proposed.
+Status: all six built, December 2026: `versions` (0.1.4), `merging` (0.1.1), `proposals` (0.1.1), `forks` (0.1.0),
+`links` (0.1.1) and `sharing` (0.1.0). No app has them installed yet.
 
 | Package | What it does | Stands on |
 | --- | --- | --- |
@@ -111,6 +111,17 @@ The old code is `sysc-packages/packages/repository` and, before it, `services.ha
 - A suggestion holds nothing back: circles, room and duplicates the other way round count only links that stand, and
   accepting checks again. Links of a kind that may not come round are made one at a time, under a lock.
 - Mentions written as `[[Title]]` in a body are not links yet; they may become suggestions later.
+
+## sharing
+
+- The old engine's share links worked only for repositories marked unlisted, and let holders read or comment. Here a
+  link is to any one thing a package vouches for (a `Subject` plug-in), and gives reading only: commenting needs to know
+  who somebody is, so it stays with people who are in the place.
+- Kept from it: the token is shown once and only its hash is stored, a label, an end, taking back, the last opening.
+  New: a link always ends (30 days unless said, a year at most), may ask people to sign in, and counts its openings.
+- A document's link shows the whole document or one item with everything under it, on the main branch, another branch or
+  one fixed revision. It never shows history, people or the item's surroundings.
+- Holders ask in the app's own place; the token alone says where the thing is.
 
 ## Rules
 

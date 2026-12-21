@@ -21,8 +21,8 @@ Old code, **read-only reference**, never change it: `D:\halasoftware\services.ha
 Plans live in `framework/spec/plans/`:
 
 - `types-and-inheritance.md`: packages as classes. **The current work.** Read it before step 3 below.
-- `version-control.md`: structured content with a history. `versions`, `merging`, `proposals`, `forks` and
-  `links` are built; `sharing` comes next. No app has them installed yet.
+- `version-control.md`: structured content with a history. `versions`, `merging`, `proposals`, `forks`,
+  `links` and `sharing` are built. Next: install them in an app, with screens. No app has them yet.
 - `inventory-and-surfacing.md`: findings from the old code and the design of inventory, surfacing, commerce,
   logistics (all built).
 
@@ -35,7 +35,7 @@ Plans live in `framework/spec/plans/`:
 | Files and messages | `storage` (+ `local_disk`, `s3_store`), `notifications` (+ `firebase_push`, `smtp_mail`) |
 | Money | `payments` (+ providers `azampay`, `selcom`, `vodacom`, `flutterwave`, `gateway`), `finance`, `paylink`, `subscriptions`, `billing` |
 | People and content | `form`, `engagement`, `thread` |
-| Version control | `versions` (0.1.3), `merging` (0.1.1), `proposals` (0.1.1), `forks` (0.1.0), `links` (0.1.1) |
+| Version control | `versions` (0.1.4), `merging` (0.1.1), `proposals` (0.1.1), `forks` (0.1.0), `links` (0.1.1), `sharing` (0.1.0) |
 | Buying work | `boq`, `approvals`, `scoring`, `credentials`, `tender`, `contracts` |
 | Market | `inventory`, `surfacing`, `commerce`, `logistics`, `freight`, `customs`, `warehouse` |
 

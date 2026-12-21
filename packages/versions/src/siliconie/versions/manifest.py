@@ -28,6 +28,9 @@ manifest = Manifest(
         # Where links is installed, repositories and their items can be linked: "supports", "replaces" and the like.
         Integration("links", "siliconie.versions.infrastructure.linking", ">=0.1.0,<0.2",
                     implements={e.REPOSITORY: ["links.end"], e.ITEM: ["links.end"]}),
+        # Where sharing is installed, managers can let strangers read one by a private link.
+        Integration("sharing", "siliconie.versions.infrastructure.sharing", ">=0.1.0,<0.2",
+                    implements={e.REPOSITORY: ["sharing.subject"], e.ITEM: ["sharing.subject"]}),
     ],
     types=[
         TypeSpec(e.REPOSITORY, abstract=True, hooks=KIND, summary="A tree of items with a history"),

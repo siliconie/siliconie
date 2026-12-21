@@ -21,4 +21,8 @@ item's id) can be linked to each other and to other things: "supports", "replace
 `versions.read`, linking from it `versions.write`. Repositories whose own package manages them are left out. When a
 repository is removed, its links and its items' links go too.
 
+Where `siliconie-sharing` is installed, those with `versions.manage` can make a private link to a repository or to one
+item with everything under it. The holder reads titles, bodies, fields and files, and sees no history, branches or people.
+The option `at` names a branch to follow or a revision to stay with; without it the link follows the main branch.
+
 Merging branches is the job of `siliconie-merging`: see `spec/plans/version-control.md`.

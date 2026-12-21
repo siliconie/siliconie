@@ -24,6 +24,7 @@ MESSAGES = {
 }
 
 FIELD_MESSAGES = {
+    "versions_share_options": _("Choose a branch or a revision of this repository that has it."),
     "versions_kind_unknown": _("There is no such kind of repository."),
     "versions_unknown_change": _("A change is add, update, move, remove or restore."),
     "versions_item_type_unknown": _("This kind of repository has no such type of item."),
