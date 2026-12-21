@@ -34,7 +34,9 @@ items. Events: `links.link.made`, `.decided`, `.removed`.
 
 Good to know:
 
-- One thing has at most 1,000 links going from it. The same link cannot be made twice; for a kind that reads both ways,
+- One thing has at most 1,000 links that stand going from it, and 100 suggestions waiting. A suggestion never keeps
+  others from making a link, unless it is the very same one, which they can accept. Accepting checks the rules again, so
+  a suggestion that no longer fits can only be rejected. The same link cannot be made twice; for a kind that reads both ways,
   either way round counts as the same.
 - Links do not follow branches or revisions: a link joins two items whatever branch one looks at.
 - A thing's package answers who may see it each time, so a link to something that went without `forget` is only hidden,

@@ -3,7 +3,7 @@
 Structured content with a history: a tree of typed items (a section, an article, a task), saved as revisions, on
 branches. Not source code hosting. Products such as ideas, courses, regulations and policies are built on it.
 
-Status: `versions` (0.1.3), `merging` (0.1.1), `proposals` (0.1.1), `forks` (0.1.0) and `links` (0.1.0) built,
+Status: `versions` (0.1.3), `merging` (0.1.1), `proposals` (0.1.1), `forks` (0.1.0) and `links` (0.1.1) built,
 December 2026. `sharing` is proposed.
 
 | Package | What it does | Stands on |
@@ -108,6 +108,8 @@ The old code is `sysc-packages/packages/repository` and, before it, `services.ha
 - The old map was worked out on reading, and only from what the reader may see. So is this one, up to three steps and
   500 things.
 - Links do not follow branches. Keeping them in revisions would mean merging and copying them for little gain.
+- A suggestion holds nothing back: circles, room and duplicates the other way round count only links that stand, and
+  accepting checks again. Links of a kind that may not come round are made one at a time, under a lock.
 - Mentions written as `[[Title]]` in a body are not links yet; they may become suggestions later.
 
 ## Rules

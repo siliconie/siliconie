@@ -8,7 +8,7 @@ from operator import or_
 from typing import Any
 from uuid import UUID
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
 
 from siliconie.kernel import plugin
@@ -71,20 +71,36 @@ class Links:
             rows = rows.filter(kind__in=kinds)
         return [_read(r) for r in rows.order_by("id")[:limit]]
 
-    def pairs(self, kind: str, key: Key) -> list[tuple[Key, Key]]:
-        rows = (m.Link.objects.filter(_touching(key), kind=kind).exclude(status=e.REJECTED)
-                .values_list("from_type", "from_id", "to_type", "to_id"))
-        return [((a, b), (c, d)) for a, b, c, d in rows]
+    def between(self, keys: list[Key], *, kinds: list[str], statuses: list[str], limit: int) -> list[e.Link]:
+        if not keys:
+            return []
+        rows = m.Link.objects.filter(_any_of(keys, "from"), _any_of(keys, "to"), status__in=statuses)
+        if kinds:
+            rows = rows.filter(kind__in=kinds)
+        return [_read(r) for r in rows.order_by("id")[:limit]]
+
+    def hold(self, kind: str, keys: list[Key], *, whole: bool = False) -> None:
+        # Always in this order, so that two people never wait for each other.
+        names = [f"links:{kind}"] if whole else []
+        names += [f"links:{t}:{i}" for t, i in sorted(set(keys))]
+        with connection.cursor() as cursor:
+            for name in names:
+                cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [name])
+
+    def standing(self, kind: str, source: Key, target: Key) -> str:
+        rows = m.Link.objects.filter(kind=kind, from_type=source[0], from_id=source[1], to_type=target[0],
+                                     to_id=target[1]).exclude(status=e.REJECTED)
+        return rows.values_list("status", flat=True).first() or ""
 
     def onward(self, kind: str, keys: list[Key]) -> list[Key]:
         if not keys:
             return []
-        rows = (m.Link.objects.filter(_any_of(keys, "from"), kind=kind).exclude(status=e.REJECTED)
+        rows = (m.Link.objects.filter(_any_of(keys, "from"), kind=kind, status=e.CONFIRMED)
                 .values_list("to_type", "to_id"))
         return list(set(rows))
 
-    def count_from(self, key: Key) -> int:
-        return m.Link.objects.filter(from_type=key[0], from_id=key[1]).exclude(status=e.REJECTED).count()
+    def count_from(self, key: Key, status: str) -> int:
+        return m.Link.objects.filter(from_type=key[0], from_id=key[1], status=status).count()
 
     def forget(self, key: Key) -> int:
         return m.Link.objects.filter(_touching(key)).delete()[0]

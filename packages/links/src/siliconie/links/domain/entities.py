@@ -19,7 +19,8 @@ STATUSES = (CONFIRMED, SUGGESTED, REJECTED)
 MAX_NOTE = 500
 MAX_ID = 64  # a thing's id, as its package writes it
 MAX_TYPE = 100
-MAX_FROM = 1000  # links that go from one thing, rejected ones aside
+MAX_FROM = 1000  # links that stand and go from one thing
+MAX_WAITING = 100  # suggestions that wait at one thing for a decision
 MAX_DEPTH = 3  # steps out a map goes
 MAX_MAP = 500  # things on one map
 

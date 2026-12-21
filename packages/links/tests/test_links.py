@@ -1,12 +1,14 @@
+import threading
 from contextlib import ExitStack
 from typing import Any
 from uuid import uuid4
 
-from django.test import SimpleTestCase
+from django.db import connection, transaction
+from django.test import SimpleTestCase, TransactionTestCase
 from django.utils import timezone
 
 from siliconie.kernel import Conflict, Invalid, NotFound, TypeSpec, deliver, new_id, plugin, registry, types
-from siliconie.kernel.context import Context
+from siliconie.kernel.context import ActorRef, ContainerRef, Context
 from siliconie.kernel.testing import AttackTests, KernelTestCase, LayerTests
 
 from siliconie.links.application import personal
@@ -54,10 +56,11 @@ class Rules(SimpleTestCase):
         self.assertFalse(rules.circles(e.End("t.a", "1"), e.End("t.a", "3"), onward))
 
     def test_a_kind_that_reads_both_ways_counts_either_way_round(self):
-        a, b = e.End("t.a", "1"), e.End("t.a", "2")
-        existing = [(a.key, b.key)]
-        self.assertTrue(rules.duplicate(e.KindRules("related", symmetric=True), b, a, existing))
-        self.assertFalse(rules.duplicate(e.KindRules("supports"), b, a, existing))
+        related, supports = e.KindRules("related", symmetric=True), e.KindRules("supports")
+        self.assertTrue(rules.duplicate(related, "", e.CONFIRMED))
+        self.assertFalse(rules.duplicate(related, "", e.SUGGESTED))
+        self.assertFalse(rules.duplicate(supports, "", e.CONFIRMED))
+        self.assertTrue(rules.duplicate(supports, e.SUGGESTED, ""))
 
 
 class LinksTestCase(KernelTestCase):
@@ -206,6 +209,29 @@ class Linking(LinksTestCase):
         self.refused("links_too_many", "create", {"kind": "related", "from_type": ITEM, "from_id": self.ids["Fire"],
                                                   "to_type": ITEM, "to_id": self.ids["Water"]})
 
+    def test_a_suggestion_does_not_keep_those_who_may_from_linking(self):
+        fire, exits = self.ids["Fire"], self.ids["Exits"]
+        asked = self.link("replaces", fire, exits, token=self.reader_token)
+        self.link("replaces", exits, fire)  # the other way round: only links that stand make a circle
+        self.refused("links_circle", "decide", {"id": asked["id"], "accept": True})
+        self.assertEqual(self.op("decide", {"id": asked["id"], "accept": False})["from"]["title"], "Fire")
+        far, theirs = self.document(self.b, "Their policy", "Fire drills")
+        for who in (self.writer, self.reader):
+            self.grants.grant(who, READ, self.b)
+        asked = self.link("related", theirs["Fire drills"], fire, token=self.reader_token)
+        self.link("related", fire, theirs["Fire drills"])  # the writer may not decide the suggestion, but may link
+        self.grants.grant(self.writer, WRITE, self.b)
+        self.refused("links_already", "decide", {"id": asked["id"], "accept": True})
+
+    def test_suggestions_have_their_own_room(self):
+        now, fire, water = timezone.now(), self.ids["Fire"], self.ids["Water"]
+        Link.objects.bulk_create([Link(id=new_id(), container_id=self.a.id, kind="cites", from_type=ITEM, from_id=fire,
+                                       to_type="t.x", to_id=str(n), status="suggested", created_at=now)
+                                  for n in range(e.MAX_WAITING)])
+        asked = {"kind": "related", "from_type": ITEM, "from_id": fire, "to_type": ITEM, "to_id": water}
+        self.refused("links_too_many_waiting", "create", asked, self.reader_token)
+        self.assertEqual(self.op("create", asked)["status"], "confirmed")
+
     def test_a_long_list_comes_in_pages(self):
         for name in ("Safety", "Exits", "Water"):
             self.link("related", self.ids["Fire"], self.ids[name])
@@ -259,6 +285,13 @@ class Seeing(LinksTestCase):
         self.assertEqual(titles(2, kinds=["related"], suggested=True), ([(0, "Safety"), (1, "Water")], 1, False))
         self.wrong({"depth": "links_too_deep"}, "map", {"type": ITEM, "id": ids["Safety"], "depth": 4})
         self.assertEqual(asked["status"], "suggested")
+
+    def test_the_map_has_the_links_between_its_outermost_things(self):
+        ids = self.ids
+        for a, b in (("Safety", "Fire"), ("Safety", "Exits"), ("Fire", "Exits"), ("Exits", "Water")):
+            self.link("supports", ids[a], ids[b])
+        found = self.op("map", {"type": ITEM, "id": ids["Safety"]})
+        self.assertEqual((len(found["nodes"]), len(found["links"])), (3, 3))
 
 
 class Owners(LinksTestCase):
@@ -334,3 +367,59 @@ class OtherThings(LinksTestCase):
 class Domain(SimpleTestCase):
     def test_refusals_carry_their_code(self):
         self.assertEqual(Refused("links_circle").code, "links_circle")
+
+
+class AtOnce(TransactionTestCase):
+    """People linking the same things at the same moment."""
+
+    def together(self, kind, pairs):
+        key = uuid4()
+        place = ContainerRef(id=key, kind="organisation", path=(key,), boundary=key)
+
+        @plugin("test_things")
+        class Things(End):
+            type = "test.thing"
+
+            def place(self, ctx: Any, thing_id: str):
+                return key
+
+            def can_see(self, ctx: Any, thing_id: str) -> bool:
+                return True
+
+            can_link = can_see
+
+        barrier, out = threading.Barrier(len(pairs)), []
+
+        def run(a, b):
+            ctx = Context(actor=ActorRef(uuid4(), "person"), container=place, request_id=new_id(), now=timezone.now())
+            try:
+                barrier.wait(10)
+                with transaction.atomic():
+                    links.create(ctx, kind, "test.thing", a, "test.thing", b)
+                out.append("made")
+            except Conflict as exc:
+                out.append(exc.code)
+            except Exception as exc:
+                out.append(repr(exc))
+            finally:
+                connection.close()
+
+        with types.use("test", TypeSpec("test.thing"), implements={"test.thing": ["links.end"]}), \
+                registry.use("links.end", Things()):
+            threads = [threading.Thread(target=run, args=pair) for pair in pairs]
+            for x in threads:
+                x.start()
+            for x in threads:
+                x.join(30)
+        return sorted(out)
+
+    def test_no_circle_closes_when_its_links_are_made_together(self):
+        for n in range(5):
+            ring = [f"{n}.{x}" for x in "abcd"]
+            out = self.together("replaces", list(zip(ring, ring[1:] + ring[:1], strict=True)))
+            self.assertEqual(out, ["links_circle", "made", "made", "made"])
+
+    def test_a_link_that_reads_both_ways_is_made_once(self):
+        for n in range(5):
+            self.assertEqual(self.together("related", [(f"{n}.a", f"{n}.b"), (f"{n}.b", f"{n}.a")]),
+                             ["links_already", "made"])

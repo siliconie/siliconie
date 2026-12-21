@@ -24,14 +24,22 @@ class Links(Protocol):
                ) -> list[Link]:
         """Links that go from or to any of the things, at most ``limit``."""
 
-    def pairs(self, kind: str, key: tuple[str, str]) -> list[tuple[tuple[str, str], tuple[str, str]]]:
-        """(from, to) of the kind's links, not rejected, that go from or to the thing."""
+    def between(self, keys: list[tuple[str, str]], *, kinds: list[str], statuses: list[str], limit: int
+                ) -> list[Link]:
+        """Links with both ends among the things, at most ``limit``."""
+
+    def hold(self, kind: str, keys: list[tuple[str, str]], *, whole: bool = False) -> None:
+        """Until the transaction ends, nobody else makes or accepts links of the kind that touch these things;
+        ``whole``: none of the kind at all, for kinds whose links may not come back round."""
+
+    def standing(self, kind: str, source: tuple[str, str], target: tuple[str, str]) -> str:
+        """The status of the kind's link from one to the other, or "" when there is none that was not rejected."""
 
     def onward(self, kind: str, keys: list[tuple[str, str]]) -> list[tuple[str, str]]:
-        """Where the kind's links, not rejected, go from these things."""
+        """Where the kind's links that stand go from these things."""
 
-    def count_from(self, key: tuple[str, str]) -> int:
-        """Links, not rejected, that go from the thing."""
+    def count_from(self, key: tuple[str, str], status: str) -> int:
+        """Links with the status that go from the thing."""
 
     def forget(self, key: tuple[str, str]) -> int:
         """Every link from or to the thing."""

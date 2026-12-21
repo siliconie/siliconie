@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 
-from .entities import MAX_ID, MAX_NOTE, MAX_TYPE, End, KindRules
+from .entities import CONFIRMED, MAX_ID, MAX_NOTE, MAX_TYPE, End, KindRules
 from .errors import Refused, Rejected
 
 _TYPE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
@@ -44,12 +44,11 @@ def fits(kind: KindRules, source: End, target: End) -> None:
         raise Rejected("to_type", "links_kind_same_type")
 
 
-def duplicate(kind: KindRules, source: End, target: End, existing: Iterable[tuple[tuple[str, str], tuple[str, str]]]
-              ) -> bool:
-    """Is there such a link already? ``existing`` holds (from, to) of this kind's links that were not rejected."""
-    pair = (source.key, target.key)
-    turned = (target.key, source.key)
-    return any(x == pair or (kind.symmetric and x == turned) for x in existing)
+def duplicate(kind: KindRules, status: str, turned: str) -> bool:
+    """Is there such a link already? ``status`` is that of the link this way round, ``turned`` the other way round,
+    empty for none. A suggestion the other way round does not stand in the way: those who may change this end cannot
+    decide it."""
+    return bool(status) or (kind.symmetric and turned == CONFIRMED)
 
 
 def circles(source: End, target: End, onward: Callable[[list[tuple[str, str]]], list[tuple[str, str]]],

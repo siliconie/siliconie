@@ -35,7 +35,7 @@ Plans live in `framework/spec/plans/`:
 | Files and messages | `storage` (+ `local_disk`, `s3_store`), `notifications` (+ `firebase_push`, `smtp_mail`) |
 | Money | `payments` (+ providers `azampay`, `selcom`, `vodacom`, `flutterwave`, `gateway`), `finance`, `paylink`, `subscriptions`, `billing` |
 | People and content | `form`, `engagement`, `thread` |
-| Version control | `versions` (0.1.3), `merging` (0.1.1), `proposals` (0.1.1), `forks` (0.1.0), `links` (0.1.0) |
+| Version control | `versions` (0.1.3), `merging` (0.1.1), `proposals` (0.1.1), `forks` (0.1.0), `links` (0.1.1) |
 | Buying work | `boq`, `approvals`, `scoring`, `credentials`, `tender`, `contracts` |
 | Market | `inventory`, `surfacing`, `commerce`, `logistics`, `freight`, `customs`, `warehouse` |
 

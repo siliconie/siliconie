@@ -94,7 +94,8 @@ class Decide:
 def decide(ctx: Context, data: Decide) -> dict[str, Any]:
     """Confirm or reject a suggested link, when you may change the thing it goes from."""
     with refusals():
-        return shapes.link(linking.decide(ctx, data.id, data.accept))
+        decided = linking.decide(ctx, data.id, data.accept)
+        return shapes.link(decided, _told(ctx, [decided]))
 
 
 @dataclass

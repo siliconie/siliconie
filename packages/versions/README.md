@@ -21,4 +21,4 @@ item's id) can be linked to each other and to other things: "supports", "replace
 `versions.read`, linking from it `versions.write`. Repositories whose own package manages them are left out. When a
 repository is removed, its links and its items' links go too.
 
-Merging branches is the job of a package to come, `merging`: see `spec/plans/version-control.md`.
+Merging branches is the job of `siliconie-merging`: see `spec/plans/version-control.md`.

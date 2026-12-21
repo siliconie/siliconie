@@ -7,6 +7,7 @@ MESSAGES = {
     "links_to_itself": _("A thing cannot be linked to itself."),
     "links_already": _("These two are already linked this way."),
     "links_too_many": _("This has as many links as it may have. Remove some first."),
+    "links_too_many_waiting": _("Many suggestions already wait here. Try again once some are decided."),
     "links_circle": _("This link would lead back to where it starts."),
     "links_not_suggested": _("This link is not waiting for a decision."),
     "links_may_not_decide": _("Only someone who may change what it links from can decide this."),

@@ -14,6 +14,7 @@ from siliconie.kernel import Context, new_id
 from ..domain import entities as e
 from ..domain import rules
 from ..domain.errors import Refused, Rejected
+from . import ports
 from .events import LinkDecided, LinkMade, LinkRemoved
 from .ports import End, as_uuid, end_of, kind_of, now, store
 
@@ -70,6 +71,15 @@ def about(ctx: Any, keys: Iterable[Key]) -> dict[Key, dict[str, Any]]:
     return out
 
 
+def _room(spec: e.KindRules, source: e.End, target: e.End) -> None:
+    """May a link of this kind stand between these two? Suggestions count for nothing here: only links that stand."""
+    s = store().links
+    if s.count_from(source.key, e.CONFIRMED) >= e.MAX_FROM:
+        raise Refused("links_too_many")
+    if spec.acyclic and rules.circles(source, target, lambda keys: s.onward(spec.name, keys)):
+        raise Refused("links_circle")
+
+
 # -- making ---------------------------------------------------------------------------------------------------------
 def create(ctx: Context, kind: Any, from_type: Any, from_id: Any, to_type: Any, to_id: Any, note: Any = "") -> e.Link:
     """A link that stands, or a suggestion when the person may only see the thing it goes from."""
@@ -79,17 +89,19 @@ def create(ctx: Context, kind: Any, from_type: Any, from_id: Any, to_type: Any, 
     spec = k.rules()
     rules.fits(spec, source.end, target.end)
     s = store()
-    if rules.duplicate(spec, source.end, target.end, s.links.pairs(spec.name, source.key)):
+    stands = source.can_link()
+    s.links.hold(spec.name, [source.key, target.key], whole=spec.acyclic)
+    if rules.duplicate(spec, s.links.standing(spec.name, source.key, target.key),
+                       s.links.standing(spec.name, target.key, source.key)):
         raise Refused("links_already")
-    if s.links.count_from(source.key) >= e.MAX_FROM:
-        raise Refused("links_too_many")
-    if spec.acyclic and rules.circles(source.end, target.end, lambda keys: s.links.onward(spec.name, keys)):
-        raise Refused("links_circle")
+    _room(spec, source.end, target.end)
+    if not stands and s.links.count_from(source.key, e.SUGGESTED) >= e.MAX_WAITING:
+        raise Refused("links_too_many_waiting")
     at = now()
     link = e.Link(id=new_id(), container_id=source.place, kind=spec.name, from_type=source.end.type,
                   from_id=source.end.id, to_type=target.end.type, to_id=target.end.id,
                   from_within=source.end.within, to_within=target.end.within,
-                  status=e.CONFIRMED if source.can_link() else e.SUGGESTED, note=said,
+                  status=e.CONFIRMED if stands else e.SUGGESTED, note=said,
                   created_by=None if ctx.actor.system else ctx.actor.id, created_at=at)
     s.links.add(link)
     ctx.emit(LinkMade(link=link.id, container=link.container_id, kind=link.kind, from_type=link.from_type,
@@ -112,15 +124,25 @@ def get(ctx: Context, link_id: Any, *, lock: bool = False) -> tuple[e.Link, Seen
 
 
 def decide(ctx: Context, link_id: Any, accept: bool) -> e.Link:
-    """Confirm or reject a suggestion, by someone who may link from the thing it goes from."""
+    """Confirm or reject a suggestion, by someone who may link from the thing it goes from. Links made since it was
+    suggested may leave no room for it: then it can only be rejected."""
+    link, _ = get(ctx, link_id)
+    kind = ports.kinds().get(link.kind)
+    spec = kind.rules() if kind is not None else e.KindRules(link.kind)
+    s = store()
+    s.links.hold(spec.name, [link.source.key, link.target.key], whole=spec.acyclic)
     link, source = get(ctx, link_id, lock=True)
     if link.status != e.SUGGESTED:
         raise Refused("links_not_suggested")
     if not source.can_link():
         raise Refused("links_may_not_decide")
+    if accept:
+        if spec.symmetric and s.links.standing(spec.name, link.target.key, link.source.key) == e.CONFIRMED:
+            raise Refused("links_already")
+        _room(spec, link.source, link.target)
     link.status = e.CONFIRMED if accept else e.REJECTED
     link.decided_by, link.decided_at = (None if ctx.actor.system else ctx.actor.id), now()
-    store().links.save(link)
+    s.links.save(link)
     ctx.emit(LinkDecided(link=link.id, container=link.container_id, kind=link.kind, status=link.status,
                          suggested_by=link.created_by, by=link.decided_by))
     return link
@@ -194,6 +216,10 @@ def mapped(ctx: Context, type_: Any, thing_id: Any, *, depth: int = 1, kinds: li
                 edges[x.id] = x
         if len(found) >= e.MAX_MAP * 4:
             cut = True
+    # those between the outermost things too, which no step went on from
+    across = store().links.between(list(nodes), kinds=wanted, statuses=statuses, limit=e.MAX_MAP * 4)
+    edges.update({x.id: x for x in across})
+    cut = cut or len(across) >= e.MAX_MAP * 4
     told = about(ctx, nodes)
     return {"nodes": [{"type": k[0], "id": k[1], "step": d, **told.get(k, {})} for k, d in nodes.items()],
             "links": list(edges.values()), "cut": cut}

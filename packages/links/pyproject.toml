@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-links"
-version = "0.1.0"
+version = "0.1.1"
 description = "Typed links between things, such as \"supports\" or \"replaces\", suggested and decided, and the map of them."
 readme = "README.md"
 license = "Apache-2.0"
