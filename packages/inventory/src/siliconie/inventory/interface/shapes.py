@@ -59,7 +59,9 @@ def brief(item: e.Item, variants: list[e.Variant], *, costs: bool = False) -> di
            "inventory": item.inventory_id, "category": item.category_id, "currency": item.currency,
            "price": money(min(prices)), "price_to": money(max(prices)) if len(set(prices)) > 1 else None,
            "picture": item.pictures[0] if item.pictures else None, "tracked": item.tracked,
-           "bundle": item.bundle, "variants": len(variants), "updated_at": item.updated_at}
+           "bundle": item.bundle, "variants": len(variants), "updated_at": item.updated_at,
+           # what a till or a cart sells when the buyer picks no options
+           "variant": next((v.id for v in variants if v.default), variants[0].id if variants else None)}
     if item.tracked:
         on_hand = sum((v.on_hand for v in variants), e.ZERO)
         levels = [rules.level(v.on_hand, v.reorder_level) for v in variants if v.active]

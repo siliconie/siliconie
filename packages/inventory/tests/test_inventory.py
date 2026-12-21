@@ -272,7 +272,9 @@ class Stock(Base):
 
     def test_stock_goes_below_zero_unless_the_place_refuses(self):
         v = self.tracked(opening="1")["variants"][0]
-        item_id = self.manage("inventory.item.list")["items"][0]["id"]
+        listed = self.manage("inventory.item.list")["items"][0]
+        self.assertEqual(listed["variant"], v["id"])  # what a till sells
+        item_id = listed["id"]
         self.manage("inventory.item.publish", {"id": item_id})
         with self.there() as ctx:
             inventory.commit(ctx, "sale:1", [{"variant": v["id"], "quantity": "3"}])
