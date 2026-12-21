@@ -40,6 +40,9 @@ class Branches(Protocol):
 class Items(Protocol):
     def types(self, repository_id: UUID, ids: list[UUID]) -> dict[UUID, str]: ...
 
+    def repositories_of(self, ids: list[UUID]) -> dict[UUID, UUID]:
+        """item -> its repository, for those that exist"""
+
     def add(self, items: list[Item]) -> None: ...
 
 

@@ -12,6 +12,7 @@ from uuid import UUID
 
 # Types
 REPOSITORY, DOCUMENT = "versions.repository", "versions.document"
+ITEM = "versions.item"  # an item of any repository, as other packages point at one
 
 # Repositories
 ACTIVE, ARCHIVED = "active", "archived"

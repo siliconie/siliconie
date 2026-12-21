@@ -25,6 +25,7 @@ PACKAGES = {  # package -> its test settings
     "merging": "testproject.merging_settings",
     "proposals": "testproject.proposals_settings",
     "forks": "testproject.forks_settings",
+    "links": "testproject.links_settings",
     "approvals": "testproject.approvals_settings",
     "scoring": "testproject.scoring_settings",
     "credentials": "testproject.credentials_settings",

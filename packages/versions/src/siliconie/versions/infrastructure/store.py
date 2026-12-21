@@ -88,6 +88,9 @@ class Items:
     def types(self, repository_id: UUID, ids: list[UUID]) -> dict[UUID, str]:
         return dict(m.Item.objects.filter(repository_id=repository_id, id__in=ids).values_list("id", "type"))
 
+    def repositories_of(self, ids: list[UUID]) -> dict[UUID, UUID]:
+        return dict(m.Item.objects.filter(id__in=ids).values_list("id", "repository_id")) if ids else {}
+
     def add(self, items: list[e.Item]) -> None:
         m.Item.objects.bulk_create([m.Item(id=x.id, repository_id=x.repository_id, type=x.type) for x in items],
                                    batch_size=500)

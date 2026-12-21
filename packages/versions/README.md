@@ -16,4 +16,9 @@ A package adds a kind of repository with a type that extends `versions.repositor
 `siliconie.versions.interface.api`. Versions brings one kind itself, `versions.document`. Files in fields need
 `siliconie-storage`; the rest needs only the kernel.
 
+Where `siliconie-links` is installed, repositories (`versions.repository`) and their items (`versions.item`, by the
+item's id) can be linked to each other and to other things: "supports", "replaces" and the like. Seeing one takes
+`versions.read`, linking from it `versions.write`. Repositories whose own package manages them are left out. When a
+repository is removed, its links and its items' links go too.
+
 Merging branches is the job of a package to come, `merging`: see `spec/plans/version-control.md`.

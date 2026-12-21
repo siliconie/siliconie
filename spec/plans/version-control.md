@@ -3,8 +3,8 @@
 Structured content with a history: a tree of typed items (a section, an article, a task), saved as revisions, on
 branches. Not source code hosting. Products such as ideas, courses, regulations and policies are built on it.
 
-Status: `versions` (0.1.2), `merging` (0.1.1), `proposals` (0.1.1) and `forks` (0.1.0) built, December 2026. The rest
-is proposed, in this order.
+Status: `versions` (0.1.3), `merging` (0.1.1), `proposals` (0.1.1), `forks` (0.1.0) and `links` (0.1.0) built,
+December 2026. `sharing` is proposed.
 
 | Package | What it does | Stands on |
 | --- | --- | --- |
@@ -96,6 +96,19 @@ The old code is `sysc-packages/packages/repository` and, before it, `services.ha
 - Files are copied once each way, into the place that will hold them.
 - Licences are checked against everything the copy stands on, also through copies of copies. Inside one place no licence
   is needed.
+
+## links
+
+- The old engine linked items of one repository only. Here a link joins any two things a package vouches for (an
+  `End` plug-in, as engagement's targets and thread's subjects), in one place or two: an item and a whole document, a
+  course's lesson and a policy.
+- Kinds are plug-ins, as the old profiles' link kinds were: words both ways, reading the same both ways or not, the
+  types each end may be, the same type only. `replaces` and `depends_on` may not come back round.
+- Suggesting stays: a person who may see the thing but not change it suggests, and someone who may change it decides.
+- The old map was worked out on reading, and only from what the reader may see. So is this one, up to three steps and
+  500 things.
+- Links do not follow branches. Keeping them in revisions would mean merging and copying them for little gain.
+- Mentions written as `[[Title]]` in a body are not links yet; they may become suggestions later.
 
 ## Rules
 

@@ -23,10 +23,16 @@ manifest = Manifest(
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
     requires={"kernel": ">=0.3.6,<0.4"},
-    integrations=[Integration("storage", "siliconie.versions.infrastructure.stored", ">=0.1.3,<0.2")],
+    integrations=[
+        Integration("storage", "siliconie.versions.infrastructure.stored", ">=0.1.3,<0.2"),
+        # Where links is installed, repositories and their items can be linked: "supports", "replaces" and the like.
+        Integration("links", "siliconie.versions.infrastructure.linking", ">=0.1.0,<0.2",
+                    implements={e.REPOSITORY: ["links.end"], e.ITEM: ["links.end"]}),
+    ],
     types=[
         TypeSpec(e.REPOSITORY, abstract=True, hooks=KIND, summary="A tree of items with a history"),
         TypeSpec(e.DOCUMENT, extends=e.REPOSITORY, parent_version=1, summary="A document in sections"),
+        TypeSpec(e.ITEM, summary="One item of a repository, through every revision"),
     ],
     commands=manage.OPERATIONS,
     permissions=manage.PERMISSIONS,
