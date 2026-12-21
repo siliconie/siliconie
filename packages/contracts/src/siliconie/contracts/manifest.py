@@ -58,6 +58,7 @@ manifest = Manifest(
                        manage.WRITE: _("Write contracts and propose changes"),
                        manage.VALUE: _("Value work done"),
                        manage.CERTIFY: _("Certify payments, completion and termination"),
-                       manage.PAY: _("Pay certificates and record payments"), working.PLACE: _("Work under contracts for the place"),
+                       manage.PAY: _("Pay certificates and record payments"),
+                       working.PLACE: _("Work under contracts for the place"),
                        working.MINE: _("Work under contracts as themself")},
 )

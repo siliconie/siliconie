@@ -24,8 +24,9 @@ REMIND = "billing.instalment.remind"
 OVERDUE = "billing.instalment.overdue"
 CREATE = "billing.invoice.create"
 
-FIELDS = ("currency", "lines", "customer", "customer_place", "customer_name", "customer_email", "customer_phone", "issue_date",
-          "due_date", "notes", "terms", "schedule", "source_type", "source_id", "discount", "discount_note")
+FIELDS = ("currency", "lines", "customer", "customer_place", "customer_name", "customer_email", "customer_phone",
+          "issue_date", "due_date", "notes", "terms", "schedule", "source_type", "source_id", "discount",
+          "discount_note")
 
 
 def find(ctx: Context, invoice_id: UUID) -> e.Invoice:
