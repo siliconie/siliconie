@@ -5,7 +5,7 @@ from siliconie.kernel import CONTAINER, Json, Manifest, PersonalData, Role, Sett
 
 from . import __version__
 from .application import booking, personal
-from .application.ports import Store
+from .application.ports import Purpose, Store
 from .infrastructure.store import DjangoStore
 from .interface import manage
 from .messages import FIELD_MESSAGES, MESSAGES
@@ -33,7 +33,7 @@ manifest = Manifest(
     listeners=[*booking.LISTENERS, *personal.LISTENERS],
     permissions=manage.PERMISSIONS,
     settings=settings,
-    contracts=[Store],
+    contracts=[Store, Purpose],
     plugins=[DjangoStore],
     personal_data=[
         PersonalData("finance.entries", personal.export, personal.erase,

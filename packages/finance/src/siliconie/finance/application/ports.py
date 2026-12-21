@@ -24,6 +24,23 @@ class Store(Contract):
     requests: Requests
 
 
+@contract
+class Purpose(Contract):
+    """Where payments of a package's own ``purpose`` are booked, when it is not a matter of taste. Paying back a debt,
+    say, lowers what is owed to the place; booked as sales, the sale would count twice. It goes before what a place
+    chooses in ``finance.purpose_accounts``, and holds for refunds of such payments too."""
+
+    name = "finance.purpose"
+    mode = Mode.ALL
+    purpose: str = ""
+    role: str = ""  # an account finance keeps, such as "receivables"
+
+
+def fixed_role(purpose: str) -> str:
+    """The role a package fixed for the purpose, or empty."""
+    return next((p.role for p in registry.active("finance.purpose") if purpose and p.purpose == purpose), "")
+
+
 def store() -> Store:
     return registry.one("finance.store")
 

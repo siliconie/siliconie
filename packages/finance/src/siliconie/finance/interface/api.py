@@ -1,6 +1,7 @@
 """Finance for other packages: post entries for their own records, such as a sale's revenue, in a place's book.
 The package checks its own permissions first. Money through payments is booked by itself; give a payment's
-``purpose`` an account with the setting ``finance.purpose_accounts``.
+``purpose`` an account with the setting ``finance.purpose_accounts``, or fix it with a ``Purpose`` plug-in
+(``interface.purposes``) when booking it elsewhere would be wrong.
 
     from siliconie.finance.interface import api as finance
 
@@ -23,6 +24,18 @@ def account(ctx: Context, code: str) -> dict[str, Any] | None:
     """The account with this code in the place's book, or None."""
     found = books.by_code(ctx, code)
     return None if found is None else shapes.account(found)
+
+
+def kept_account(ctx: Context, role: str) -> dict[str, Any]:
+    """The account finance keeps for a role, whatever it is renamed to: ``cash``, ``mobile_money``, ``bank``,
+    ``receivables``, ``payables``, ``equity``, ``sales``, ``refunds``, ``other_income``, ``expenses`` or
+    ``payouts``."""
+    return shapes.account(books.by_role(ctx, role))
+
+
+def currency(ctx: Context) -> str:
+    """The one currency the place's book is kept in. The book opens if it has none yet."""
+    return books.ensure(ctx).currency
 
 
 def post(ctx: Context, lines: list[dict[str, Any]], memo: str = "", on: date | None = None, *, source: str,

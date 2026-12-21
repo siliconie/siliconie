@@ -1,10 +1,10 @@
 """Booking payments: every payment that succeeds here becomes an entry, once.
 
-The money side is the account its method lands in (mobile money, else the bank). The other side is the account
-finance asked for it against, when it went through finance; otherwise the one the setting
-``finance.purpose_accounts`` names for the payment's purpose (such as ``{"school.fee": "4200"}``), else sales
-for money in, payments sent for money out, and refunds given for money given back. A payment in another currency
-than the book's is not booked.
+The money side is the account its method lands in (mobile money, else the bank). The other side is the account the
+purpose's own package fixed (``finance.purpose``), if it did; otherwise the account finance asked for it against,
+when it went through finance; otherwise the one the setting ``finance.purpose_accounts`` names for the payment's
+purpose (such as ``{"school.fee": "4200"}``), else sales for money in, payments sent for money out, and refunds
+given for money given back. A payment in another currency than the book's is not booked.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from siliconie.kernel import Context, on
 from ..domain import rules
 from ..domain.entities import BOOKED, FAILED, PAYMENTS, PAYOUTS, REFUNDS, SALES, Account
 from . import books, entries
-from .ports import store
+from .ports import fixed_role, store
 
 log = logging.getLogger("siliconie.finance")
 
@@ -28,6 +28,9 @@ LABEL = {"charge": "Payment received", "payout": "Payment sent", "refund": "Refu
 
 
 def _other(ctx: Context, event: Any, request) -> Account:
+    role = fixed_role(event.purpose)
+    if role:
+        return books.by_role(ctx, role)
     if request is not None:
         found = store().accounts.get(request.account_id)
         if found is not None:

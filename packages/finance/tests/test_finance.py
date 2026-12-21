@@ -5,6 +5,7 @@ from siliconie.kernel.isolation import system_context
 from siliconie.kernel.testing import LayerTests
 
 from siliconie.finance.interface import api as finance
+from siliconie.finance.interface.purposes import Purpose
 from siliconie.finance.models import Entry
 from siliconie.payments.interface import api as payments
 from siliconie.payments.interface.providers import Provider, Started
@@ -181,6 +182,28 @@ class Money(Base):
             lines = [{"account": cash["id"], "debit": "200"}, {"account": sales["id"], "credit": "200"}]
             one = finance.post(ctx, lines, "Till", source="shop", reference="order-9")
             self.assertEqual(finance.post(ctx, lines, "Till", source="shop", reference="order-9")["id"], one["id"])
+
+    def test_a_package_can_fix_where_its_payments_go_whatever_the_place_says(self):
+        @plugin("test_debts")
+        class Debts(Purpose):
+            purpose, role = "shop.debt", "receivables"
+
+        self.as_system("kernel.settings.set", {"key": "finance.purpose_accounts", "value": {"shop.debt": "4000"}},
+                       container=self.org["id"])
+        with registry.use("finance.purpose", Debts()):
+            with self.captureOnCommitCallbacks(execute=True):
+                with system_context(self.org["id"]) as ctx:
+                    paid = payments.collect(ctx, "900", "0712345678", purpose="shop.debt", reference="d-1")
+                    self.assertEqual((finance.kept_account(ctx, "receivables")["code"], finance.currency(ctx)),
+                                     ("1300", "TZS"))
+            self.settle()
+            self.assertEqual((self.balance("1300"), self.balance("4000")), ("-900.00", "0.00"))
+            with self.captureOnCommitCallbacks(execute=True):
+                with system_context(self.org["id"]) as ctx:
+                    payments.refund(ctx, paid["id"], "400")
+            self.settle()
+        self.assertEqual((self.balance("1300"), self.balance("4000"), self.balance("1100")),
+                         ("-500.00", "0.00", "500.00"))
 
 
 class Access(Base):

@@ -31,6 +31,9 @@ money in, out and back through payments, and reports.
   - to the account `finance.purpose_accounts` names for their purpose, such as `{"school.fee": "4200"}`;
   - otherwise to Sales for money in, Payments sent for money out, and Refunds given for refunds.
 
+  A package can fix where its own payments go with a `finance.purpose` plug-in. That comes first, and holds for their
+  refunds: paying back a debt lowers what is owed to the place and is never a sale.
+
   A payment in another currency than the book's is not booked.
 - **Reports.**
   - A trial balance up to a day: every account's debits, credits and balance, and whether they agree.
