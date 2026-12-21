@@ -61,6 +61,7 @@ PACKAGES = {  # package -> its test settings
     "subscriptions": "testproject.subscriptions_settings",
     "billing": "testproject.billing_settings",
     "credit": "testproject.credit_settings",
+    "pos": "testproject.pos_settings",
     "engagement": "testproject.engagement_settings",
     "thread": "testproject.thread_settings",
     "realtime": "testproject.realtime_settings",
