@@ -55,3 +55,55 @@ class Generator(SimpleTestCase):
             out.write_text("stale", encoding="utf-8")
             with self.assertRaises(CommandError):
                 call_command("siliconie_sdk", out=str(out), check=True, stdout=io.StringIO())
+
+
+class Dart(SimpleTestCase):
+    def test_types_and_names(self):
+        from siliconie.http.domain.dart import camel, literal, nullable, to_dart
+
+        self.assertEqual(to_dart({}), "dynamic")
+        self.assertEqual(to_dart({"type": "integer"}), "int")
+        self.assertEqual(to_dart({"anyOf": [{"type": "string", "format": "uuid"}, {"type": "null"}]}), "String")
+        self.assertTrue(nullable({"anyOf": [{"type": "string"}, {"type": "null"}]}))
+        self.assertEqual(to_dart({"anyOf": [{"type": "string"}, {"type": "integer"}]}), "dynamic")
+        self.assertEqual(to_dart({"type": "array", "items": {"type": "object"}}), "List<Map<String, dynamic>>")
+        self.assertEqual(to_dart({"enum": ["a", "b"]}), "String")
+        self.assertEqual((camel("sale.create"), camel("sign_in", upper=True), camel("in"), camel("2fa")),
+                         ("saleCreate", "SignIn", "in_", "n2fa"))
+        self.assertEqual(literal("it's $5"), "'it\\'s \\$5'")
+
+    def test_each_operation_is_a_method_with_named_parameters(self):
+        from siliconie.http.application.dart_sdk import render
+
+        doc = {"siliconie": "9.9", "audiences": [], "operations": [{
+            "name": "shop.sale.create", "kind": "command", "audiences": ["manage"], "anonymous": False,
+            "permission": "shop.sell", "description": "Ring up a sale.",
+            "input": {"type": "object", "required": ["reference", "customer"], "properties": {
+                "reference": {"type": "string"}, "customer": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                "note": {"type": "string", "default": ""}}},
+            "output": {"type": "object"}}, {
+            "name": "shop.sale.list", "kind": "query", "audiences": [], "anonymous": True, "permission": "",
+            "input": {"type": "object"}, "output": {"type": "array", "items": {"type": "object"}}}]}
+        text = render(doc)
+        self.assertIn("      : shop = ShopOperations(call);", text)
+        self.assertIn("  /// `shop.sale.create`: Ring up a sale.\n  Future<Map<String, dynamic>> saleCreate({\n"
+                      "    required String reference,\n    required String? customer,\n    String? note,\n"
+                      "    String $audience = 'manage',\n  }) async => ((await _call($audience, 'shop.sale.create', {\n"
+                      "      'reference': reference,\n      'customer': customer,\n"
+                      "      if (note != null) 'note': note,\n"
+                      "    })) as Map).cast<String, dynamic>();", text)
+        self.assertIn("Future<List<dynamic>> saleList({\n    String $audience = 'member',\n  }) async => "
+                      "(await _call($audience, 'shop.sale.list', const <String, dynamic>{})) as List<dynamic>;", text)
+        self.assertIn("  'shop.sale.list': (kind: 'query', audiences: <String>[], anonymous: true),", text)
+        self.assertEqual(render(doc), text)
+
+    def test_the_command_writes_dart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "operations.dart"
+            call_command("siliconie_sdk", dart=True, out=str(out), stdout=io.StringIO())
+            text = out.read_text(encoding="utf-8")
+            self.assertIn("class IdentityOperations {", text)
+            self.assertIn("Future<Map<String, dynamic>> signInStart({", text)
+            call_command("siliconie_sdk", dart=True, out=str(out), check=True, stdout=io.StringIO())
+            with self.assertRaises(CommandError):
+                call_command("siliconie_sdk", out=str(out), check=True, stdout=io.StringIO())

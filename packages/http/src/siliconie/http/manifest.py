@@ -10,7 +10,7 @@ manifest = Manifest(
     summary="Every operation over one JSON endpoint, with browser sessions and a generated TypeScript SDK.",
     tier="supporting",
     categories=["foundation.runtime"],
-    tags=["http", "rpc", "json", "sdk", "typescript", "csrf"],
+    tags=["http", "rpc", "json", "sdk", "typescript", "dart", "csrf"],
     links={"source": "https://github.com/siliconie/siliconie",
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,

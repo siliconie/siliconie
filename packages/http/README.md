@@ -36,4 +36,13 @@ error's HTTP status.
 The file holds an input and an output type for every operation, an `Operations` map a typed client is built on,
 and the same facts as a value for run time.
 
+## Dart SDK
+
+    manage.py siliconie_sdk --dart --out lib/sdk/generated/operations.dart
+
+For Flutter apps: one class per package and one method per operation, its input as typed named parameters
+(`ops.pos.saleCreate(reference: 'till-1', lines: [...])`). The file depends on nothing: the app passes a
+`SiliconieCall` that sends `POST /api/v1/{audience}/{operation}` over its own HTTP client and answers the body's
+`data`. Outputs are maps and lists as decoded from JSON. A field left out (null) is not sent, so its default applies.
+
 Licensed under Apache-2.0.
