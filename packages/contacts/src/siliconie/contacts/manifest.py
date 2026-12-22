@@ -1,12 +1,13 @@
 """Contacts' manifest: the root wiring that brings its four layers together."""
 from django.utils.translation import gettext_lazy as _
 
-from siliconie.kernel import CONTAINER, Manifest, PersonalData, Role, Settings, Text
+from siliconie.kernel import CONTAINER, Integration, Manifest, PersonalData, Role, Settings, Text, TypeSpec
 
 from . import __version__
 from .application import personal
 from .application.events import EVENTS
 from .application.ports import Store
+from .domain.entities import CONTACT
 from .infrastructure.store import DjangoStore
 from .interface import manage
 from .messages import FIELD_MESSAGES, MESSAGES
@@ -27,6 +28,9 @@ manifest = Manifest(
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
     requires={"kernel": ">=0.3.6,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.8,<0.2"},
+    integrations=[Integration("activities", "siliconie.contacts.infrastructure.activities", ">=0.1,<0.2",
+                              implements={CONTACT: ["activities.subject"]})],
+    types=[TypeSpec(CONTACT, summary="A person or organisation a place deals with")],
     commands=[*manage.OPERATIONS],
     permissions=[*manage.PERMISSIONS],
     settings=settings,

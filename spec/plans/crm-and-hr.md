@@ -8,7 +8,7 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
 
 1. `contacts` (built): people and organisations a place deals with, whether or not they use the platform. An
    address book: customers, suppliers, candidates, parents. Duplicates are found and merged.
-2. `activities`: calls, meetings, tasks and follow-ups about anything, with due days and outcomes.
+2. `activities` (built): calls, meetings, tasks and follow-ups about anything, with due days and outcomes.
 3. `cases`: tickets about anything: priority, who handles it, a time to answer and to solve, escalation,
    confidential ones; notes in `thread`. For CRM cases, HR cases, a support desk.
 4. `pipelines`: boards of stages that cards move through, with an amount and odds: deals and leads (a lead
@@ -35,3 +35,11 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
   contact is found by any of them and duplicates show.
 - Nothing stopped the same customer being kept twice. Here adding one names the likely duplicates, and merging
   keeps one, telling other packages to move what they keep.
+
+## What the old CRM did, and what changes in activities
+
+- An activity was about a CRM record named by a type and an id that the CRM itself checked. Here any package plugs
+  in a subject for its records, so activities are about contacts, deals, cases or job openings alike.
+- "Due soon" was announced by a sweep every hour, deduplicated by the notifier. Here each activity's reminder is a
+  job at its own time, and a moved time leaves the old job idle.
+- Completed was the only state. Here one can also be cancelled, saying why, and opened again.

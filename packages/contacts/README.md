@@ -17,6 +17,8 @@ and cases, hiring, billing, a school's parents.
   account or the exact name; `contacts.contact.show` lists them too. `contacts.contact.merge` puts two that are one
   together: the second's addresses, tags and people come to the first, and the second is archived and points at the
   first (`merged_into`) from then on. Other packages hear `contacts.contact.merged` and move what they keep.
+- **With activities.** Where `activities` is installed, calls, meetings and tasks can be about a contact (type
+  `contact`), and merging two moves the activities of the one merged away to the one kept.
 - **Archived, never deleted**, so what other packages kept about a contact still reads.
 - **Packages** use `siliconie.contacts.interface.api`: `ensure` finds the contact with an email address, phone
   number or account, or keeps a new one; `summaries` names contacts; `in_place` says whether a place keeps one.
