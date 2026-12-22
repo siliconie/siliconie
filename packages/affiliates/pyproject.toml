@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-affiliates"
-version = "0.1.0"
-description = "Affiliate programs: people share a code, and earn part of what the buyers they send pay."
+version = "0.2.0"
+description = "Affiliate programs: people share a code and earn on what their buyers pay, or on fees of businesses they bring."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]

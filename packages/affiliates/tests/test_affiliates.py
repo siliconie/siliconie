@@ -221,3 +221,99 @@ class Program(CommerceTestCase):
         self.assertEqual(kept.export(here, self.juma.id)["bought_through"], [])
         self.assertEqual(m.Referral.objects.count(), 0)
         self.assertEqual(m.Commission.objects.count(), 1)  # the place's books keep it, unnamed
+
+
+class Fees(CommerceTestCase):
+    """The platform's program on its fees: businesses people bring earn them part of the fees, into their wallet."""
+
+    def setUp(self):
+        super().setUp()
+        self.staff, self.staff_token = self.person("Staff")
+        self.grant_command(self.staff, "owner", self.root)
+        self.boss, self.boss_token, self.org = self.owner("Boss")
+        self.asha, self.asha_token = self.person("Asha")  # the affiliate
+        self.juma, self.juma_token = self.person("Juma")  # brings a business
+
+    def platform(self, operation, data=None):
+        return self.call(operation, data, token=self.staff_token, container=self.root, audience="manage")
+
+    def earn(self, place, fee="500.00", payment=None):
+        from siliconie.affiliates.application import fees
+        from siliconie.kernel.isolation import system_context
+
+        with self.captureOnCommitCallbacks(execute=True):
+            with system_context(place) as ctx:
+                found = fees.payment_succeeded(ctx, place, {"id": payment or uuid4(), "fee": fee,
+                                                            "currency": "TZS", "reference": "P-1"})
+        self.settle()
+        return found
+
+    def custody(self, fees="0"):
+        from siliconie.kernel.isolation import system_context
+        from siliconie.payments.application import ledger as books
+        from siliconie.payments.domain import ledger as g
+
+        with system_context(self.root.id) as ctx:
+            books.set_custody(ctx, self.root.id, True)
+            if D(fees):
+                books.post(ctx, f"test:fees:{uuid4()}", g.PAYMENT, "TZS",
+                           [(books.at_provider(ctx, "test", "TZS"), -D(fees)),
+                            (books.platform(ctx, g.FEES, "TZS"), D(fees))])
+
+    def wallet(self):
+        found = self.call("wallet.list", token=self.asha_token)["items"]
+        return found[0]["balance"] if found else None
+
+    def test_a_business_a_person_brings_earns_its_affiliate_part_of_the_fees(self):
+        program = self.platform("affiliates.program.set", {"percent": "20", "on_fees": True, "earn_days": 365,
+                                                           "hold_days": 0})["program"]
+        self.assertEqual((program["on_fees"], program["earn_days"]), (True, 365))
+        with self.assertRaises(Invalid):  # a business's own program cannot earn on the platform's fees
+            self.call("affiliates.program.set", {"percent": "5", "on_fees": True}, token=self.boss_token,
+                      container=self.org["id"], audience="manage")
+        code = self.call("affiliates.join", {"place": str(self.root.id)}, token=self.asha_token)["code"]
+        self.assertTrue(self.call("affiliates.referral.attribute", {"code": code}, token=self.juma_token)["attributed"])
+        shop = self.workspace(self.juma_token, name="Juma Shop")
+        places = self.platform("affiliates.place.list")["items"]
+        self.assertEqual([(p["place"], p["place_name"]) for p in places], [(shop["id"], "Juma Shop")])
+        self.assertIsNone(self.earn(self.org["id"]))  # nobody brought Boss's business
+        payment = uuid4()
+        made = self.earn(shop["id"], payment=payment)
+        self.assertEqual((made.amount, made.source, str(made.business)), (D("100.00"), "fee", shop["id"]))
+        self.assertIsNone(self.earn(shop["id"], payment=payment))  # once per payment
+        self.assertIsNone(self.earn(shop["id"], fee="0"))
+        rows = self.platform("affiliates.commission.list")["items"]
+        self.assertEqual([(c["amount"], c["status"], c["business_name"]) for c in rows],
+                         [("100.00", "approved", "Juma Shop")])
+        mine = self.call("affiliates.mine", token=self.asha_token)["items"][0]
+        self.assertEqual((mine["places"], mine["referrals"]), (1, 1))
+        # Staff say who brought a business that signed up without the link.
+        referred = self.platform("affiliates.place.refer", {"place": self.org["id"], "code": code})
+        self.assertEqual(referred["place_name"], "Boss Co")
+        self.assertIsNotNone(self.earn(self.org["id"]))
+        with self.assertRaises(Invalid):
+            self.platform("affiliates.place.refer", {"place": str(self.root.id), "code": code})
+
+    def test_commissions_go_into_the_wallet_once_wallets_hold_money(self):
+        self.platform("affiliates.program.set", {"percent": "20", "on_fees": True, "hold_days": 0,
+                                                 "to_wallet": True})
+        joined = self.call("affiliates.join", {"place": str(self.root.id)}, token=self.asha_token)
+        self.call("affiliates.referral.attribute", {"code": joined["code"]}, token=self.juma_token)
+        shop = self.workspace(self.juma_token, name="Juma Shop")
+        self.earn(shop["id"])  # wallets are not open yet: it waits, owed
+        self.assertEqual([c["status"] for c in self.platform("affiliates.commission.list")["items"]], ["approved"])
+        self.assertIsNone(self.wallet())
+        self.custody()
+        with self.assertRaises(Invalid) as caught:  # the platform's fees hold nothing yet
+            self.platform("affiliates.payout.record", {"affiliate": joined["id"], "currency": "TZS",
+                                                       "method": "wallet"})
+        self.assertEqual(caught.exception.fields, {"amount": "insufficient_balance"})
+        self.custody(fees="1000")
+        paid = self.platform("affiliates.payout.record", {"affiliate": joined["id"], "currency": "TZS",
+                                                          "method": "wallet"})
+        self.assertEqual((paid["amount"], paid["method"]), ("100.00", "wallet"))
+        self.assertEqual(self.wallet(), "100.00")
+        self.earn(shop["id"], fee="250.00")  # from now on it goes in by itself
+        self.assertEqual(self.wallet(), "150.00")
+        self.assertEqual(sorted(c["status"] for c in self.platform("affiliates.commission.list")["items"]),
+                         ["paid", "paid"])

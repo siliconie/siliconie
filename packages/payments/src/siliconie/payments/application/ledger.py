@@ -242,6 +242,19 @@ def move_aside(ctx: Context, source: str, target: str, currency: str, amount: De
     post(ctx, f"move_aside:{tag}", g.SET_ASIDE, currency, lines, place=place, memo=f"{source} to {target}"[:200])
 
 
+def pay_into(ctx: Context, name: str, currency: str, amount: Decimal, tag: str, *, into: UUID,
+             from_fees: bool = False) -> None:
+    """Pay ``amount`` into the escrow ``name`` the place ``into`` keeps (such as the platform's root, where wallets keep
+    their money): out of the place's balance, or out of the platform's fees. Once per ``tag``; refused when the
+    source has too little."""
+    if amount <= g.ZERO:
+        return
+    source = platform(ctx, g.FEES, currency) if from_fees else held(ctx.container.id, currency)
+    target = _open(g.escrow_key(name, currency), g.ESCROW, currency, into)
+    post(ctx, f"pay_into:{name}:{tag}", g.SET_ASIDE, currency, [(source, -amount), (target, amount)],
+         place=None if from_fees else ctx.container.id, memo=f"Paid into {name}"[:200])
+
+
 # -- the platform's float, suspense and transfers ---------------------------
 
 def fund(ctx: Context, provider: str, currency: str, amount: Any, reference: str, memo: str = "") -> g.Posting:

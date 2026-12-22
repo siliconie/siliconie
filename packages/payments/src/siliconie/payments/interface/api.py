@@ -119,6 +119,18 @@ def move_aside(ctx: Context, source: str, target: str, currency: str, amount: An
     ledger.move_aside(ctx, source, target, currency, Decimal(str(amount)), tag)
 
 
+def pay_into(ctx: Context, name: str, currency: str, amount: Any, tag: str, *, into: UUID,
+             from_fees: bool = False) -> None:
+    """Pay into the escrow ``name`` the place ``into`` keeps, such as a wallet's at the platform's root, out of the
+    balance of the place in ``ctx`` or, with ``from_fees``, out of the platform's fees. Once per ``tag``. Raises
+    Invalid (``insufficient_balance``) when the source has too little."""
+    from decimal import Decimal
+
+    from ..application import ledger
+
+    ledger.pay_into(ctx, name, currency, Decimal(str(amount)), tag, into=into, from_fees=from_fees)
+
+
 def check(ctx: Context, payment_id: UUID) -> dict[str, Any]:
     """Ask the provider now what became of a payment."""
     payments.get(ctx, payment_id)

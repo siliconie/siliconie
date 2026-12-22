@@ -27,8 +27,26 @@ class Store(Contract):
     payouts: Payouts
 
 
+@contract
+class Wallets(Contract):
+    """Pays commissions into affiliates' wallets, where a package that keeps wallets is installed. Raises the kernel's
+    errors when it cannot, such as Conflict (``wallet_not_ready``) or Invalid (``insufficient_balance``), having
+    changed nothing."""
+
+    name = "affiliates.wallets"
+    mode = Mode.ALL
+
+    def pay(self, ctx: Context, person: UUID, currency: str, amount: Any, tag: str, description: str, *,
+            from_fees: bool) -> None:
+        raise NotImplementedError
+
+
 def store() -> Store:
     return registry.one("affiliates.store")
+
+
+def wallets() -> list[Wallets]:
+    return list(registry.active("affiliates.wallets"))
 
 
 def now() -> datetime:

@@ -60,8 +60,11 @@ def _waiting(there: Context, w: e.Wallet) -> Decimal:
 def top_up(ctx: Context, currency: Any, value: Any, phone: str, network: str, method: str, operation: str
            ) -> e.TopUp:
     """Ask the person's phone for money to put in their wallet. It is in the wallet once it came."""
+    from siliconie.container.interface import api as containers
+
     code, amount = rules.currency(currency), rules.amount(value)
-    root = ctx.container.root
+    found = containers.root()
+    root = found.id if found is not None else ctx.container.root
     if not payments.in_custody(root):
         raise Refused("wallet_not_ready")  # the platform does not hold money yet, so it cannot keep any for people
     with system_context(root) as there:
@@ -163,6 +166,24 @@ def send(ctx: Context, to: str, currency: Any, value: Any, note: Any, operation:
         _moved(there, theirs, e.RECEIVED, amount, theirs_have + amount, new_id(), None,
                text or f"From {from_name}".strip(), ctx.actor.id, text)
     return {"movement": sent, "person": other, "name": to_name}
+
+
+# -- money paid in, such as a commission -------------------------------------------------------------------------------
+def credit(ctx: Context, person: UUID, currency: Any, value: Any, tag: str, description: str, *,
+           from_fees: bool = False) -> e.Movement:
+    """Pay into a person's wallet out of the balance of the place in ``ctx``, or out of the platform's fees. Refused
+    until the platform holds wallets' money, for a frozen wallet, and over the wallet's limit. Once per ``tag``."""
+    code, amount = rules.currency(currency), rules.amount(value)
+    root = ctx.container.root
+    if not payments.in_custody(root):
+        raise Refused("wallet_not_ready")
+    with system_context(root) as there:
+        made = e.Wallet(id=new_id(), person_id=person, currency=code, created_at=now(), updated_at=now())
+        w = store().wallets.locked(store().wallets.ensure(person, code, made).id)
+        have = balance(w)
+        rules.may_receive(w, have, _waiting(there, w), amount, Decimal(str(there.settings(MOST) or 0)))
+        payments.pay_into(ctx, e.escrow(w.id), code, amount, tag, into=root, from_fees=from_fees)
+        return _moved(there, w, e.EARNED, amount, have + amount, new_id(), ctx.container.id, description)
 
 
 # -- withdrawing to a phone ------------------------------------------------------------------------------------------

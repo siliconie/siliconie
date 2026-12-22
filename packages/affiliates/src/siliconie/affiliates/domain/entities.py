@@ -5,7 +5,12 @@ it, and how long a commission waits before it can be paid (so returns come first
 a program, with a code they share. A **referral** says a buyer came through an affiliate's code, until it expires;
 the latest code wins. A **commission** is earned when a referred buyer pays an order; it waits (pending), then may
 be paid (approved), follows refunds and cancellations, and is taken by a **payout** the place records. Once paid, a
-later refund adds a negative adjustment that the next payout nets off."""
+later refund adds a negative adjustment that the next payout nets off.
+
+The platform's root may run a program on its **fees**: a person who used a code and then makes a place directly under
+the platform refers that place (a business), and the platform's fees on the place's payments earn the affiliate
+their share for ``earn_days``. A program may pay commissions straight into affiliates' **wallets** once they may be
+paid, where a package that keeps wallets is installed."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -24,8 +29,11 @@ REJECTED, REVERSED, PAID = "rejected", "reversed", "paid"
 COMMISSION_STATES = (PENDING, APPROVED, REJECTED, REVERSED, PAID)
 OPEN = (PENDING, APPROVED)  # still counting towards what is owed
 
-CASH, BANK, MOBILE_MONEY, OTHER = "cash", "bank", "mobile_money", "other"
-METHODS = (CASH, BANK, MOBILE_MONEY, OTHER)
+CASH, BANK, MOBILE_MONEY, WALLET, OTHER = "cash", "bank", "mobile_money", "wallet", "other"
+METHODS = (CASH, BANK, MOBILE_MONEY, WALLET, OTHER)
+
+PERSON, PLACE = "person", "place"  # who a referral is for: a buyer, or a place (a business) on fee programs
+ORDER, FEE = "order", "fee"  # what earned a commission: an order paid, or a platform fee on a referred place's payment
 
 
 @dataclass
@@ -40,6 +48,9 @@ class Program:
     active: bool = True
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    on_fees: bool = False  # the platform's root only: earns a share of its fees on referred places' payments
+    earn_days: int = 365  # on fee programs: how long a referred place's fees earn after it was referred
+    to_wallet: bool = False  # commissions go into the affiliate's wallet once they may be paid
 
 
 @dataclass
@@ -64,6 +75,7 @@ class Referral:
     affiliate_id: UUID
     at: datetime
     expires_at: datetime
+    subject: str = PERSON  # PLACE: ``buyer`` is a place the affiliate referred to a fee program
 
 
 @dataclass
@@ -85,6 +97,8 @@ class Commission:
     payout_id: UUID | None = None
     created_at: datetime | None = None
     decided_at: datetime | None = None
+    source: str = ORDER  # FEE: ``order_id`` is the payment, ``base`` the platform's fee on it
+    business: UUID | None = None  # on a fee: the referred place that paid it
 
 
 @dataclass

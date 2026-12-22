@@ -108,6 +108,12 @@ def mature(ctx: Context, commission_id: Any) -> e.Commission | None:
     item.status = e.APPROVED
     item.decided_at = now()
     s.commissions.save(item)
+    program = s.programs.of(item.container_id)
+    if program is not None and program.to_wallet:
+        from .payouts import to_wallet
+
+        to_wallet(ctx, item.affiliate_id, item.currency)
+        return s.commissions.get(item.id)
     return item
 
 

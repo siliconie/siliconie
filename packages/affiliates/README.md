@@ -13,3 +13,22 @@ Affiliate programs: people send buyers to a place and earn part of what those bu
   negative adjustment the next payout nets off.
 
 Commissions come from commerce's orders where commerce is installed.
+
+## The platform's program on its fees
+
+The platform's root may run its program on its own fees (`on_fees`), so people are rewarded for bringing businesses:
+
+- Someone opens an affiliate's link and signs in, so the code refers them to the platform. If they then make a
+  business (a top-level place: a workspace of their own, or a place directly under the platform's root) while the
+  code counts, the business is **referred** to that affiliate for `earn_days` (365 by default).
+- Every payment of the business, or of a place under it, that succeeds with a platform fee earns the affiliate their
+  share of the fee, once per payment. It waits `hold_days` like any commission. Needs `payments`.
+- Platform staff can say who referred a business that signed up without the link (`affiliates.place.refer`), and see
+  every referred business (`affiliates.place.list`). Affiliates see how many businesses they brought.
+
+## Paying into wallets
+
+Where `wallet` is installed, a payout may go straight into the affiliate's wallet (`method: wallet`): out of the
+place's balance, or out of the platform's fees on a fee program. With `to_wallet` on, every commission goes in by
+itself once it may be paid. When it cannot (wallets not open yet, the wallet full, too little money to pay from),
+nothing changes and the commission stays owed.

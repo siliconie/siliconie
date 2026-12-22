@@ -99,14 +99,23 @@ class Referrals:
 
     def put(self, item: e.Referral) -> None:
         m.Referral.objects.update_or_create(container_id=item.container_id, buyer=item.buyer, defaults={
-            "id": item.id, "affiliate_id": item.affiliate_id, "at": item.at, "expires_at": item.expires_at})
+            "id": item.id, "affiliate_id": item.affiliate_id, "at": item.at, "expires_at": item.expires_at,
+            "subject": item.subject})
 
-    def count(self, affiliate_id: UUID) -> int:
-        return m.Referral.objects.filter(affiliate_id=affiliate_id).count()
+    def count(self, affiliate_id: UUID, subject: str = e.PERSON) -> int:
+        return m.Referral.objects.filter(affiliate_id=affiliate_id, subject=subject).count()
+
+    def places(self, place: UUID, affiliate: UUID | None, after: str | None, limit: int) -> list[e.Referral]:
+        rows = m.Referral.objects.filter(container_id=place, subject=e.PLACE)
+        if affiliate:
+            rows = rows.filter(affiliate_id=affiliate)
+        if after:
+            rows = rows.filter(id__gt=after)
+        return [_referral(r) for r in rows.order_by("id")[:limit]]
 
     def forget_buyer(self, buyer: UUID) -> list[e.Referral]:
-        rows = list(m.Referral.objects.filter(buyer=buyer))
-        m.Referral.objects.filter(buyer=buyer).delete()
+        rows = list(m.Referral.objects.filter(buyer=buyer, subject=e.PERSON))
+        m.Referral.objects.filter(buyer=buyer, subject=e.PERSON).delete()
         return [_referral(r) for r in rows]
 
 

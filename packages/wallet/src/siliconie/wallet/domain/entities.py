@@ -20,6 +20,7 @@ ACTIVE, FROZEN = "active", "frozen"
 TOP_UP, PAYMENT, REFUND = "top_up", "payment", "refund"  # what moved a wallet's money
 SENT, RECEIVED = "sent", "received"  # money sent to another person, or from one
 WITHDRAWAL, RETURNED = "withdrawal", "returned"  # money sent to a phone, or back from a withdrawal that failed
+EARNED = "earned"  # money a place or the platform paid in, such as an affiliate's commission
 
 WAITING, DONE, FAILED, KEPT = "waiting", "done", "failed", "kept"  # a top-up; kept: paid, but not in the wallet
 

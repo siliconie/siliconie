@@ -25,7 +25,8 @@ def _mine(a: Any) -> dict[str, Any]:
     return {**shapes.affiliate(a, staff=False),
             "place_name": containers.names([a.container_id]).get(a.container_id),
             "program": shapes.program(program),
-            "referrals": store().referrals.count(a.id), "totals": commissions.totals(a.id),
+            "referrals": store().referrals.count(a.id), "places": store().referrals.count(a.id, "place"),
+            "totals": commissions.totals(a.id),
             "payouts": payouts.of(a.id)}
 
 
@@ -84,7 +85,7 @@ def earnings(ctx: Context, data: ByPlace) -> dict[str, Any]:
     with refusals():
         item = members.mine(ctx, data.place)
     rows = sorted(store().commissions.of_affiliate(item.id), key=lambda c: c.created_at or 0, reverse=True)
-    return {"items": [shapes.commission(c, staff=False) for c in rows[:200]]}
+    return {"items": shapes.commissions(rows[:200], staff=False)}
 
 
 @dataclass

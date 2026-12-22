@@ -7,8 +7,8 @@ from uuid import UUID
 
 from siliconie.kernel import Context, Page, command, page_of, query
 
-from ..application import commissions, members, payouts, programs
-from ..application.ports import refusals
+from ..application import commissions, fees, members, payouts, programs
+from ..application.ports import refusals, store
 from . import shapes
 
 MANAGE = ["manage"]
@@ -35,6 +35,9 @@ class ProgramFields:
     open: bool | None = None  # anyone may join; else the place approves each person
     terms: str | None = None
     active: bool | None = None
+    on_fees: bool | None = None  # the platform's root only: earn on its fees from places people the code brought made
+    earn_days: int | None = None  # on fee programs: how long a referred place earns its affiliate (1 to 1825)
+    to_wallet: bool | None = None  # pay commissions into affiliates' wallets as soon as they may be paid
 
 
 @command("affiliates.program.set", permission=MANAGE_AFFILIATES, audiences=MANAGE)
@@ -84,8 +87,9 @@ class CommissionFilter(Page):
 
 @query("affiliates.commission.list", permission=MANAGE_AFFILIATES, audiences=MANAGE)
 def commission_list(ctx: Context, data: CommissionFilter) -> dict[str, Any]:
-    return page_of(ctx, lambda after, limit: commissions.listed(ctx, data.affiliate, data.status, after, limit),
-                   data, shapes.commission)
+    out = page_of(ctx, lambda after, limit: commissions.listed(ctx, data.affiliate, data.status, after, limit), data)
+    out["items"] = shapes.commissions(out["items"])
+    return out
 
 
 @dataclass
@@ -105,7 +109,7 @@ def commission_reject(ctx: Context, data: Reject) -> dict[str, Any]:
 class Pay:
     affiliate: UUID
     currency: str
-    method: str  # cash, bank, mobile_money or other
+    method: str  # cash, bank, mobile_money, wallet (paid into their wallet now) or other
     reference: str = ""
     note: str = ""
 
@@ -130,5 +134,33 @@ def payout_list(ctx: Context, data: PayoutFilter) -> dict[str, Any]:
                    shapes.payout)
 
 
+@dataclass
+class PlaceFilter(Page):
+    affiliate: UUID | None = None
+
+
+@query("affiliates.place.list", permission=MANAGE_AFFILIATES, audiences=MANAGE)
+def place_list(ctx: Context, data: PlaceFilter) -> dict[str, Any]:
+    """On the platform's fee program: the places (businesses) affiliates referred, and until when they earn."""
+    out = page_of(ctx, lambda after, limit: store().referrals.places(ctx.container.id, data.affiliate, after,
+                                                                    limit), data)
+    out["items"] = shapes.referred_places(out["items"])
+    return out
+
+
+@dataclass
+class Refer:
+    place: UUID  # a place directly under the platform
+    code: str  # the affiliate's code
+
+
+@command("affiliates.place.refer", permission=MANAGE_AFFILIATES, audiences=MANAGE)
+def place_refer(ctx: Context, data: Refer) -> dict[str, Any]:
+    """On the platform's fee program: say which affiliate referred a place, such as one that signed up without the
+    link. It earns them from now on, for the program's earn_days, instead of whoever referred it before."""
+    with refusals():
+        return shapes.referred_places([fees.refer(ctx, data.place, data.code)])[0]
+
+
 OPERATIONS = [program_show, program_set, affiliate_list, affiliate_decide, commission_list, commission_reject,
-              payout_record, payout_list]
+              payout_record, payout_list, place_list, place_refer]

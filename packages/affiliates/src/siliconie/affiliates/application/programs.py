@@ -8,9 +8,17 @@ from siliconie.kernel import Context, new_id
 
 from ..domain import entities as e
 from ..domain import rules
+from ..domain.errors import Rejected
 from .ports import now, require_entitled, store
 
-FIELDS = ("percent", "window_days", "hold_days", "open", "terms", "active")
+FIELDS = ("percent", "window_days", "hold_days", "open", "terms", "active", "on_fees", "earn_days", "to_wallet")
+
+
+def _platform() -> UUID | None:
+    from siliconie.container.interface import api as containers
+
+    found = containers.root()
+    return found.id if found is not None else None
 
 
 def of(place: UUID) -> e.Program | None:
@@ -35,6 +43,14 @@ def put(ctx: Context, given: dict[str, Any]) -> e.Program:
         item.active = bool(given["active"])
     if "terms" in given:
         item.terms = str(given["terms"] or "").strip()[:4000]
+    if "on_fees" in given:
+        if given["on_fees"] and ctx.container.id != _platform():
+            raise Rejected("on_fees", "fees_only_at_root")
+        item.on_fees = bool(given["on_fees"])
+    if "earn_days" in given:
+        item.earn_days = rules.days(given["earn_days"], "earn_days", 1, 1825)
+    if "to_wallet" in given:
+        item.to_wallet = bool(given["to_wallet"])
     item.updated_at = now()
     if found:
         s.programs.save(item)

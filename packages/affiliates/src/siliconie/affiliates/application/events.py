@@ -35,4 +35,13 @@ class PayoutRecorded:
     currency: str
 
 
-EVENTS = [AffiliateJoined, CommissionEarned, PayoutRecorded]
+@event("affiliates.place.referred")
+class PlaceReferred:
+    """A place directly under the platform was referred to its fee program by ``affiliate``."""
+
+    affiliate: UUID
+    container: UUID
+    place: UUID
+
+
+EVENTS = [AffiliateJoined, CommissionEarned, PayoutRecorded, PlaceReferred]

@@ -67,6 +67,11 @@ def referral_until(program: e.Program, at: datetime) -> datetime:
     return at + timedelta(days=program.window_days)
 
 
+def earns_until(program: e.Program, at: datetime) -> datetime:
+    """How long a place referred to a fee program earns its affiliate."""
+    return at + timedelta(days=program.earn_days)
+
+
 def owed_now(order_total: Decimal, refunded: Decimal, cancelled: bool, first: Decimal) -> Decimal:
     """What the order's commissions should come to now: nothing once it is called off, else the share of the first
     commission that refunds left."""

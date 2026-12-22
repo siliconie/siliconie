@@ -16,6 +16,9 @@ class Program(models.Model):
     active = models.BooleanField(default=True)
     created_at = models.DateTimeField(null=True)
     updated_at = models.DateTimeField(null=True)
+    on_fees = models.BooleanField(default=False)
+    earn_days = models.PositiveIntegerField(default=365)
+    to_wallet = models.BooleanField(default=False)
 
     class Meta:
         db_table = "affiliates_program"
@@ -47,6 +50,7 @@ class Referral(models.Model):
     affiliate_id = models.UUIDField(db_index=True)
     at = models.DateTimeField()
     expires_at = models.DateTimeField()
+    subject = models.CharField(max_length=8, default="person")
 
     class Meta:
         db_table = "affiliates_referral"
@@ -71,6 +75,8 @@ class Commission(models.Model):
     payout_id = models.UUIDField(null=True, blank=True)
     created_at = models.DateTimeField(null=True)
     decided_at = models.DateTimeField(null=True, blank=True)
+    source = models.CharField(max_length=8, default="order")
+    business = models.UUIDField(null=True, blank=True, db_index=True)
 
     class Meta:
         db_table = "affiliates_commission"
