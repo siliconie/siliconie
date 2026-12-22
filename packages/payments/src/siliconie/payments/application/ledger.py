@@ -223,6 +223,16 @@ def let_go(ctx: Context, name: str, currency: str, amount: Decimal, tag: str) ->
     post(ctx, f"let_go:{name}:{tag}", g.LET_GO, currency, lines, place=place, memo=f"Let go: {name}"[:200])
 
 
+def put_aside(ctx: Context, name: str, currency: str, amount: Decimal, tag: str) -> None:
+    """Take ``amount`` of the place's balance into the escrow ``name``, once per ``tag``: the opposite of
+    ``let_go``, such as money a payout gave back."""
+    if amount <= g.ZERO:
+        return
+    place = ctx.container.id
+    lines = [(held(place, currency), -amount), (_escrow(place, name, currency), amount)]
+    post(ctx, f"put_aside:{name}:{tag}", g.SET_ASIDE, currency, lines, place=place, memo=f"Put aside: {name}"[:200])
+
+
 def move_aside(ctx: Context, source: str, target: str, currency: str, amount: Decimal, tag: str) -> None:
     """Move ``amount`` from one of the place's escrows to another, once per ``tag``."""
     if amount <= g.ZERO:

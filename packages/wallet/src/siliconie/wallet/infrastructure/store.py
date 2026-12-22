@@ -82,6 +82,10 @@ class TopUps(_Table):
         return found or e.ZERO
 
 
+class Withdrawals(_Table):
+    model, entity = m.Withdrawal, e.Withdrawal
+
+
 class People:
     def export(self, person: UUID) -> dict[str, Any] | None:
         def at(value: datetime | None) -> str | None:
@@ -90,7 +94,9 @@ class People:
         found = [{"wallet": str(w.id), "currency": w.currency, "status": w.status, "movements": [
             {"kind": x.kind, "amount": str(x.amount), "balance": str(x.balance), "description": x.description,
              "at": at(x.created_at)} for x in w.movements.order_by("id")], "top_ups": [
-            {"amount": str(t.amount), "status": t.status, "at": at(t.created_at)} for t in w.topups.order_by("id")]}
+            {"amount": str(t.amount), "status": t.status, "at": at(t.created_at)} for t in w.topups.order_by("id")],
+            "withdrawals": [{"amount": str(x.amount), "phone": x.phone, "status": x.status, "at": at(x.created_at)}
+                            for x in w.withdrawals.order_by("id")]}
             for w in m.Wallet.objects.filter(person_id=person).order_by("currency")]
         return {"wallets": found} if found else None
 
@@ -101,4 +107,5 @@ class DjangoStore(Store):
         self.wallets = Wallets()
         self.movements = Movements()
         self.topups = TopUps()
+        self.withdrawals = Withdrawals()
         self.people = People()

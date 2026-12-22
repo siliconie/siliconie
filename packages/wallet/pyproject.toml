@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-wallet"
-version = "0.1.0"
-description = "Money a person keeps on the platform: topped up by mobile money, spent wherever payments take it."
+version = "0.1.1"
+description = "Money a person keeps on the platform: topped up by phone, spent, sent to others and withdrawn to a phone."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]

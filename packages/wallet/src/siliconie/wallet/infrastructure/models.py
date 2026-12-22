@@ -29,6 +29,7 @@ class Movement(models.Model):
     place_id = models.UUIDField(null=True, blank=True)
     description = models.CharField(max_length=200, blank=True, default="")
     created_at = models.DateTimeField(null=True)
+    other_person_id = models.UUIDField(null=True, blank=True)
 
     class Meta:
         db_table = "wallet_movement"
@@ -49,3 +50,21 @@ class TopUp(models.Model):
     class Meta:
         db_table = "wallet_topup"
         indexes = [models.Index(fields=["wallet", "status"], name="wallet_topup_waiting")]
+
+
+class Withdrawal(models.Model):
+    id = models.UUIDField(primary_key=True, editable=False)
+    wallet = models.ForeignKey(Wallet, on_delete=models.PROTECT, related_name="withdrawals", db_index=False)
+    amount = money()
+    phone = models.CharField(max_length=32)
+    network = models.CharField(max_length=30, blank=True, default="")
+    status = models.CharField(max_length=10)
+    payment_id = models.UUIDField(null=True, blank=True)
+    received = money(default=0)
+    failure = models.CharField(max_length=300, blank=True, default="")
+    created_at = models.DateTimeField(null=True)
+    updated_at = models.DateTimeField(null=True)
+
+    class Meta:
+        db_table = "wallet_withdrawal"
+        indexes = [models.Index(fields=["wallet", "id"], name="wallet_withdrawal_wallet")]

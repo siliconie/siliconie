@@ -1,15 +1,20 @@
-"""Wallets: topping one up by mobile money, paying from it and getting money back into it.
+"""Wallets: topping one up by mobile money, paying from it, getting money back into it, sending it to another person
+and withdrawing it to a phone.
 
 The money is in payments' ledger, in the wallet's own escrow, held by the platform's root place: a top-up is a charge
 in the root place whose money payments sets aside into that escrow; a payment from the wallet is a charge of the
 place paid, by the ``wallet`` method, which payments takes from the escrow into the place's balance; a refund goes
-back into it. So the platform must hold the money of the root place, and of every place a wallet pays."""
+back into it. So the platform must hold the money of the root place, and of every place a wallet pays. Money sent to another person moves from one wallet's escrow to the other's;
+a withdrawal lets the money go from the escrow into the root place's balance, and pays it out from there to the
+person's phone. If that payout fails, payments gives the money back to the balance, and it goes back into the
+escrow."""
 from __future__ import annotations
 
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from siliconie.identity.interface import api as identity
 from siliconie.kernel import Context, NotEntitled, new_id, on
 from siliconie.kernel.isolation import system_context
 from siliconie.payments.interface import api as payments
@@ -17,11 +22,13 @@ from siliconie.payments.interface import api as payments
 from ..domain import entities as e
 from ..domain import rules
 from ..domain.errors import Refused
-from .events import Moved, TopUpSettled
+from .events import Moved, TopUpSettled, WithdrawalSettled
 from .ports import as_uuid, entitled, now, store
 
 PURPOSE = "wallet.top_up"
+WITHDRAW = "wallet.withdrawal"
 MOST = "wallet.most_balance"
+MOST_SEND = "wallet.most_send"
 OVER = ("failed", "expired")
 
 
@@ -96,13 +103,105 @@ def freeze(wallet_id: Any, frozen: bool, reason: str) -> e.Wallet:
 
 
 def _moved(ctx: Context, w: e.Wallet, kind: str, amount: Decimal, after: Decimal, payment: UUID,
-           place: UUID | None, description: str) -> e.Movement:
+           place: UUID | None, description: str, other: UUID | None = None, note: str = "") -> e.Movement:
     m = e.Movement(id=new_id(), wallet_id=w.id, kind=kind, amount=amount, balance=after, payment_id=payment,
-                   place_id=place, description=description[:200], created_at=now())
+                   place_id=place, description=description[:200], created_at=now(), other_person_id=other)
     store().movements.add(m)
     ctx.emit(Moved(wallet=w.id, person=w.person_id, kind=kind, amount=str(amount), balance=str(after),
-                   currency=w.currency, place=place))
+                   currency=w.currency, place=place, other_person=other, note=note))
     return m
+
+
+def _open_at_root(ctx: Context, operation: str) -> Any:
+    """Work in the platform's root place, where wallets keep their money: refused until the platform holds it."""
+    root = ctx.container.root
+    if not payments.in_custody(root):
+        raise Refused("wallet_not_ready")
+    return system_context(root)
+
+
+# -- sending money to another person ---------------------------------------------------------------------------------
+def recipient(ctx: Context, to: str) -> UUID:
+    """The person ``to`` names (their phone number, email address or @handle), who can be sent money."""
+    found = identity.person_with(to)
+    summary = identity.actor(found) if found is not None else None
+    if summary is None or not summary.active:
+        raise Refused("no_such_recipient")
+    if found == ctx.actor.id:
+        raise Refused("not_to_yourself")
+    return found
+
+
+def send(ctx: Context, to: str, currency: Any, value: Any, note: Any, operation: str) -> dict[str, Any]:
+    """Send money from the person's wallet to another person's, at once. Answers the movement in the sender's
+    wallet, and who got it."""
+    code, amount, text = rules.currency(currency), rules.amount(value), rules.note(note)
+    other = recipient(ctx, to)
+    with _open_at_root(ctx, operation) as there:
+        if not entitled(there, operation):
+            raise NotEntitled()
+        mine_found = store().wallets.of(ctx.actor.id, code)
+        made = e.Wallet(id=new_id(), person_id=other, currency=code, created_at=now(), updated_at=now())
+        theirs_found = store().wallets.ensure(other, code, made)
+        # Lock both wallets, always in the same order, so two people sending to each other cannot wait forever.
+        ids = sorted({x.id for x in (mine_found, theirs_found) if x is not None}, key=str)
+        locked = {i: store().wallets.locked(i) for i in ids}
+        w = locked.get(mine_found.id) if mine_found is not None else None
+        theirs = locked[theirs_found.id]
+        have = balance(w) if w is not None else e.ZERO
+        rules.may_send(w, have, amount, Decimal(str(there.settings(MOST_SEND) or 0)))
+        theirs_have = balance(theirs)
+        rules.may_receive(theirs, theirs_have, _waiting(there, theirs), amount,
+                          Decimal(str(there.settings(MOST) or 0)))
+        transfer = new_id()
+        payments.move_aside(there, e.escrow(w.id), e.escrow(theirs.id), code, amount, f"wallet.send:{transfer}")
+        names = identity.actors([ctx.actor.id, other])
+        to_name = names[other].display_name if other in names else ""
+        from_name = names[ctx.actor.id].display_name if ctx.actor.id in names else ""
+        sent = _moved(there, w, e.SENT, -amount, have - amount, transfer, None, text or f"To {to_name}".strip(),
+                      other, text)
+        _moved(there, theirs, e.RECEIVED, amount, theirs_have + amount, new_id(), None,
+               text or f"From {from_name}".strip(), ctx.actor.id, text)
+    return {"movement": sent, "person": other, "name": to_name}
+
+
+# -- withdrawing to a phone ------------------------------------------------------------------------------------------
+def withdraw(ctx: Context, currency: Any, value: Any, phone: str, network: str, operation: str) -> e.Withdrawal:
+    """Send money from the person's wallet to a phone they proved is theirs. It leaves the wallet now; if the
+    payout fails it comes back."""
+    code, amount = rules.currency(currency), rules.amount(value)
+    to = rules.own_phone(phone, identity.verified_phones(ctx.actor.id))
+    if to is None:
+        raise Refused("not_your_phone")
+    with _open_at_root(ctx, operation) as there:
+        if not entitled(there, operation):
+            raise NotEntitled()
+        found = store().wallets.of(ctx.actor.id, code)
+        w = store().wallets.locked(found.id) if found is not None else None
+        have = balance(w) if w is not None else e.ZERO
+        rules.may_send(w, have, amount, Decimal(str(there.settings(MOST_SEND) or 0)))
+        out = e.Withdrawal(id=new_id(), wallet_id=w.id, amount=amount, phone=to, network=network or "",
+                           created_at=now(), updated_at=now())
+        store().withdrawals.add(out)
+        _moved(there, w, e.WITHDRAWAL, -amount, have - amount, out.id, None, f"To {to}")
+        payments.let_go(there, e.escrow(w.id), code, amount, f"wallet.withdraw:{out.id}")
+        paid = payments.pay_out(there, amount, to, purpose=WITHDRAW, reference=str(out.id), network=network or "",
+                                currency=code, description="Wallet withdrawal", person=ctx.actor.id)
+        out = store().withdrawals.locked(out.id)  # a payout refused at once has settled it already
+        out.payment_id = UUID(str(paid["id"]))
+        if out.status == e.WAITING:
+            out.received = Decimal(str(paid["amount"]))
+        out.updated_at = now()
+        store().withdrawals.save(out)
+    return out
+
+
+def withdrawal_of_mine(ctx: Context, withdrawal_id: Any) -> e.Withdrawal:
+    found = store().withdrawals.get(as_uuid(withdrawal_id, "no_such_withdrawal"))
+    if found is None:
+        raise Refused("no_such_withdrawal")
+    of_mine(ctx, found.wallet_id)
+    return found
 
 
 # -- the wallet as a way of paying (``infrastructure.provider``) --------------------------------------------------
@@ -127,6 +226,52 @@ def give_back(ctx: Context, refund_id: UUID, charge_id: UUID, amount: Decimal, d
         raise Refused("no_such_wallet_payment")
     w = store().wallets.locked(paid.wallet_id)
     _moved(ctx, w, e.REFUND, amount, balance(w), refund_id, ctx.container.id, description or "Refund")
+
+
+# -- what became of a withdrawal -------------------------------------------------------------------------------------
+def _withdrawal(event: Any) -> e.Withdrawal | None:
+    if event.purpose != WITHDRAW or event.kind != "payout":
+        return None
+    try:
+        return store().withdrawals.get(UUID(event.reference))
+    except ValueError:
+        return None
+
+
+@on("payments.payment.succeeded")
+def withdrawal_succeeded(ctx: Context, event: Any) -> None:
+    found = _withdrawal(event)
+    if found is None:
+        return
+    with system_context(event.container) as there:
+        out = store().withdrawals.locked(found.id)
+        if out.status != e.WAITING:
+            return
+        out.status, out.received, out.updated_at = e.DONE, Decimal(event.amount), now()
+        store().withdrawals.save(out)
+        w = store().wallets.get(out.wallet_id)
+        there.emit(WithdrawalSettled(withdrawal=out.id, wallet=w.id, person=w.person_id, amount=str(out.amount),
+                                     received=str(out.received), currency=w.currency, status=out.status))
+
+
+@on("payments.payment.failed")
+def withdrawal_failed(ctx: Context, event: Any) -> None:
+    """Payments gave the money back to the root place's balance: put it back in the wallet."""
+    found = _withdrawal(event)
+    if found is None:
+        return
+    with system_context(event.container) as there:
+        w = store().wallets.locked(found.wallet_id)
+        out = store().withdrawals.locked(found.id)
+        if out.status != e.WAITING:
+            return
+        payments.put_aside(there, e.escrow(w.id), w.currency, out.amount, f"wallet.withdraw:{out.id}")
+        detail = (payments.payment(there, event.payment) or {}).get("detail") or ""
+        out.status, out.failure, out.received, out.updated_at = e.FAILED, str(detail)[:300], e.ZERO, now()
+        store().withdrawals.save(out)
+        _moved(there, w, e.RETURNED, out.amount, balance(w), event.payment, None, "Withdrawal did not go through")
+        there.emit(WithdrawalSettled(withdrawal=out.id, wallet=w.id, person=w.person_id, amount=str(out.amount),
+                                     received="0.00", currency=w.currency, status=out.status))
 
 
 # -- what became of a top-up -----------------------------------------------------------------------------------------
@@ -185,4 +330,4 @@ def account_closed(ctx: Context, event: Any) -> None:
         freeze(w.id, True, "The account was closed.")
 
 
-LISTENERS = [payment_succeeded, payment_failed, account_closed]
+LISTENERS = [payment_succeeded, payment_failed, withdrawal_succeeded, withdrawal_failed, account_closed]

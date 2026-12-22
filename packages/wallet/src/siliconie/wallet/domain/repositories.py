@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Any, Protocol
 from uuid import UUID
 
-from .entities import Movement, TopUp, Wallet
+from .entities import Movement, TopUp, Wallet, Withdrawal
 
 
 class Wallets(Protocol):
@@ -45,6 +45,16 @@ class TopUps(Protocol):
     def waiting(self, wallet_id: UUID) -> list[TopUp]: ...
 
     def waiting_total(self, wallet_id: UUID) -> Decimal: ...
+
+
+class Withdrawals(Protocol):
+    def get(self, withdrawal_id: UUID) -> Withdrawal | None: ...
+
+    def locked(self, withdrawal_id: UUID) -> Withdrawal | None: ...
+
+    def add(self, w: Withdrawal) -> None: ...
+
+    def save(self, w: Withdrawal) -> None: ...
 
 
 class People(Protocol):

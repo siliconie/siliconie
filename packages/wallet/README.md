@@ -21,10 +21,22 @@ the money moves at once, or the payment fails because the wallet is short.
   `"method": "wallet"` and no phone, signed in. The wallet is locked while a payment is written, so two payments at
   the same moment can never spend the same money; the payments ledger refuses an overdraft as well.
 - **Refunds** of a wallet payment go back into the wallet, and the person is told.
-- **Reading.** `wallet.list` (balances), `wallet.statement` (newest first, with where the money was spent).
+- **Reading.** `wallet.list` (balances), `wallet.statement` (newest first, with where the money was spent and who
+  it was sent to or came from). Kinds: `top_up`, `payment`, `refund`, `sent`, `received`, `withdrawal`, `returned`.
 - **Staff.** `wallet.platform.wallets` and `wallet.platform.statement` for support; `wallet.platform.freeze` and
   `.unfreeze` (super administrator). A frozen wallet cannot top up or pay; refunds still come back.
-- **No withdrawals** to a phone in this version.
+- **Sending to another person.** `wallet.send` (`to`: their phone number such as +255712345678, email address or
+  `@handle`; an `amount`, a `currency`, an optional `note`) moves the money from one wallet's escrow to the other's at
+  once. Only proved phone numbers and email addresses count. `wallet.send.check` answers whose name `to` reaches, to
+  make sure first. The receiver is told, with the note. Neither wallet may be frozen; the receiver's wallet may not
+  go over `wallet.most_balance`; one send is at most `wallet.most_send` (1,000,000 by default; 0: no limit). The
+  two wallets are locked in the same order every time, so two people sending to each other at once cannot block.
+- **Withdrawing to a phone.** `wallet.withdrawal.start` (an `amount`, a `currency`, the `phone`) pays out to a phone
+  number the person proved is theirs, and to no other: someone who took over an account cannot send its money to
+  their own phone. The money leaves the wallet at once and goes out as a payout of the root place, purpose
+  `wallet.withdrawal`, so the platform's payout provider and float must be set up; the payout fee, if any, comes off
+  what the phone gets. If the payout fails, the money comes back into the wallet and the person is told.
+  `wallet.withdrawal.show` follows it. At most `wallet.most_send` at once.
 - **Personal data.** A person's export has their wallets, movements and top-ups. A wallet holds money, so it is never
   erased: when the account closes the wallet is frozen, for staff to settle with the person.
 
@@ -33,5 +45,7 @@ before wallets open for real money.
 
 ## Errors
 
-`wallet_not_ready`, `wallet_over_limit`, `wallet_frozen`, `no_such_wallet`, `no_such_top_up`; a wallet payment that
+`wallet_not_ready`, `wallet_over_limit`, `wallet_frozen`, `no_such_wallet`, `no_such_top_up`, `no_such_withdrawal`,
+`no_such_recipient`, `not_to_yourself`, `not_your_phone`, `wallet_send_over_limit`, `wallet_recipient_frozen`,
+`wallet_recipient_over_limit`; a wallet payment that
 cannot go fails with the detail `wallet_none`, `wallet_short` or `wallet_frozen`.

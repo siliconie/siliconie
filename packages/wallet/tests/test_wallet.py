@@ -24,6 +24,7 @@ from siliconie.wallet.domain import rules
 from siliconie.wallet.domain.errors import Rejected
 from siliconie.wallet.infrastructure.provider import WalletProvider
 from siliconie.wallet.models import Movement
+from siliconie.identity.models import Identifier
 from support import WalletTestCase
 
 D = Decimal
@@ -36,9 +37,15 @@ class Till(Provider):
     label = "Till"
     methods = ("mobile_money",)
     refunds = True
+    payouts = True
 
     def __init__(self):
         self.answer, self.charges = "succeeded", []
+        self.payout_answer, self.sent = "succeeded", []
+
+    def pay_out(self, ctx, payout):
+        self.sent.append(payout)
+        return Started(provider_ref=f"p-{payout.id[:8]}", status=self.payout_answer)
 
     def collect(self, ctx, charge):
         self.charges.append(charge)
@@ -249,6 +256,132 @@ class Personal(Base):
             account_closed(ctx, type("Closed", (), {"person": self.asha.id})())
         self.assertEqual(self.mine("wallet.list")["items"][0]["status"], "frozen")
         self.assertEqual(Movement.objects.count(), 1)
+
+
+class Sending(Base):
+    def setUp(self):
+        super().setUp()
+        self.baraka, self.baraka_token = self.person("Baraka")
+        now = timezone.now()
+        Identifier.objects.create(person_id=self.baraka.id, kind="phone", value="+255754222333", verified_at=now,
+                                  created_at=now)
+        Identifier.objects.create(person_id=self.asha.id, kind="phone", value="+255754000111", verified_at=now,
+                                  created_at=now)
+
+    def send(self, amount, to="+255754222333", token=None, **extra):
+        return self.mine("wallet.send", {"to": to, "amount": amount, **extra}, token=token)
+
+    def statement(self, token=None):
+        w = self.mine("wallet.list", token=token)["items"][0]["id"]
+        return [(m["kind"], m["amount"], m["balance"]) for m in self.mine("wallet.statement", {"wallet": w},
+                                                                          token=token)["items"]]
+
+    def test_money_sent_to_a_phone_number_is_in_their_wallet_at_once(self):
+        self.top_up("10000")
+        found = self.mine("wallet.send.check", {"to": "+255754222333"})
+        self.assertEqual((found["person"], found["name"]), (str(self.baraka.id), "Baraka"))
+        out = self.send("2500", note="Lunch")
+        self.assertEqual(out["name"], "Baraka")
+        self.assertEqual(self.balance(), D("7500"))
+        self.assertEqual(self.balance(self.baraka_token), D("2500"))
+        self.assertEqual(self.statement()[0], ("sent", "-2500.00", "7500.00"))
+        self.assertEqual(self.statement(self.baraka_token), [("received", "2500.00", "2500.00")])
+        self.assertIn("Asha sent you 2,500.00 TZS", self.inbox(self.baraka_token))
+        self.assertTrue(books.check()["balanced"])
+
+    def test_by_email_or_handle_too(self):
+        self.top_up("1000")
+        email = Identifier.objects.get(person_id=self.baraka.id, kind="email").value
+        self.send("100", to=email)
+        self.assertEqual(self.balance(self.baraka_token), D("100"))
+
+    def test_what_cannot_be_sent(self):
+        self.top_up("1000")
+        for to, code in (("+255799999999", "no_such_recipient"), ("+255754000111", "not_to_yourself")):
+            with self.assertRaises(NotFound if code.startswith("no_such") else Conflict) as caught:
+                self.send("100", to=to)
+            self.assertEqual(caught.exception.code, code)
+        with self.assertRaises(Conflict) as caught:
+            self.send("1000.01")
+        self.assertEqual(caught.exception.code, "wallet_short")
+        with self.assertRaises(Conflict) as caught:
+            self.send("100", token=self.baraka_token, to="+255754000111")  # Baraka has no wallet money
+        self.assertEqual(caught.exception.code, "wallet_none")
+        with self.assertRaises(Invalid):
+            self.send("100", note="x" * 141)
+        self.assertEqual(self.balance(), D("1000"))
+
+    def test_frozen_wallets_neither_send_nor_receive_and_a_limit_holds(self):
+        self.top_up("5000")
+        self.send("100")
+        theirs = store().wallets.of(self.baraka.id, "TZS")
+        wallets.freeze(theirs.id, True, "Checking")
+        with self.assertRaises(Conflict) as caught:
+            self.send("100")
+        self.assertEqual(caught.exception.code, "wallet_recipient_frozen")
+        wallets.freeze(theirs.id, False, "")
+        self.as_system("kernel.settings.set", {"key": "wallet.most_send", "value": 1000})
+        with self.assertRaises(Conflict) as caught:
+            self.send("1000.01")
+        self.assertEqual(caught.exception.code, "wallet_send_over_limit")
+        mine = store().wallets.of(self.asha.id, "TZS")
+        wallets.freeze(mine.id, True, "Checking")
+        with self.assertRaises(Conflict) as caught:
+            self.send("100")
+        self.assertEqual(caught.exception.code, "wallet_frozen")
+
+    def test_nothing_moves_until_the_platform_holds_money(self):
+        self.top_up("1000")
+        self.custody(self.root.id, False)
+        with self.assertRaises(Conflict) as caught:
+            self.send("100")
+        self.assertEqual(caught.exception.code, "wallet_not_ready")
+
+
+class Withdrawing(Sending):
+    def withdraw(self, amount, phone="0754000111", token=None):
+        return self.mine("wallet.withdrawal.start", {"amount": amount, "phone": phone}, token=token)
+
+    def test_a_withdrawal_goes_to_my_phone(self):
+        self.top_up("10000")
+        out = self.withdraw("4000")
+        self.assertEqual(self.mine("wallet.withdrawal.show", {"id": out["id"]})["status"], "done")
+        self.assertEqual(self.till.sent[0].account, "+255754000111")
+        self.assertEqual(self.till.sent[0].amount, D("4000"))
+        self.assertEqual(self.balance(), D("6000"))
+        self.assertEqual(self.statement()[0], ("withdrawal", "-4000.00", "6000.00"))
+        self.assertIn("4,000.00 TZS was sent to your phone", self.inbox())
+        self.assertEqual(self.held(self.root.id), D("0"))
+        self.assertTrue(books.check()["balanced"])
+
+    def test_a_failed_withdrawal_comes_back(self):
+        self.top_up("10000")
+        self.till.payout_answer = "failed"
+        out = self.withdraw("4000")
+        self.assertEqual(self.mine("wallet.withdrawal.show", {"id": out["id"]})["status"], "failed")
+        self.assertEqual(self.balance(), D("10000"))
+        self.assertEqual([k for k, _a, _b in self.statement()], ["returned", "withdrawal", "top_up"])
+        self.assertIn("Your withdrawal of 4,000.00 TZS did not go through; the money is back in your wallet",
+                      self.inbox())
+        self.assertEqual(self.held(self.root.id), D("0"))
+        self.assertTrue(books.check()["balanced"])
+
+    def test_only_to_my_own_phone_and_only_what_I_have(self):
+        self.top_up("1000")
+        with self.assertRaises(Conflict) as caught:
+            self.withdraw("100", phone="0754222333")  # Baraka's
+        self.assertEqual(caught.exception.code, "not_your_phone")
+        with self.assertRaises(Conflict) as caught:
+            self.withdraw("1000.01")
+        self.assertEqual(caught.exception.code, "wallet_short")
+        self.assertEqual(self.till.sent, [])
+        self.assertEqual(self.balance(), D("1000"))
+
+    def test_someone_else_cannot_follow_my_withdrawal(self):
+        self.top_up("1000")
+        out = self.withdraw("100")
+        with self.assertRaises(NotFound):
+            self.mine("wallet.withdrawal.show", {"id": out["id"]}, token=self.baraka_token)
 
 
 class AtOnce(TransactionTestCase):

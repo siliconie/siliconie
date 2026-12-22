@@ -1,4 +1,5 @@
-"""A person's own wallets, at the platform's root (``member``): what is in them, what moved them, and topping up.
+"""A person's own wallets, at the platform's root (``member``): what is in them, what moved them, topping up,
+sending money to another person and withdrawing it to a phone.
 
 Paying from a wallet is not an operation here: wherever payments are taken, such as an invoice or an order, choose
 the method ``wallet``."""
@@ -9,6 +10,7 @@ from typing import Any
 from uuid import UUID
 
 from siliconie.container.interface import api as containers
+from siliconie.identity.interface import api as identity
 from siliconie.kernel import Context, Limit, Page, command, page_of, query
 
 from ..application import wallets
@@ -20,6 +22,10 @@ USE = "wallet.use"
 PERMISSIONS = [USE]
 TOP_UP = "wallet.top_up.start"
 TOP_UP_LIMIT = (Limit(10, 60, per="actor"), Limit(60, 3600, per="actor"))
+SEND = "wallet.send"
+WITHDRAW = "wallet.withdrawal.start"
+MOVE_LIMIT = (Limit(10, 60, per="actor"), Limit(60, 3600, per="actor"))
+LOOKUP_LIMIT = (Limit(20, 60, per="actor"), Limit(200, 86400, per="actor"))
 
 
 @query("wallet.list", permission=USE, audiences=MEMBER)
@@ -71,4 +77,58 @@ def top_up_show(ctx: Context, data: One) -> dict[str, Any]:
         return shapes.top_up(wallets.top_up_of_mine(ctx, data.id))
 
 
-OPERATIONS = [wallet_list, statement, top_up, top_up_show]
+@dataclass
+class Recipient:
+    to: str  # their phone number (+255712345678), email address or @handle
+
+
+@query("wallet.send.check", permission=USE, audiences=MEMBER, limits=LOOKUP_LIMIT)
+def send_check(ctx: Context, data: Recipient) -> dict[str, Any]:
+    """Who money sent to ``to`` would reach, by the name they show, to make sure before sending."""
+    with refusals():
+        found = wallets.recipient(ctx, data.to)
+    summary = identity.actor(found)
+    return {"person": found, "name": summary.display_name if summary else "",
+            "handle": summary.handle if summary else None}
+
+
+@dataclass
+class Send:
+    to: str  # their phone number, email address or @handle
+    amount: str
+    currency: str = "TZS"
+    note: str = ""
+
+
+@command(SEND, permission=USE, audiences=MEMBER, limits=MOVE_LIMIT)
+def send(ctx: Context, data: Send) -> dict[str, Any]:
+    """Send money from your wallet to another person's, at once. They are told."""
+    with refusals():
+        out = wallets.send(ctx, data.to, data.currency, data.amount, data.note, SEND)
+    return {"movement": shapes.movement(out["movement"]), "person": out["person"], "name": out["name"]}
+
+
+@dataclass
+class Withdraw:
+    amount: str
+    phone: str  # one you proved is yours
+    currency: str = "TZS"
+    network: str = ""
+
+
+@command(WITHDRAW, permission=USE, audiences=MEMBER, limits=MOVE_LIMIT)
+def withdraw(ctx: Context, data: Withdraw) -> dict[str, Any]:
+    """Send money from your wallet to your phone. It leaves the wallet now, and comes back if the payout fails:
+    follow it with ``wallet.withdrawal.show``. The payout fee, if any, comes off what the phone gets."""
+    with refusals():
+        return shapes.withdrawal(wallets.withdraw(ctx, data.currency, data.amount, data.phone, data.network,
+                                                  WITHDRAW))
+
+
+@query("wallet.withdrawal.show", permission=USE, audiences=MEMBER)
+def withdrawal_show(ctx: Context, data: One) -> dict[str, Any]:
+    with refusals():
+        return shapes.withdrawal(wallets.withdrawal_of_mine(ctx, data.id))
+
+
+OPERATIONS = [wallet_list, statement, top_up, top_up_show, send_check, send, withdraw, withdrawal_show]

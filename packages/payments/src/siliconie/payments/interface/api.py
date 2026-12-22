@@ -101,6 +101,15 @@ def let_go(ctx: Context, name: str, currency: str, amount: Any, tag: str) -> Non
     ledger.let_go(ctx, name, currency, Decimal(str(amount)), tag)
 
 
+def put_aside(ctx: Context, name: str, currency: str, amount: Any, tag: str) -> None:
+    """Take part of the place's balance into the escrow ``name``, once per ``tag``: the opposite of ``let_go``."""
+    from decimal import Decimal
+
+    from ..application import ledger
+
+    ledger.put_aside(ctx, name, currency, Decimal(str(amount)), tag)
+
+
 def move_aside(ctx: Context, source: str, target: str, currency: str, amount: Any, tag: str) -> None:
     """Move money between two of the place's escrows, once per ``tag``."""
     from decimal import Decimal

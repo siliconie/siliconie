@@ -88,6 +88,25 @@ def update_represented(actor_id: UUID, **changes: Any) -> ActorSummary:
     return _represented(found, profiles.handle_of(REPRESENTED, found.id))
 
 
+def person_with(identifier: str) -> UUID | None:
+    """The person who proved they hold an email address or phone number (international, such as +255712345678),
+    or holds a handle such as ``@asha``; None when nobody does. For sending someone something: never say which
+    identifiers a person has."""
+    from ..domain.identifiers import normalise
+    from ..domain.errors import Rejected
+
+    text = (identifier or "").strip()
+    if text.startswith("@"):
+        held = profiles.owner_of(text[1:])
+        return held[1] if held and held[0] == PERSON else None
+    try:
+        _kind, value = normalise(text)
+    except Rejected:
+        return None
+    found = store().identifiers.find(value, verified=True)
+    return found.person_id if found else None
+
+
 def verified_emails(person_id: UUID) -> list[str]:
     """The email addresses a person has proved they hold, for matching an invitation sent to one. Never show
     them to anyone but the person."""

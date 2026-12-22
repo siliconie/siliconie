@@ -10,7 +10,7 @@ from uuid import UUID
 from siliconie.kernel import Conflict, Context, Contract, Invalid, Mode, NotFound, contract, registry
 
 from ..domain.errors import Refused, Rejected
-from ..domain.repositories import Movements, People, TopUps, Wallets
+from ..domain.repositories import Movements, People, TopUps, Wallets, Withdrawals
 
 
 @contract
@@ -23,6 +23,7 @@ class Store(Contract):
     wallets: Wallets
     movements: Movements
     topups: TopUps
+    withdrawals: Withdrawals
     people: People
 
 
