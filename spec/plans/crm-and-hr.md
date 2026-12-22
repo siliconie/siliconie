@@ -11,7 +11,7 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
 2. `activities` (built): calls, meetings, tasks and follow-ups about anything, with due days and outcomes.
 3. `cases` (built): tickets about anything: priority, who handles it, a time to answer and to solve, escalation,
    confidential ones; notes in `thread`. For CRM cases, HR cases, a support desk.
-4. `pipelines`: boards of stages that cards move through, with an amount and odds: deals and leads (a lead
+4. `pipelines` (built): boards of stages that cards move through, with an amount and odds: deals and leads (a lead
    becomes a contact and a deal), later hiring.
 
 ## HR side
@@ -53,3 +53,12 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
 - Comments were one thread everyone on the case saw. Here staff notes stay with staff, and the conversation with the
   person who raised it is a `thread`.
 - Only staff opened cases. Here members can raise their own with a place, follow them and say they are solved.
+
+## What the old CRM did, and what changes in pipelines
+
+- Leads and opportunities were two models with fixed stages written in code. Here a place makes its own boards
+  (from a template or not), and the same package carries leads, deals, hiring or a purchase process.
+- Converting a lead made an account, a contact and an opportunity from copies of the lead's fields. Here a lead is
+  a card about a contact from the start, and promoting it starts a deal about the same contact.
+- Probability was set by hand on each opportunity. Here each stage has default odds, a card may set its own, and
+  the summary weights amounts by them. Cards that sit too long in a stage are marked stale.
