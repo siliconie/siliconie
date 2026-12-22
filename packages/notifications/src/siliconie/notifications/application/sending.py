@@ -30,8 +30,9 @@ SHORT = 640  # the most a short message (SMS, chat) carries
 
 def notify(ctx: Context, recipients: Sequence[UUID], type_: str, title: str, *, body: str = "", link: str = "",
            channels: Iterable[str] | None = None, at: datetime | None = None, app: str = "",
-           container: UUID | None = None) -> list[Notification]:
-    """One notification for each recipient. With ``at`` in the future it waits until then."""
+           container: UUID | None = None, sender: UUID | None = None) -> list[Notification]:
+    """One notification for each recipient. With ``at`` in the future it waits until then. ``sender`` names who
+    sent it when the caller is a background job acting for them."""
     recipients = list(dict.fromkeys(UUID(str(r)) for r in recipients))
     with refusals():
         rules.check_recipients(recipients)
@@ -39,7 +40,9 @@ def notify(ctx: Context, recipients: Sequence[UUID], type_: str, title: str, *, 
         title, body, link = rules.check_message(title, body, link)
         wanted = rules.check_channels(DEFAULT_CHANNELS if channels is None else channels)
         app = rules.check_app(app)
-    created, sender = now(), (None if ctx.actor.system or ctx.actor.anonymous else ctx.actor.id)
+    created = now()
+    if sender is None and not (ctx.actor.system or ctx.actor.anonymous):
+        sender = ctx.actor.id
     later = at is not None and at > created
     items = [Notification(id=new_id(), recipient_id=r, container_id=container or ctx.container.id, type=type_,
                           title=title, body=body, link=link, app=app, channels=wanted, sender_id=sender,

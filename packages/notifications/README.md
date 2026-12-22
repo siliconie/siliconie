@@ -56,6 +56,8 @@ well. `at` sends later; `app` names the app that opens it, for push.
 | `notifications.device.register`, `.unregister`, `.list` | everyone signed in, about themselves |
 | `notifications.send` | owners and managers of a place, to its members |
 | `notifications.platform.send` | platform staff, to anyone or every member of a place |
+| `notifications.broadcast.preview` | platform staff: how many people a broadcast reaches (everyone signed up, members of places, chosen people), and how many have an email address, a phone or the app |
+| `notifications.broadcast.send` | platform staff: send it, in the background in parts of a thousand; refused if the count changed since the preview (`expected`) |
 | `notifications.provider.list`, `.test` | platform staff: the providers, and a test through one |
 
 ## Writing a provider

@@ -1,6 +1,8 @@
+import io
 from contextlib import ExitStack
 from datetime import timedelta
 
+from django.core.management import call_command
 from django.utils import timezone
 
 from siliconie.kernel import Address, Forbidden, Incoming, Invalid, NotFound, plugin, registry
@@ -317,3 +319,60 @@ class Sending(Base):
 
 class Layers(LayerTests):
     package = "siliconie.notifications"
+
+
+class BroadcastTests(NotificationsTestCase):
+    def setUp(self):
+        super().setUp()
+        self.push, self.mail, self.sms = FakePush(), FakeMail(), FakeSms()
+        stack = ExitStack()
+        stack.enter_context(registry.use("notifications.provider", self.push, self.mail, self.sms))
+        self.addCleanup(stack.close)
+        self.staff, self.staff_token = self.person("Staff")
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command("siliconie_authority_grant", str(self.staff.id), "super_admin", stdout=io.StringIO())
+        self.settle()
+        self.asha, _ = self.person("Asha")
+        self.juma, _ = self.person("Juma")
+
+    def platform(self, operation, data):
+        return self.call(operation, data, token=self.staff_token, audience="platform")
+
+    def test_preview_counts_everyone_and_their_addresses(self):
+        out = self.platform("notifications.broadcast.preview", {"everyone": True})
+        self.assertEqual(out["people"], 3)
+        self.assertTrue(out["counted"])
+        self.assertEqual(out["email"], 3)
+        self.assertEqual(out["sms"], 0)
+
+    def test_preview_of_chosen_people_drops_repeats(self):
+        out = self.platform("notifications.broadcast.preview",
+                            {"people": [str(self.asha.id), str(self.asha.id), str(self.juma.id)]})
+        self.assertEqual(out["people"], 2)
+
+    def test_send_reaches_everyone_by_email(self):
+        out = self.platform("notifications.broadcast.send",
+                            {"everyone": True, "title": "Maintenance tonight", "body": "From 22:00.",
+                             "channels": ["email"], "expected": 3})
+        self.assertEqual((out["people"], out["parts"]), (3, 1))
+        self.assertEqual(Notification.objects.filter(title="Maintenance tonight").count(), 3)
+        self.assertEqual(len(self.mail.sent), 3)
+        self.assertEqual(set(Notification.objects.values_list("sender_id", flat=True)), {self.staff.id})
+
+    def test_send_refused_when_the_audience_changed(self):
+        with self.assertRaises(Invalid):
+            self.platform("notifications.broadcast.send",
+                          {"everyone": True, "title": "Hello", "channels": ["push"], "expected": 2})
+        self.assertFalse(Notification.objects.filter(title="Hello").exists())
+
+    def test_nobody_and_no_channel_are_refused(self):
+        with self.assertRaises(Invalid):
+            self.platform("notifications.broadcast.preview", {})
+        with self.assertRaises(Invalid):
+            self.platform("notifications.broadcast.send",
+                          {"people": [str(self.asha.id)], "title": "Hi", "channels": []})
+
+    def test_members_only_cannot_broadcast(self):
+        _, token = self.person("Neema")
+        with self.assertRaises(Forbidden):
+            self.call("notifications.broadcast.preview", {"everyone": True}, token=token, audience="platform")
