@@ -9,7 +9,7 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
 1. `contacts` (built): people and organisations a place deals with, whether or not they use the platform. An
    address book: customers, suppliers, candidates, parents. Duplicates are found and merged.
 2. `activities` (built): calls, meetings, tasks and follow-ups about anything, with due days and outcomes.
-3. `cases`: tickets about anything: priority, who handles it, a time to answer and to solve, escalation,
+3. `cases` (built): tickets about anything: priority, who handles it, a time to answer and to solve, escalation,
    confidential ones; notes in `thread`. For CRM cases, HR cases, a support desk.
 4. `pipelines`: boards of stages that cards move through, with an amount and odds: deals and leads (a lead
    becomes a contact and a deal), later hiring.
@@ -43,3 +43,13 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
 - "Due soon" was announced by a sweep every hour, deduplicated by the notifier. Here each activity's reminder is a
   job at its own time, and a moved time leaves the old job idle.
 - Completed was the only state. Here one can also be cancelled, saying why, and opened again.
+
+## What the old code did, and what changes in cases
+
+- CRM cases and HR cases were two models. Here one package serves both: a category, a subject of any kind, and
+  confidential cases for grievances.
+- A breach was found by a sweep and only marked. Here each target is a job at its own time; a miss is kept and the
+  case escalated, telling its handler and the place's escalation list. There are two targets, respond and resolve.
+- Comments were one thread everyone on the case saw. Here staff notes stay with staff, and the conversation with the
+  person who raised it is a `thread`.
+- Only staff opened cases. Here members can raise their own with a place, follow them and say they are solved.
