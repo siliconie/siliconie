@@ -16,7 +16,7 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
 
 ## HR side
 
-5. `positions`: jobs, positions, reporting lines, headcount, the roles a position grants, career paths, succession.
+5. `positions` (built): jobs, positions, reporting lines, headcount, the roles a position grants, career paths, succession.
 6. `employment`: staff records, employment (position, manager, type, days), contracts, history, warnings.
 7. `skills`: a catalogue, who has which at what level, what a position needs, gaps.
 8. `leave`: types, yearly balances, requests through `approvals`.
@@ -62,3 +62,12 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
   a card about a contact from the start, and promoting it starts a deal about the same contact.
 - Probability was set by hand on each opportunity. Here each stage has default odds, a card may set its own, and
   the summary weights amounts by them. Cards that sit too long in a stage are marked stale.
+
+## What the old HR did, and what changes in positions
+
+- A position's department was another container. Here it may be the place itself or a department or branch
+  inside it, and the chart nests positions by who they report to, not by department.
+- Role grants were their own table, synced into authority by the employment service. Here a position lists role
+  codes and says when they change; employment gives and takes them as people start, move and leave.
+- Filled or vacant was a stored status. Here it is worked out from who holds the seat and its headcount, so it
+  cannot drift.
