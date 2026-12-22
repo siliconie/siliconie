@@ -11,7 +11,7 @@ from ..application import commissions, fees, members, payouts, programs
 from ..application.ports import refusals, store
 from . import shapes
 
-MANAGE = ["manage"]
+MANAGE = ["manage", "platform"]  # platform: staff run the platform's own program, at its root
 MANAGE_AFFILIATES = "affiliates.manage"
 PERMISSIONS = [MANAGE_AFFILIATES]
 

@@ -35,6 +35,7 @@ manifest = Manifest(
         Role("owner", "manage", manage.PERMISSIONS, label="Owner"),
         Role("manager", "manage", manage.PERMISSIONS, label="Manager"),
         Role("everyone", "member", member.PERMISSIONS, label="Everyone signed in"),
+        Role("super_admin", "platform", manage.PERMISSIONS, label="Super administrator"),
     ],
     personal_data=[PersonalData("affiliates.records", personal.export, personal.erase,
                                 description="Programs the person joined, what they earned, and codes they came "

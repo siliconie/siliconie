@@ -229,13 +229,13 @@ class Fees(CommerceTestCase):
     def setUp(self):
         super().setUp()
         self.staff, self.staff_token = self.person("Staff")
-        self.grant_command(self.staff, "owner", self.root)
+        self.grant_command(self.staff, "super_admin")
         self.boss, self.boss_token, self.org = self.owner("Boss")
         self.asha, self.asha_token = self.person("Asha")  # the affiliate
         self.juma, self.juma_token = self.person("Juma")  # brings a business
 
     def platform(self, operation, data=None):
-        return self.call(operation, data, token=self.staff_token, container=self.root, audience="manage")
+        return self.call(operation, data, token=self.staff_token, container=self.root, audience="platform")
 
     def earn(self, place, fee="500.00", payment=None):
         from siliconie.affiliates.application import fees
