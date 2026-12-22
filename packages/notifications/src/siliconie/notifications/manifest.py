@@ -1,7 +1,7 @@
 """Notifications' manifest: an inbox per person, live waiting, phone push, email and SMS, and people's choices."""
 from django.utils.translation import gettext_lazy as _
 
-from siliconie.kernel import CONTAINER, Json, Manifest, PersonalData, Role, Settings, Template
+from siliconie.kernel import CONTAINER, PLATFORM, Json, Manifest, PersonalData, Role, Settings, Template, Text
 
 from . import __version__
 from .application import events, personal
@@ -16,6 +16,9 @@ settings = Settings("notifications", [
     Json("routes", default={}, scope=CONTAINER,
          label='Which providers send each channel, in the order they are tried, such as {"sms": ["bong_sms"]}. '
                "A channel left out is sent by every provider serving it."),
+    Text("calling_code", default="", scope=PLATFORM, max_length=4,
+         label="The country calling code for phone numbers typed without one, such as 255: a broadcast to "
+               "0712 345 678 then goes to +255712345678. Empty: such numbers are refused."),
 ])
 
 manifest = Manifest(

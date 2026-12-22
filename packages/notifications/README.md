@@ -57,7 +57,7 @@ well. `at` sends later; `app` names the app that opens it, for push.
 | `notifications.send` | owners and managers of a place, to its members |
 | `notifications.platform.send` | platform staff, to anyone or every member of a place |
 | `notifications.broadcast.preview` | platform staff: how many people a broadcast reaches (everyone signed up, members of places, chosen people), and how many have an email address, a phone or the app |
-| `notifications.broadcast.send` | platform staff: send it, in the background in parts of a thousand; refused if the count changed since the preview (`expected`) |
+| `notifications.broadcast.send` | platform staff: send it, in the background in parts of a thousand; refused if the count changed since the preview (`expected`). It may also go to `emails` and `phones` typed by hand, which need not belong to anyone here: each is sent once, by email or text message as chosen, with no inbox and no app link; a phone typed without its country takes the setting `notifications.calling_code` |
 | `notifications.provider.list`, `.test` | platform staff: the providers, and a test through one |
 
 ## Writing a provider

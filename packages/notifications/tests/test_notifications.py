@@ -376,3 +376,41 @@ class BroadcastTests(NotificationsTestCase):
         _, token = self.person("Neema")
         with self.assertRaises(Forbidden):
             self.call("notifications.broadcast.preview", {"everyone": True}, token=token, audience="platform")
+
+    def test_typed_addresses_are_counted_and_cleaned(self):
+        out = self.platform("notifications.broadcast.preview",
+                            {"emails": ["Guest@Example.com", "guest@example.com", "not an address"],
+                             "phones": ["+255 712 345 678", "0712345678"]})
+        self.assertEqual(out["people"], 0)
+        self.assertEqual(out["typed"], {"email": 1, "sms": 1})
+        self.assertEqual(out["unusable"], ["not an address", "0712345678"])  # no calling code is set
+        self.assertIn("not an address", out["unusable"])
+
+    def test_local_numbers_take_the_calling_code(self):
+        from siliconie.notifications.domain import rules
+        self.assertEqual(rules.typed_phone("0712 345 678", "255"), "+255712345678")
+        self.assertEqual(rules.typed_phone("255712345678"), "+255712345678")
+        self.assertIsNone(rules.typed_phone("0712345678"))
+        self.assertIsNone(rules.typed_phone("hello"))
+
+    def test_send_to_typed_addresses_without_an_account(self):
+        out = self.platform("notifications.broadcast.send",
+                            {"emails": ["guest@example.com"], "phones": ["+255712345678"], "title": "Welcome",
+                             "body": "Try SonicPesa.", "link": "/payments", "channels": ["email", "sms"]})
+        self.assertEqual((out["people"], out["typed"]), (0, {"email": 1, "sms": 1}))
+        self.assertEqual([to for to, _ in self.mail.sent], ["guest@example.com"])
+        self.assertEqual([to for to, _ in self.sms.sent], ["+255712345678"])
+        self.assertEqual(self.mail.sent[0][1].link, "")  # an app path means nothing to someone with no account
+        self.assertFalse(Notification.objects.filter(title="Welcome").exists())
+
+    def test_typed_addresses_follow_the_chosen_channels(self):
+        out = self.platform("notifications.broadcast.send",
+                            {"people": [str(self.asha.id)], "phones": ["+255712345678"], "title": "Hi",
+                             "channels": ["email"]})
+        self.assertEqual(out["typed"], {"email": 0, "sms": 0})
+        self.assertEqual(self.sms.sent, [])
+
+    def test_send_refuses_what_is_not_an_address(self):
+        with self.assertRaises(Invalid):
+            self.platform("notifications.broadcast.send",
+                          {"emails": ["nope"], "title": "Hi", "channels": ["email"]})

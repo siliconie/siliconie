@@ -102,11 +102,32 @@ def deliver(ctx: Context, notification_id: UUID, channel: str) -> str:
 
 
 def _outgoing(ctx: Context, n: Notification, channel: str) -> Outgoing:
-    subject, body = render(TEMPLATE, {"title": n.title, "body": n.body, "link": n.link}, ctx.locale)
-    text = "\n".join(part for part in (n.title, n.body, n.link) if part)
-    return Outgoing(channel=channel, subject=n.title, body=body if channel == EMAIL else n.body[:500],
-                    text=text[:SHORT], link=n.link,
-                    data={"id": str(n.id), "type": n.type, "link": n.link, "container": str(n.container_id)})
+    return _message(ctx, channel, n.title, n.body, n.link,
+                    {"id": str(n.id), "type": n.type, "link": n.link, "container": str(n.container_id)})
+
+
+def _message(ctx: Context, channel: str, title: str, body: str, link: str, data: dict[str, str]) -> Outgoing:
+    subject, rendered = render(TEMPLATE, {"title": title, "body": body, "link": link}, ctx.locale)
+    text = "\n".join(part for part in (title, body, link) if part)
+    return Outgoing(channel=channel, subject=title, body=rendered if channel == EMAIL else body[:500],
+                    text=text[:SHORT], link=link, data=data)
+
+
+def to_address(ctx: Context, channel: str, to: str, title: str, *, body: str = "", link: str = "") -> str:
+    """Send a message to an address that need not belong to anyone here (an email address or phone number typed
+    by hand), through the providers routed for the channel. Nothing goes to an inbox. Answers what became of it.
+    A link that is a path in the app is left out: the person may have no account to open it with."""
+    names = routing.route(ctx, channel)
+    if not names:
+        return NOT_SET_UP
+    link = link if link.startswith("https://") else ""
+    try:
+        routing.send(ctx, channel, to, _message(ctx, channel, title, body, link, {"link": link}), names)
+    except NotSetUp:
+        return NOT_SET_UP
+    except AddressGone:
+        return FAILED
+    return SENT
 
 
 def _to_address(ctx: Context, n: Notification, channel: str, names: list[str]) -> str:

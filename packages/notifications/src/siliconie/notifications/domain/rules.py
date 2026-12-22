@@ -144,3 +144,26 @@ def _rank(d: Device, app: str) -> tuple[int, float]:
 
 def due(n: Notification, now: datetime) -> bool:
     return not n.released and (n.scheduled_for is None or n.scheduled_for <= now)
+
+
+_EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
+_PHONE = re.compile(r"^\+[1-9]\d{6,14}$")
+
+
+def typed_email(raw: str) -> str | None:
+    """An email address typed by hand, lower-cased; None when it is not one."""
+    value = (raw or "").strip().lower()
+    return value if len(value) <= 320 and _EMAIL.match(value) else None
+
+
+def typed_phone(raw: str, calling_code: str = "") -> str | None:
+    """A phone number typed by hand, as +<country><number>. A number without its country (0712 345 678) takes
+    ``calling_code``; 255712345678 is read as +255712345678. None when it is not a phone number."""
+    value = re.sub(r"[\s\-().]", "", raw or "")
+    if value.startswith("00"):
+        value = "+" + value[2:]
+    elif value.startswith("0") and calling_code.isdigit():
+        value = "+" + calling_code + value[1:]
+    elif value.isdigit() and len(value) > 9:
+        value = "+" + value
+    return value if _PHONE.match(value) else None
