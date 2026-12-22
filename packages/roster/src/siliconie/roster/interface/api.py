@@ -6,6 +6,7 @@
     roster.change(rider["id"], {"active": False})
     roster.of_place(place, "driver", inactive=False)
     roster.on_shift(rider["id"], now)        # the shift they are working, or None
+    roster.shifts_of(place, person, start, end)   # a person's shifts there between two moments
 """
 from __future__ import annotations
 
@@ -47,3 +48,7 @@ def of_person(person: UUID) -> list[dict[str, Any]]:
 def on_shift(crew_id: UUID, at: datetime) -> dict[str, Any] | None:
     found = crew.on_shift(crew_id, at)
     return shapes.shift(found) if found else None
+
+
+def shifts_of(place: UUID, person: UUID, start: datetime, end: datetime) -> list[dict[str, Any]]:
+    return [shapes.shift(x) for x in crew.shifts_of(place, person, start, end)]

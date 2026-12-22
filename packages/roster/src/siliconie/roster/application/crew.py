@@ -122,6 +122,12 @@ def mine(person: UUID, start: datetime, days: int = 14) -> list[tuple[e.Crew, e.
     return [(crews[x.crew_id], x) for x in found if x.cancelled_at is None]
 
 
+def shifts_of(place: UUID, person: UUID, start: datetime, end: datetime) -> list[e.Shift]:
+    """A person's shifts in a place between two moments, not cancelled."""
+    ids = [c.id for c in store().crews.of_person(person) if c.container_id == place]
+    return [x for x in store().shifts.of_crew(ids, start, end) if x.cancelled_at is None] if ids else []
+
+
 def on_shift(crew_id: UUID, at: datetime) -> e.Shift | None:
     for x in store().shifts.of_crew([crew_id], at, at):
         if x.cancelled_at is None:

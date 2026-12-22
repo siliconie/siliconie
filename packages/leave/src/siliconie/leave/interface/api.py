@@ -4,6 +4,7 @@
 
     leave.on_leave(place, person, day)      # the kind's name and whether it is paid, or None
     leave.days_off(place, person, start, end)   # {day: {"kind", "paid", "half"}}
+    leave.holidays(place, start, end)            # the place's holidays: {day: name}
 """
 from __future__ import annotations
 
@@ -42,3 +43,7 @@ def days_off(place: UUID, person: UUID, start: date, end: date) -> dict[date, di
 
 def on_leave(place: UUID, person: UUID, day: date) -> dict[str, Any] | None:
     return days_off(place, person, day, day).get(day)
+
+
+def holidays(place: UUID, start: date, end: date) -> dict[date, str]:
+    return {h.day: h.name for h in store().holidays.between(place, start, end)}

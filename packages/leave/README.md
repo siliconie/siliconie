@@ -23,7 +23,8 @@ approval flow. For staff, but also volunteers, students or any members who take 
   HR can also record leave for someone, without notice, approved at once.
 - **Seeing it.** `leave.calendar.show` for HR; `leave.away.list` for members: who is away, names and days only
   (managers see their team).
-- **Packages** use `siliconie.leave.interface.api`: `days_off` and `on_leave` (working days only).
+- **Packages** use `siliconie.leave.interface.api`: `days_off` and `on_leave` (working days only), and
+  `holidays`.
 - **Personal data.** A person's export has their balances and requests. Erasing them clears reasons and notes; the
   days taken stay, as employers must keep them.
 

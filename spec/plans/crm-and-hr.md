@@ -20,7 +20,7 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
 6. `employment` (built): staff records, employment (position, manager, type, days), contracts, history, warnings.
 7. `skills` (built): a catalogue, who has which at what level, what a position needs, gaps.
 8. `leave` (built): types, yearly balances, requests through `approvals`.
-9. `attendance`: checking in and out, timesheets, overtime approval. Shifts stay in `roster`.
+9. `attendance` (built): checking in and out, timesheets, overtime approval. Shifts stay in `roster`.
 10. `goals`: for a person, team or place, nested, with progress.
 11. `appraisals`: review cycles, feedback, improvement plans.
 12. `hiring`: openings, candidates, applications on a pipeline, interviews scored by `scoring`, offers.
@@ -99,3 +99,13 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
   out from requests.
 - Days were counted as calendar days. Here only working days count, holidays are left out, and half days are kept.
 - Carrying unused days over is new, up to each kind's most.
+
+## What the old HR did, and what changes in attendance
+
+- Its shifts and schedule assignments are not copied: `roster` plans shifts, and a shift sets when a day starts.
+- Lateness was a status someone set. Here it is worked out from the check-in, the shift or the place's start, and
+  a grace time, in the place's time zone.
+- Overtime was a number on the day that a manager ticked. Here it is asked for, with a reason, up to what was
+  worked beyond a normal day, and decided like leave.
+- Timesheets only summed hours. Here they also count late, absent and leave days, hold their days while sent, and
+  can be sent back.
