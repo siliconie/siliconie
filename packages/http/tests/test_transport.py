@@ -5,7 +5,8 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from siliconie.kernel import ANONYMOUS, registry
-from siliconie.kernel.models import AuditRecord
+from siliconie.kernel.models import AuditRecord, SettingValue
+from siliconie.kernel.settings import changed
 from siliconie.kernel.testing import GrantAuthorizer, LayerTests, StaticDirectory
 
 from siliconie.http.domain.protocol import language
@@ -133,6 +134,20 @@ class Sessions(HttpTestCase):
         self.assertFalse(csrf["httponly"])
         self.assertTrue(session["secure"])
         self.assertEqual(session["samesite"], "Strict")
+
+    def test_signing_up_without_a_code_signs_a_browser_in_with_a_cookie(self):
+        for key in ("identity.signup.open", "identity.signup.verify"):
+            SettingValue.objects.create(container_id=self.root.id, key=key, value=key.endswith("open"),
+                                        updated_at=timezone.now())
+            changed(key)
+        r = self.post("identity.sign_up.register", {"identifier": "neema@example.com", "display_name": "Neema",
+                                                    "password": "Neema-ana-duka-7Q2"}, **{"Siliconie-Session": "cookie"})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertNotIn("token", r.json()["data"])
+        self.assertTrue(r.cookies["siliconie_session"]["httponly"])
+        csrf = r.cookies["siliconie_csrf"].value
+        me = self.post("identity.me.show", **{"Siliconie-CSRF": csrf, "Siliconie-Session": "cookie"})
+        self.assertEqual(me.json()["data"]["display_name"], "Neema")
 
     def test_the_cookie_works_only_with_the_csrf_header(self):
         r = self.sign_in(**{"Siliconie-Session": "cookie"})

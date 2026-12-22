@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-http"
-version = "0.1.1"
+version = "0.1.2"
 description = "Every operation over one JSON endpoint, with browser sessions and a generated TypeScript SDK."
 readme = "README.md"
 license = "Apache-2.0"

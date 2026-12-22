@@ -23,7 +23,7 @@ log = logging.getLogger("siliconie.http")
 # Operations that answer with a session ``token``, and operations that end the caller's session.
 ISSUERS = frozenset({
     "identity.sign_in.start", "identity.sign_in.prove", "identity.sign_in.method", "identity.session.step_up",
-    "identity.sign_up.finish", "identity.recovery.finish", "identity.oidc.finish",
+    "identity.sign_up.finish", "identity.sign_up.register", "identity.recovery.finish", "identity.oidc.finish",
 })
 ENDERS = frozenset({"identity.session.end", "identity.sessions.end", "identity.me.close"})
 

@@ -3,4 +3,4 @@ TypeScript SDK written from the operations' own description.
 
 Apps use ``siliconie.http.urls`` and ``siliconie.http.interface.api``; nothing else here is public."""
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
