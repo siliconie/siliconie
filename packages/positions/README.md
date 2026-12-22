@@ -16,6 +16,8 @@ can use it: a shop, a school, a clinic, a company.
   Members see it with `positions.chart.view`, without roles, cost centres or successors.
 - **Career paths** say a position commonly leads to another; **successors** are members named as ready to take a
   position on (`now`, `1_2_years`, `3_years`), seen only with `positions.succession`.
+- **With skills.** Where `skills` is installed, a position can need skills (type `position`), and its fit to a
+  person or the best-fitting members can be seen.
 - **Packages** use `siliconie.positions.interface.api`: `position`, `in_place` and `reports_to`.
 - **Personal data.** A person's export has the positions they are named as a successor for; erasing them removes
   those names.

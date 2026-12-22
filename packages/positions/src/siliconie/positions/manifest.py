@@ -1,7 +1,7 @@
 """Positions' manifest: the root wiring that brings its four layers together."""
 from django.utils.translation import gettext_lazy as _
 
-from siliconie.kernel import Manifest, PersonalData, Role, TypeSpec
+from siliconie.kernel import Integration, Manifest, PersonalData, Role, TypeSpec
 
 from . import __version__
 from .application import personal
@@ -22,6 +22,8 @@ manifest = Manifest(
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
     requires={"kernel": ">=0.3.6,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.8,<0.2"},
+    integrations=[Integration("skills", "siliconie.positions.infrastructure.skills", ">=0.1,<0.2",
+                              implements={POSITION: ["skills.target"]})],
     types=[TypeSpec(POSITION, summary="A seat in an organisation for a job")],
     commands=[*manage.OPERATIONS, *member.OPERATIONS],
     permissions=[*manage.PERMISSIONS, *member.PERMISSIONS],

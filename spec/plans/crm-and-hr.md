@@ -18,7 +18,7 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
 
 5. `positions` (built): jobs, positions, reporting lines, headcount, the roles a position grants, career paths, succession.
 6. `employment` (built): staff records, employment (position, manager, type, days), contracts, history, warnings.
-7. `skills`: a catalogue, who has which at what level, what a position needs, gaps.
+7. `skills` (built): a catalogue, who has which at what level, what a position needs, gaps.
 8. `leave`: types, yearly balances, requests through `approvals`.
 9. `attendance`: checking in and out, timesheets, overtime approval. Shifts stay in `roster`.
 10. `goals`: for a person, team or place, nested, with progress.
@@ -80,3 +80,12 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
   hirer could not give that role by hand, so hiring cannot be used to hand out more access than the hirer has.
 - A role the person already held is no longer taken away when they leave the position.
 - HR cases moved to the `cases` package (a category such as grievance, confidential where needed).
+
+## What the old HR did, and what changes in skills
+
+- Skills were tied to employee records and position requirements only. Here any member holds skills, and any
+  record a package plugs in as a target (a position now; later a job opening, a project) can need them.
+- Levels were names only. Here they are 1 to 4, so a need can say "at least advanced", and fit is worked out need
+  by need, with a score and whether every required need is met.
+- Certification was a flag on the employee's skill. Here staff confirming a skill is kept with who and when, and a
+  member changing their own level takes the confirmation back.
