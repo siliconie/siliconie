@@ -25,7 +25,7 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
 11. `appraisals` (built): review cycles, feedback, improvement plans.
 12. `hiring` (built): openings, candidates, applications on a pipeline, interviews scored by `scoring`, offers.
 13. `training` (built): programmes, enrolments, completion; certificates go to `credentials`.
-14. `compensation`: salaries, allowances, bonuses, benefit plans and enrolment. Payroll runs come later.
+14. `compensation` (built): salaries, allowances, bonuses, benefit plans and enrolment. Payroll runs come later.
 
 ## What the old CRM did, and what changes in contacts
 
@@ -141,3 +141,11 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
   join and their manager decides, and training can be due by a day with a reminder.
 - Passing keeps the certificate in `credentials` (with its expiry, so its reminders work) and the course's skills in
   `skills`, instead of a separate certification record in HR.
+
+## What the old HR did, and what changes in compensation
+
+- A compensation record held base pay, allowances and a bonus together, edited directly. Here pay is lines, each
+  changed only through a proposal someone else approves, with a full history and a check against the job's pay
+  range.
+- Managers propose for their team without seeing pay. Benefit plans add the place's share, dependants and members
+  joining plans themselves.

@@ -53,6 +53,7 @@ PACKAGES = {  # package -> its test settings
     "appraisals": "testproject.appraisals_settings",
     "hiring": "testproject.hiring_settings",
     "training": "testproject.training_settings",
+    "compensation": "testproject.compensation_settings",
     "container": "testproject.container_settings",
     "authority": "testproject.authority_settings",
     "form": "testproject.form_settings",
