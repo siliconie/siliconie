@@ -5,6 +5,7 @@
     skills.needs("position", position_id)        # [{"skill", "name", "level", "required"}]
     skills.fit(place, person, "position", position_id)   # {"score", "ready", "needs": [...]}
     skills.hold(ctx, person, skill, level)       # after a course: say they hold it, confirmed
+    skills.known(ctx, skill)                     # whether the place has it, not archived
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from siliconie.kernel import Context
 from ..application import catalogue
 from ..application.ports import store
 from ..domain import rules
+from ..domain.errors import Rejected
 
 
 def needs(target_type: str, target_id: Any) -> list[dict[str, Any]]:
@@ -39,3 +41,11 @@ def hold(ctx: Context, person: UUID, skill: UUID, level: int, evidence: str = ""
     have = catalogue.levels_of(ctx.container.id, person).get(skill, 0)
     if have < level:
         catalogue.hold(ctx, person, {"skill": skill, "level": level, "evidence": evidence}, verify=True)
+
+
+def known(ctx: Context, skill: Any) -> bool:
+    try:
+        catalogue.skill(ctx, skill, usable=True)
+    except Rejected:
+        return False
+    return True

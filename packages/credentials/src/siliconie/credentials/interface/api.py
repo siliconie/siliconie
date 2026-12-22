@@ -11,6 +11,9 @@
     credentials.given(ctx, "tender.bid", bid.id)
     credentials.check(ctx, record_id, True, owner="tender.bid", subject_id=bid.id)
 
+    # A course a member finished.
+    credentials.issue(ctx, person, {"title": "Cash handling", "issuer": "Head office", "expires_on": day})
+
 Kinds are matched by id, so needs asked of people outside the place must be the platform's kinds. Nobody sees a record
 given for something except through the package it was given to. Check who may do what before calling: credentials only
 makes sure that people hand over records they keep, and that nobody checks their own."""
@@ -24,7 +27,7 @@ from uuid import UUID
 from siliconie.kernel import Context
 
 from ..application import kinds as _kinds
-from ..application import sharing
+from ..application import records, sharing
 from ..application.ports import refusals
 from . import shapes
 
@@ -73,3 +76,10 @@ def check(ctx: Context, record_id: Any, passed: bool, note: str = "", *, owner: 
     """The caller's finding about a record given for one thing. It counts in this place and those inside it."""
     with refusals():
         sharing.check(ctx, record_id, passed, note, owner=owner, subject_id=str(subject_id))
+
+
+def issue(ctx: Context, person: UUID, given: dict[str, Any], *, kind: Any = None) -> UUID:
+    """Keep a credential about a member of the place, as when they finish a course: ``given`` has title, issuer,
+    number, starts_on and expires_on. The record's id. Check first that the caller may: credentials does not."""
+    with refusals():
+        return records.add(ctx, given, own=False, kind=kind, person=person).id

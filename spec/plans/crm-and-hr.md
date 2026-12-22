@@ -24,7 +24,7 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
 10. `goals` (built): for a person, team or place, nested, with progress.
 11. `appraisals` (built): review cycles, feedback, improvement plans.
 12. `hiring` (built): openings, candidates, applications on a pipeline, interviews scored by `scoring`, offers.
-13. `training`: programmes, enrolments, completion; certificates go to `credentials`.
+13. `training` (built): programmes, enrolments, completion; certificates go to `credentials`.
 14. `compensation`: salaries, allowances, bonuses, benefit plans and enrolment. Payroll runs come later.
 
 ## What the old CRM did, and what changes in contacts
@@ -134,3 +134,10 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
   scorecard with `scoring` instead of a single number typed in.
 - Hiring takes the person on through `employment`, with the hirer's own rights, instead of making a staff record
   directly.
+
+## What the old HR did, and what changes in training
+
+- A programme and an enrolment with a status and a score. Here courses run in sessions with seats, members ask to
+  join and their manager decides, and training can be due by a day with a reminder.
+- Passing keeps the certificate in `credentials` (with its expiry, so its reminders work) and the course's skills in
+  `skills`, instead of a separate certification record in HR.
