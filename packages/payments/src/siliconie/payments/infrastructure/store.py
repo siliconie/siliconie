@@ -8,7 +8,8 @@ from typing import Any
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
-from django.db.models import Q, Sum
+from django.db.models import Count, Q, Sum
+from django.db.models.functions import TruncDate
 from django.utils import timezone
 
 from siliconie.kernel import plugin
@@ -50,11 +51,13 @@ class Payments:
         rows = m.Payment.objects.filter(provider=provider, provider_ref=ref).order_by("id")
         return [self._record(r) for r in rows[:10]]
 
-    def page(self, container_id: UUID, before: str | None, limit: int, *, kind: str | None = None,
+    def page(self, container_id: UUID | None, before: str | None, limit: int, *, kind: str | None = None,
              status: str | None = None, purpose: str | None = None, reference: str | None = None,
-             person: UUID | None = None) -> list[e.Payment]:
-        rows = m.Payment.objects.filter(container_id=container_id)
-        for name, value in (("kind", kind), ("status", status), ("purpose", purpose), ("reference", reference)):
+             person: UUID | None = None, provider: str | None = None,
+             method: str | None = None) -> list[e.Payment]:
+        rows = m.Payment.objects.all() if container_id is None else m.Payment.objects.filter(container_id=container_id)
+        for name, value in (("kind", kind), ("status", status), ("purpose", purpose), ("reference", reference),
+                            ("provider", provider), ("method", method)):
             if value is not None:
                 rows = rows.filter(**{name: value})
         if person is not None:
@@ -62,6 +65,18 @@ class Payments:
         if before:
             rows = rows.filter(id__lt=before)
         return [self._record(r) for r in rows.order_by("-id")[:limit]]
+
+    def totals(self, since, currency: str | None = None) -> list[dict]:
+        rows = m.Payment.objects.filter(created_at__gte=since)
+        if currency:
+            rows = rows.filter(currency=currency)
+        grouped = (rows.annotate(day=TruncDate("created_at")).values("day", "kind", "status", "currency")
+                   .annotate(count=Count("id"), amount=Sum("amount"), fee=Sum("fee")).order_by("day"))
+        return [dict(g) for g in grouped]
+
+    def waiting(self, sent_before, limit: int) -> list[e.Payment]:
+        rows = m.Payment.objects.filter(status__in=(e.PENDING, e.SENT), created_at__lt=sent_before)
+        return [self._record(r) for r in rows.order_by("id")[:limit]]
 
     def refunds_of(self, payment_id: UUID) -> list[e.Payment]:
         return [self._record(r) for r in m.Payment.objects.filter(refund_of=payment_id).order_by("id")]

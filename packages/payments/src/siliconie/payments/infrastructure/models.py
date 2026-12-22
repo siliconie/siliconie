@@ -39,6 +39,7 @@ class Payment(models.Model):
             models.Index(fields=["refund_of"], name="payments_refund_of"),
             models.Index(fields=["container_id", "purpose", "reference"], name="payments_purpose"),
             models.Index(fields=["person"], name="payments_person"),
+            models.Index(fields=["status", "created_at"], name="payments_status_made"),
         ]
 
 

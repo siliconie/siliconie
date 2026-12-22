@@ -119,5 +119,7 @@ else for a failure worth trying again.
 | `payments.place.collect` | owners and managers |
 | `payments.place.pay_out`, `.refund` | owners |
 | `payments.provider.list` | platform staff |
+| `payments.platform.list`, `.show`, `.report` | platform staff (the treasurer role): every place's payments, one in full with its postings, and a report of what came and went and what waits |
+| `payments.platform.check`, `.refund`, `.try` | platform staff (the treasurer role): ask a provider again, give money back for a place, and a small test payment into the platform's own place |
 | `payments.balance.show`, `.statement`, `payments.fee.quote` | a place's owners and managers |
 | `payments.custody.*`, `payments.ledger.*`, `payments.float.*`, `payments.fee.*`, `payments.suspense.release` | platform staff (the treasurer role) |

@@ -1,0 +1,76 @@
+from datetime import timedelta
+
+from django.utils import timezone
+
+from siliconie.kernel import Forbidden, Invalid, NotFound
+
+import test_payments as tp
+from siliconie.payments.interface.providers import SUCCEEDED, Outcome
+from siliconie.payments.models import Payment
+
+
+class Staff(tp.Base):
+    def setUp(self):
+        super().setUp()
+        self.treasurer, self.treasurer_token = self.person("Treasurer")
+        self.grant_command(self.treasurer, "treasurer")
+
+    def staff(self, operation, data=None, token=None):
+        return self.call(operation, data or {}, token=token or self.treasurer_token, audience="platform")
+
+    def paid(self, amount="15000"):
+        self.fake.answer = SUCCEEDED
+        try:
+            return self.collect(amount=amount)
+        finally:
+            self.fake.answer = "sent"
+
+    def test_staff_see_every_places_payments_and_one_in_full(self):
+        charge, waiting = self.paid(), self.collect(amount="2000")
+        items = self.staff("payments.platform.list")["items"]
+        self.assertEqual([x["id"] for x in items], [waiting["id"], charge["id"]])
+        self.assertEqual({x["place"] for x in items}, {self.org["id"]})
+        self.assertEqual([x["id"] for x in self.staff("payments.platform.list", {"status": "succeeded"})["items"]],
+                         [charge["id"]])
+        self.assertEqual(self.staff("payments.platform.list", {"provider": "card_co"})["items"], [])
+        shown = self.staff("payments.platform.show", {"id": charge["id"]})
+        self.assertEqual((shown["place"], shown["refundable"], shown["refunds"]), (self.org["id"], "15000.00", []))
+        with self.assertRaises(NotFound):
+            self.staff("payments.platform.show", {"id": self.org["id"]})
+
+    def test_staff_give_money_back_for_a_place_and_ask_the_provider_again(self):
+        charge = self.paid()
+        r = self.staff("payments.platform.refund", {"id": charge["id"], "amount": "4000"})
+        self.assertEqual((r["kind"], r["refund_of"], r["amount"], r["place"]),
+                         ("refund", charge["id"], "4000.00", self.org["id"]))
+        self.assertEqual(r["description"], "Refunded by platform staff")
+        self.assertEqual(self.manage("payments.place.show", {"id": charge["id"]})["refundable"], "11000.00")
+        self.fake.status = Outcome(succeeded=True)
+        checked = self.staff("payments.platform.check", {"id": r["id"]})
+        self.assertEqual(checked["status"], "succeeded")
+
+    def test_the_report_adds_up_what_came_and_went_and_what_waits(self):
+        self.paid("15000")
+        self.paid("5000")
+        old = self.collect(amount="1000")
+        Payment.objects.filter(id=old["id"]).update(created_at=timezone.now() - timedelta(hours=2))
+        self.collect(amount="3000")  # waiting, but not for long yet
+        out = self.staff("payments.platform.report", {"days": 7})
+        charges = [x for x in out["by_kind"] if x["kind"] == "charge"][0]
+        self.assertEqual((charges["count"], charges["succeeded"], charges["amount"], charges["in"]),
+                         (4, 2, "20000.00", "20000.00"))
+        self.assertEqual([x["id"] for x in out["attention"]["waiting"]], [old["id"]])
+        self.assertEqual(sum(x["count"] for x in out["by_day"]), 4)
+        with self.assertRaises(Invalid):
+            self.staff("payments.platform.report", {"days": 0})
+
+    def test_a_test_payment_goes_to_the_platforms_own_place(self):
+        out = self.staff("payments.platform.try", {"amount": "500", "account": "0712 345 678"})
+        self.assertEqual((out["place"], out["amount"], out["purpose"]), (str(self.root.id), "500.00",
+                                                                          "payments.platform.try"))
+
+    def test_only_platform_staff_reach_these(self):
+        for op, data in (("payments.platform.list", {}), ("payments.platform.report", {}),
+                         ("payments.platform.try", {"amount": "500", "account": "0712345678"})):
+            with self.assertRaises(Forbidden):
+                self.staff(op, data, token=self.boss_token)

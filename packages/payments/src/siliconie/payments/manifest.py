@@ -59,6 +59,9 @@ manifest = Manifest(
         manage.LIMITS: _("Choose the payment providers and currency used here"),
         manage.BALANCE: _("See what the platform holds for this place"),
         platform.PROVIDERS: _("See the payment providers, and whether they are set up"),
+        platform.READ: _("See every place's payments and the payments report"),
+        platform.MANAGE: _("Ask a provider again about a payment, give money back for a place, and make a test "
+                           "payment"),
         ledger.READ: _("See the ledger: balances, float and postings"),
         ledger.MANAGE: _("Hold places' money, set fees, record float, move money between balances and release "
                          "suspense"),

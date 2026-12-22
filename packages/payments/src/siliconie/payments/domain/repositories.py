@@ -1,6 +1,7 @@
 """What payments need from the database. The infrastructure layer implements it."""
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
@@ -17,10 +18,16 @@ class Payments(Protocol):
         """The payment, locked until the transaction ends, so two answers cannot settle it twice."""
     def save(self, p: Payment) -> None: ...
     def by_provider_ref(self, provider: str, ref: str) -> list[Payment]: ...
-    def page(self, container_id: UUID, before: str | None, limit: int, *, kind: str | None = None,
+    def page(self, container_id: UUID | None, before: str | None, limit: int, *, kind: str | None = None,
              status: str | None = None, purpose: str | None = None, reference: str | None = None,
-             person: UUID | None = None) -> list[Payment]:
-        """A place's payments, newest first, with an id before ``before``."""
+             person: UUID | None = None, provider: str | None = None,
+             method: str | None = None) -> list[Payment]:
+        """A place's payments (every place's, for ``None``), newest first, with an id before ``before``."""
+    def totals(self, since: datetime, currency: str | None = None) -> list[dict]:
+        """From ``since`` on, by day, kind, status and currency: how many payments and their amount and fees, as
+        ``{"day": date, "kind", "status", "currency", "count", "amount", "fee"}``."""
+    def waiting(self, sent_before: datetime, limit: int) -> list[Payment]:
+        """Payments still pending or sent that were made before ``sent_before``, oldest first."""
     def refunds_of(self, payment_id: UUID) -> list[Payment]: ...
     def refunding(self, payment_id: UUID) -> Decimal:
         """How much open refunds of a charge are giving back."""
