@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from django.test import SimpleTestCase
 
@@ -14,6 +14,11 @@ from siliconie.employment.domain.errors import Rejected
 from siliconie.employment.interface import api as employment
 
 from support import EmploymentTestCase
+
+
+def utc_today():
+    """Today as the packages count it: in UTC, not the machine's time zone."""
+    return datetime.now(timezone.utc).date()
 
 
 class Layers(LayerTests):
@@ -159,16 +164,16 @@ class Moving(Base):
 
 class Papers(Base):
     def test_contracts_take_over_and_expire(self):
-        x = self.hire(self.juma, self.till, start_on=str(date.today() - timedelta(days=100)),
-                      contract={"kind": "probation", "end_on": str(date.today() + timedelta(days=80)),
+        x = self.hire(self.juma, self.till, start_on=str(utc_today() - timedelta(days=100)),
+                      contract={"kind": "probation", "end_on": str(utc_today() + timedelta(days=80)),
                                 "activate": True})
         m = x["employments"][0]["id"]
         self.assertEqual(x["contracts"][0]["status"], "active")
         with self.assertRaises(Invalid):
             self.act("contract.add", {"employment": m, "kind": "fixed_term"})
         fixed = self.act("contract.add", {"employment": m, "kind": "fixed_term", "title": "Year one",
-                                          "start_on": str(date.today() - timedelta(days=10)),
-                                          "end_on": str(date.today() - timedelta(days=1))})
+                                          "start_on": str(utc_today() - timedelta(days=10)),
+                                          "end_on": str(utc_today() - timedelta(days=1))})
         self.act("contract.update", {"id": fixed["id"], "terms": "TZS 600,000 a month"})
         self.act("contract.activate", {"id": fixed["id"]})  # the expiry job runs at once: it ended yesterday
         shown = {c["title"] or c["kind"]: c for c in self.act("employee.show", {"id": x["id"]})["contracts"]}
@@ -179,7 +184,7 @@ class Papers(Base):
     def test_ending_soon_and_the_manager_told(self):
         self.hire(self.asha, self.head)
         x = self.hire(self.juma, self.till, contract={"kind": "fixed_term", "activate": True,
-                                                      "end_on": str(date.today() + timedelta(days=20))})
+                                                      "end_on": str(utc_today() + timedelta(days=20))})
         found = self.act("contract.ending", {"ending_within_days": 30})["items"]
         self.assertEqual([c["name"] for c in found], ["Juma"])
         with system_context(self.id_of(self.shop)) as ctx:
@@ -191,7 +196,7 @@ class Papers(Base):
     def test_warnings_seen_and_acknowledged_by_the_employee(self):
         x = self.hire(self.juma, self.till)
         w = self.act("warning.issue", {"employee": x["id"], "level": "written", "reason": "Late three times",
-                                       "expires_on": str(date.today() + timedelta(days=180))})
+                                       "expires_on": str(utc_today() + timedelta(days=180))})
         self.assertTrue(w["live"])
         self.assertTrue(Notification.objects.filter(type="employment.warning", recipient_id=self.juma.id).exists())
         mine = self.call("employment.me.show", {}, self.juma, self.shop, audience="member")

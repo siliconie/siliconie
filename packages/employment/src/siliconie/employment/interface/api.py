@@ -6,13 +6,17 @@
     employment.manager_of(place, person)  # the person's manager here, or None
     employment.staff(place)               # every active employee's person id
     employment.team_of(place, manager)    # the people a manager manages
+    employment.hire(ctx, person, position, start_on)  # take someone on, as employment.hire does
 """
 from __future__ import annotations
 
 from typing import Any
 from uuid import UUID
 
-from ..application.ports import store
+from siliconie.kernel import Context
+
+from ..application import staff as hiring
+from ..application.ports import refusals, store
 from ..domain import entities as e
 
 
@@ -50,3 +54,10 @@ def team_of(place: UUID, manager: UUID) -> list[UUID]:
     found = store().employments.managed_by(place, manager)
     people = {x.id: x.person_id for x in store().employees.many({m.employee_id for m in found})}
     return list(dict.fromkeys(people[m.employee_id] for m in found))
+
+
+def hire(ctx: Context, person: UUID, position: UUID, start_on: Any = None) -> UUID:
+    """Take a person on in a position, as ``employment.hire`` does: check first that the caller may hire. The new
+    employment's id; errors are the kernel's."""
+    with refusals():
+        return hiring.hire(ctx, {"person": person, "position": position, "start_on": start_on})[1].id

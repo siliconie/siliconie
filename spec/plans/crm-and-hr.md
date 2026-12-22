@@ -23,7 +23,7 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
 9. `attendance` (built): checking in and out, timesheets, overtime approval. Shifts stay in `roster`.
 10. `goals` (built): for a person, team or place, nested, with progress.
 11. `appraisals` (built): review cycles, feedback, improvement plans.
-12. `hiring`: openings, candidates, applications on a pipeline, interviews scored by `scoring`, offers.
+12. `hiring` (built): openings, candidates, applications on a pipeline, interviews scored by `scoring`, offers.
 13. `training`: programmes, enrolments, completion; certificates go to `credentials`.
 14. `compensation`: salaries, allowances, bonuses, benefit plans and enrolment. Payroll runs come later.
 
@@ -124,3 +124,13 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
 - Who sees which review is set out: peers' are hidden from the person, a manager's is shown once sent and can be
   answered.
 - Feedback and improvement plans are new.
+
+## What the old HR did, and what changes in hiring
+
+- Candidates, applications and interviews were HR records with fixed statuses. Here each opening has its own
+  stages, a public jobs page takes applications from anyone, and signed-in candidates follow theirs and answer
+  offers.
+- Interviewers give verdicts kept hidden from each other until the interview is held, and score it on the opening's
+  scorecard with `scoring` instead of a single number typed in.
+- Hiring takes the person on through `employment`, with the hirer's own rights, instead of making a staff record
+  directly.

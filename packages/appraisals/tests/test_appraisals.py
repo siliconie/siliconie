@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from django.test import SimpleTestCase
@@ -17,7 +17,12 @@ from siliconie.appraisals.interface import api as appraisals
 
 from support import AppraisalsTestCase
 
-TODAY = date.today()
+
+def utc_today():
+    """Today as the packages count it: in UTC, not the machine's time zone."""
+    return datetime.now(timezone.utc).date()
+
+TODAY = utc_today()
 
 
 class Layers(LayerTests):

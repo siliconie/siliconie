@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from django.test import SimpleTestCase
@@ -15,7 +15,12 @@ from siliconie.leave.interface import api as leave
 
 from support import LeaveTestCase
 
-YEAR = date.today().year + 1
+
+def utc_today():
+    """Today as the packages count it: in UTC, not the machine's time zone."""
+    return datetime.now(timezone.utc).date()
+
+YEAR = utc_today().year + 1
 
 
 def monday(month: int, week: int = 0) -> date:
@@ -144,7 +149,7 @@ class Asking(Base):
 
 class Staff(Base):
     def test_recorded_by_hr_and_the_year_closed(self):
-        past = date.today() - timedelta(days=60)
+        past = utc_today() - timedelta(days=60)
         r = self.act("request.create", {"person": str(self.juma.id), "kind": self.sick["id"],
                                         "start_on": str(past - timedelta(days=past.weekday())), "approve": True})
         self.assertEqual(r["status"], "approved")

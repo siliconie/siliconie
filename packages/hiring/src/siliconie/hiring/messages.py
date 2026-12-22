@@ -1,0 +1,48 @@
+"""English texts for hiring's error codes."""
+from django.utils.translation import gettext_lazy as _
+
+MESSAGES = {
+    "no_such_opening": _("There is no such job opening."),
+    "no_such_candidate": _("There is no such candidate here."),
+    "no_such_application": _("There is no such application."),
+    "no_such_interview": _("There is no such interview."),
+    "no_such_offer": _("There is no such offer."),
+    "opening_closed": _("That opening is filled or closed."),
+    "opening_draft": _("That opening is still a draft."),
+    "opening_open": _("That opening is open already."),
+    "opening_on_hold": _("That opening is on hold."),
+    "opening_not_open": _("That opening is not taking applications."),
+    "opening_has_applications": _("Its stages cannot change while it has applications in progress."),
+    "already_applied": _("They applied for this already."),
+    "application_closed": _("That application has ended."),
+    "no_accepted_offer": _("Hire someone once they have accepted an offer."),
+    "interview_finished": _("That interview was held or cancelled."),
+    "offer_open": _("This application has an offer open already."),
+    "offer_sent": _("That offer was sent: withdraw it and make another."),
+    "offer_not_sent": _("That offer is not waiting for an answer."),
+    "offer_expired": _("That offer has expired."),
+    "offer_closed": _("That offer was answered, withdrawn or has expired."),
+}
+
+FIELD_MESSAGES = {
+    "no_such_position": _("There is no such position here."),
+    "invalid_employment_type": _("Choose full_time, part_time, contract, casual or intern."),
+    "invalid_headcount": _("Hire between 1 and 1000 people."),
+    "hiring_not_a_member": _("Only a member of this place can do this."),
+    "pay_range_upside_down": _("The most is below the least."),
+    "invalid_opening_status": _("Choose open, on_hold or closed."),
+    "closes_in_the_past": _("The closing day has passed. Set a new one."),
+    "email_or_phone_needed": _("Give an email address or a phone number."),
+    "invalid_email": _("This is not an email address."),
+    "invalid_phone": _("This is not a phone number."),
+    "invalid_pay": _("Give an amount of zero or more, with at most two decimals."),
+    "invalid_currency": _("A currency is a three-letter code, such as TZS."),
+    "invalid_stages": _("Give 1 to 12 stages, each a short name in small letters, none repeated."),
+    "no_such_stage": _("There is no such stage here."),
+    "invalid_interviewers": _("Name 1 to 10 interviewers."),
+    "invalid_minutes": _("An interview lasts 5 minutes to 8 hours."),
+    "invalid_interview_kind": _("Choose phone, video, in_person or test."),
+    "invalid_verdict": _("Choose strong_yes, yes, no or strong_no."),
+    "expires_in_the_past": _("The offer would have expired already."),
+    "criteria_weights_not_100": _("The scorecard's weights must add up to 100."),
+}
