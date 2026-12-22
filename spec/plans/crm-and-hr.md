@@ -21,7 +21,7 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
 7. `skills` (built): a catalogue, who has which at what level, what a position needs, gaps.
 8. `leave` (built): types, yearly balances, requests through `approvals`.
 9. `attendance` (built): checking in and out, timesheets, overtime approval. Shifts stay in `roster`.
-10. `goals`: for a person, team or place, nested, with progress.
+10. `goals` (built): for a person, team or place, nested, with progress.
 11. `appraisals`: review cycles, feedback, improvement plans.
 12. `hiring`: openings, candidates, applications on a pipeline, interviews scored by `scoring`, offers.
 13. `training`: programmes, enrolments, completion; certificates go to `credentials`.
@@ -109,3 +109,10 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
   worked beyond a normal day, and decided like leave.
 - Timesheets only summed hours. Here they also count late, absent and leave days, hold their days while sent, and
   can be sent back.
+
+## What the old HR did, and what changes in goals
+
+- A goal's owner was an organisation, department, team or employee by an opaque id. Here it is a person or the
+  place itself; a department's or team's goal is its own place's, serving goals in places above.
+- Goals had only a status. Here they have measures, check-ins with confidence, and progress rolled up the tree.
+- A member's own goals are proposed and agreed by their manager.

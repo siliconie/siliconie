@@ -41,7 +41,7 @@ Plans live in `framework/spec/plans/`:
 | Version control | `versions` (0.1.4), `merging` (0.1.1), `proposals` (0.1.1), `forks` (0.1.0), `links` (0.1.1), `sharing` (0.1.0) |
 | Buying work | `boq`, `approvals`, `scoring`, `credentials`, `tender`, `contracts` |
 | Market | `inventory`, `surfacing`, `commerce`, `logistics`, `freight`, `customs`, `warehouse` |
-| Customers and staff | `contacts` (0.1.0), `activities` (0.1.0), `cases` (0.1.0), `pipelines` (0.1.0), `positions` (0.1.0), `employment` (0.1.0), `skills` (0.1.0), `leave` (0.1.0), `attendance` (0.1.0); next `goals`, then the rest of HR (`spec/plans/crm-and-hr.md`) |
+| Customers and staff | `contacts` (0.1.0), `activities` (0.1.0), `cases` (0.1.0), `pipelines` (0.1.0), `positions` (0.1.0), `employment` (0.1.0), `skills` (0.1.0), `leave` (0.1.0), `attendance` (0.1.0), `goals` (0.1.0); next `appraisals`, then the rest of HR (`spec/plans/crm-and-hr.md`) |
 
 Every package has the same shape: `src/siliconie/<name>/{domain,application,infrastructure,interface}`,
 `manifest.py`, `messages.py` (English texts for error codes; the only Swahili catalogue is the kernel's
