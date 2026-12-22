@@ -19,7 +19,7 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
 5. `positions` (built): jobs, positions, reporting lines, headcount, the roles a position grants, career paths, succession.
 6. `employment` (built): staff records, employment (position, manager, type, days), contracts, history, warnings.
 7. `skills` (built): a catalogue, who has which at what level, what a position needs, gaps.
-8. `leave`: types, yearly balances, requests through `approvals`.
+8. `leave` (built): types, yearly balances, requests through `approvals`.
 9. `attendance`: checking in and out, timesheets, overtime approval. Shifts stay in `roster`.
 10. `goals`: for a person, team or place, nested, with progress.
 11. `appraisals`: review cycles, feedback, improvement plans.
@@ -89,3 +89,13 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
   by need, with a score and whether every required need is met.
 - Certification was a flag on the employee's skill. Here staff confirming a skill is kept with who and when, and a
   member changing their own level takes the confirmation back.
+
+## What the old HR did, and what changes in leave
+
+- Leave went through the generic requests package and only an approved record was kept. Here a request is kept
+  from the start, waits on the person's manager (or the place's approval flow when it set one), and its days count
+  against the balance while it waits.
+- Used days were stored on the balance and could drift from the records. Here taken and waiting days are worked
+  out from requests.
+- Days were counted as calendar days. Here only working days count, holidays are left out, and half days are kept.
+- Carrying unused days over is new, up to each kind's most.

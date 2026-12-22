@@ -5,6 +5,7 @@
     employment.of_person(place, person)   # {"employee", "number", "status", "employments": [...]} or None
     employment.manager_of(place, person)  # the person's manager here, or None
     employment.staff(place)               # every active employee's person id
+    employment.team_of(place, manager)    # the people a manager manages
 """
 from __future__ import annotations
 
@@ -40,5 +41,12 @@ def manager_of(place: UUID, person: UUID) -> UUID | None:
 
 def staff(place: UUID) -> list[UUID]:
     found = store().employments.in_place(place, statuses=[e.ACTIVE])
+    people = {x.id: x.person_id for x in store().employees.many({m.employee_id for m in found})}
+    return list(dict.fromkeys(people[m.employee_id] for m in found))
+
+
+def team_of(place: UUID, manager: UUID) -> list[UUID]:
+    """The people this person manages here."""
+    found = store().employments.managed_by(place, manager)
     people = {x.id: x.person_id for x in store().employees.many({m.employee_id for m in found})}
     return list(dict.fromkeys(people[m.employee_id] for m in found))

@@ -29,7 +29,8 @@ holds it.
   they manage, and acknowledging warnings.
 - **Who holds positions.** Employment plugs into `positions.holders`, so positions show their holders and vacant
   seats.
-- **Packages** use `siliconie.employment.interface.api`: `of_person`, `employed`, `manager_of` and `staff`.
+- **Packages** use `siliconie.employment.interface.api`: `of_person`, `employed`, `manager_of`, `team_of` and
+  `staff`.
 - **Personal data.** A person's export has their records, employments, contracts and warnings. Erasing them clears
   their private details and work contacts; the employer keeps that they were employed, when and where.
 
