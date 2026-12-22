@@ -1,0 +1,37 @@
+# CRM and HR, in small packages
+
+The old `capabilities/core/crm` and `capabilities/core/hr` (services.halasoftware.com) are split into packages that
+other apps use too, not only a CRM or an HR app. Shifts, approval chains, certificates, interview scores and case
+notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` and `thread`.
+
+## CRM side
+
+1. `contacts` (built): people and organisations a place deals with, whether or not they use the platform. An
+   address book: customers, suppliers, candidates, parents. Duplicates are found and merged.
+2. `activities`: calls, meetings, tasks and follow-ups about anything, with due days and outcomes.
+3. `cases`: tickets about anything: priority, who handles it, a time to answer and to solve, escalation,
+   confidential ones; notes in `thread`. For CRM cases, HR cases, a support desk.
+4. `pipelines`: boards of stages that cards move through, with an amount and odds: deals and leads (a lead
+   becomes a contact and a deal), later hiring.
+
+## HR side
+
+5. `positions`: jobs, positions, reporting lines, headcount, the roles a position grants, career paths, succession.
+6. `employment`: staff records, employment (position, manager, type, days), contracts, history, warnings.
+7. `skills`: a catalogue, who has which at what level, what a position needs, gaps.
+8. `leave`: types, yearly balances, requests through `approvals`.
+9. `attendance`: checking in and out, timesheets, overtime approval. Shifts stay in `roster`.
+10. `goals`: for a person, team or place, nested, with progress.
+11. `appraisals`: review cycles, feedback, improvement plans.
+12. `hiring`: openings, candidates, applications on a pipeline, interviews scored by `scoring`, offers.
+13. `training`: programmes, enrolments, completion; certificates go to `credentials`.
+14. `compensation`: salaries, allowances, bonuses, benefit plans and enrolment. Payroll runs come later.
+
+## What the old CRM did, and what changes in contacts
+
+- Accounts and contacts were two tables, and a lead kept its own copy of the name, email and company. Here there is
+  one contact, a person or an organisation, and a lead (in `pipelines`) names one.
+- Email and phone were one free-text field each. Here up to five of each, phone numbers kept as +255…, so one
+  contact is found by any of them and duplicates show.
+- Nothing stopped the same customer being kept twice. Here adding one names the likely duplicates, and merging
+  keeps one, telling other packages to move what they keep.
