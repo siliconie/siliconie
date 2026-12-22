@@ -460,6 +460,21 @@ def finish_upload(ctx: Context, file_id: UUID, purposes: tuple[str, ...]) -> dic
     return storage.finish(ctx, f["id"])
 
 
+
+def picture_links(ctx: Context, file_ids: list[UUID]) -> dict[str, str]:
+    """Links to this place's item pictures and videos, by file id; others are left out."""
+    from siliconie.storage.interface import api as storage
+
+    if len(file_ids) > 100:
+        raise Invalid(fields={"files": "too_many"})
+    out: dict[str, str] = {}
+    for file_id in dict.fromkeys(file_ids):
+        f = storage.file(ctx, file_id)
+        if f is None or f["purpose"] not in (PICTURE, VIDEO) or f.get("status") != "ready":
+            continue
+        out[str(file_id)] = storage.link(ctx, file_id)["url"]
+    return out
+
 # Importing and exporting rows, such as a spreadsheet's.
 
 ROW_FIELDS = ("title", "kind", "category", "sku", "barcode", "brand", "unit", "description", "tags", "currency",

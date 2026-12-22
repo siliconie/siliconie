@@ -223,6 +223,17 @@ class Items(Base):
         with self.assertRaises(Invalid):
             self.item(pictures=["00000000-0000-0000-0000-000000000000"])
 
+    def test_staff_who_did_not_upload_a_picture_get_its_link(self):
+        picture = self.upload("inventory.picture.upload")
+        self.item(pictures=[picture])
+        kibo, kibo_token = self.keeper()
+        with self.assertRaises(NotFound):
+            self.call("storage.file.link", {"id": picture}, token=kibo_token, container=self.org["id"])
+        other = "00000000-0000-0000-0000-000000000000"
+        links = self.manage("inventory.picture.links", {"files": [picture, other]}, token=kibo_token)["links"]
+        self.assertEqual(list(links), [picture])
+        self.assertIn("/storage/", links[picture])
+
     def test_a_copy_is_a_draft_without_skus_or_stock(self):
         item = self.tracked(sku="SODA")
         copy = self.manage("inventory.item.duplicate", {"id": item["id"]})

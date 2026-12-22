@@ -11,7 +11,7 @@ back money through a place. They call with API keys, and hear back by signed cal
    narrow what it may do: `gateway.collect`, `gateway.pay_out`, `gateway.refund`. It may always read its own
    transactions.
 3. Set where callbacks go: the setting `gateway.callback_url`, an https address of the outside system.
-4. Set the secret they are signed with: the secret `gateway/signing_secret` of the place. Share it with the
+4. Make the secret they are signed with: `gateway.secret.make` answers it once. Share it with the
    outside system.
 
 A payment provider such as azampay must be set up for the place, as for any payment.
@@ -51,5 +51,6 @@ refused unless the platform setting `gateway.allow_http` is on, which is only fo
 
 ## Roles
 
-- Owners manage clients, the callback settings, and resending.
+- Owners manage clients, the callback settings, the signing secret (`gateway.secret.make`, shown once), and
+  resending.
 - Managers see clients, transactions and callbacks.

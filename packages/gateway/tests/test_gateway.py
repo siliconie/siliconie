@@ -95,6 +95,20 @@ class Payments(Base):
         with self.assertRaises(Invalid):
             self.api("gateway.payment.collect", {"reference": "bad ref", "amount": "1", "phone": "0712345678"})
 
+    def test_an_owner_makes_the_signing_secret_shown_once(self):
+        self.set_callback(secret="")
+        self.assertEqual(self.manage("gateway.secret.show"), {"set": False, "updated_at": None})
+        made = self.manage("gateway.secret.make")
+        self.assertTrue(made["secret"].startswith("whsec_"))
+        shown = self.manage("gateway.secret.show")
+        self.assertTrue(shown["set"])
+        self.assertNotIn("secret", shown)
+        self.api("gateway.payment.collect", {"reference": "s-1", "amount": "100", "phone": "0712345678"})
+        url, body, headers = self.sender.posts[-1]
+        self.assertTrue(rules.verify(made["secret"], headers[rules.SIGNATURE_HEADER], body))
+        again = self.manage("gateway.secret.make")["secret"]
+        self.assertNotEqual(again, made["secret"])
+
     def test_refunds_payouts_and_failures(self):
         self.set_callback()
         self.api("gateway.payment.collect", {"reference": "o-2", "amount": "8000", "phone": "0712345678"})

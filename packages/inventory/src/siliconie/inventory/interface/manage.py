@@ -368,6 +368,18 @@ def upload_finish(ctx: Context, data: ByFile) -> dict[str, Any]:
     return items.finish_upload(ctx, data.file, (items.PICTURE, items.VIDEO, digital.FILE_PURPOSE))
 
 
+@dataclass
+class Files:
+    files: list[UUID] = field(default_factory=list)  # up to 100 pictures or videos of this place's items
+
+
+@query("inventory.picture.links", permission=READ, audiences=MANAGE)
+def picture_links(ctx: Context, data: Files) -> dict[str, Any]:
+    """Short-lived links to pictures and videos of this place's items, by file id, for anyone who may see the
+    items (not only who uploaded them). A file that is not one, or not ready, is left out."""
+    return {"links": items.picture_links(ctx, data.files)}
+
+
 # Variants and prices.
 
 @dataclass
@@ -653,7 +665,7 @@ def starter_apply(ctx: Context, data: Starter) -> dict[str, Any]:
 OPERATIONS = [inventory_list, inventory_create, inventory_update, inventory_remove, category_list, category_create,
               category_update, category_remove, field_list, field_create, field_update, field_remove, item_list,
               item_show, item_create, item_update, item_publish, item_archive, item_duplicate, item_remove,
-              picture_upload, media_upload, upload_finish, variant_create, variant_update, variant_remove,
+              picture_upload, media_upload, upload_finish, picture_links, variant_create, variant_update, variant_remove,
               price_history,
               deliverable_upload, deliverable_create, deliverable_remove, keys_add, stock_move, stock_count,
               stock_transfer, stock_ledger, stock_batches, stock_expiring, stock_value, item_import, item_export,

@@ -127,3 +127,36 @@ def resend(ctx: Context, delivery_id: UUID) -> Delivery:
 
 def page(ctx: Context, before: str | None, limit: int, status: str | None = None) -> list[Delivery]:
     return store().deliveries.page(ctx.container.id, before, limit, status=status)
+
+
+# The signing secret. Owners make it here, so they need no one else to set it; it is shown once.
+
+DEFAULT_SECRET = "secret://gateway/signing_secret"
+
+
+def _secret_name(ctx: Context) -> str:
+    from siliconie.kernel.vault import secret_name
+
+    return secret_name(str(ctx.settings(SECRET) or DEFAULT_SECRET))
+
+
+def make_secret(ctx: Context) -> dict[str, Any]:
+    """A new secret to sign this place's callbacks with, replacing any before. Answered here only."""
+    import secrets
+
+    from siliconie.kernel import registry
+
+    value = "whsec_" + secrets.token_urlsafe(32)
+    info = registry.one("kernel.secret_store").put(ctx.container.id, _secret_name(ctx), value,
+                                                   ctx.actor.id if ctx.actor.is_a("person") else None)
+    return {"secret": value, "updated_at": info.updated_at}
+
+
+def secret_state(ctx: Context) -> dict[str, Any]:
+    """Whether callbacks here are signed, and when this place last made its own secret."""
+    from siliconie.kernel import registry
+
+    name = _secret_name(ctx)
+    own = [i for i in registry.one("kernel.secret_store").list(ctx.container.id) if i.name == name]
+    return {"set": bool(ctx.secret(str(ctx.settings(SECRET) or DEFAULT_SECRET))),
+            "updated_at": own[0].updated_at if own else None}

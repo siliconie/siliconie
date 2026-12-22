@@ -92,4 +92,19 @@ def send(ctx: Context, data: One) -> dict[str, Any]:
     return {"status": d.status if d else None}
 
 
-OPERATIONS = [client_list, client_put, client_remove, transaction_list, delivery_list, resend, send]
+
+@command("gateway.secret.make", permission=MANAGE_PERMISSION, audiences=MANAGE)
+def secret_make(ctx: Context) -> dict[str, Any]:
+    """Make a new secret that callbacks here are signed with, replacing any before, and answer it this once: give it
+    to the outside system, which checks each callback's signature with it. It is never shown again."""
+    return deliveries.make_secret(ctx)
+
+
+@query("gateway.secret.show", permission=READ, audiences=MANAGE)
+def secret_show(ctx: Context) -> dict[str, Any]:
+    """Whether callbacks here are signed (``set``), and when this place last made its secret; never the secret."""
+    return deliveries.secret_state(ctx)
+
+
+OPERATIONS = [client_list, client_put, client_remove, transaction_list, delivery_list, resend, send, secret_make,
+              secret_show]
