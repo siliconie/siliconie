@@ -8,7 +8,8 @@ can use it: a shop, a school, a clinic, a company.
 - **Positions** are seats for a job: in the place or a department or branch inside it (`unit`), reporting to
   another position (never, at any distance, to itself), with a `headcount`, a cost centre, and the **roles** their
   holders are given in the place. A position is `open`, `frozen` or `closed`.
-- **Who holds a position** comes from a package that plugs in `positions.holders`, such as `employment`. Shown
+- **Who holds a position** comes from a package that plugs in `positions.holders` (see
+  `siliconie.positions.interface.holders`), such as `employment`. Shown
   positions list their holders and how many seats are `vacant`. When a position's roles, line, headcount or status
   change, `positions.position.changed` says so, so holders' roles can follow the seat.
 - **The chart.** `positions.chart.show` nests every position that is not closed under the one it reports to.

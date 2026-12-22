@@ -19,7 +19,8 @@ from uuid import UUID
 
 from siliconie.kernel import Context
 
-from ..application import access, entitlements, ownership
+from ..application import access, assignments, entitlements, ownership, roles
+from ..domain.entities import ENDED
 from ..application.ports import ref, store, now
 
 
@@ -105,3 +106,20 @@ def licensed(container_id: UUID, package: str) -> bool:
     """Whether a place may use a package (or one operation of it): always where licences are not enforced, at the
     platform's root and for the core packages; otherwise when the place or one above it holds its key."""
     return entitlements.holds(ref(container_id), package) is not False
+
+
+def give_role(ctx: Context, person_id: UUID, container_id: UUID, code: str, *, origin: str = "grant",
+              reason: str = "") -> UUID:
+    """Give a member a role in a container, as the caller: the same checks as granting it by hand, so nobody gives
+    a role above their own. Given again, the same assignment stays. Its id, to end it with ``end_role``."""
+    where = ref(container_id)
+    return assignments.grant(ctx, person_id, where, roles.by_code(code, where), origin=origin, reason=reason).id
+
+
+def end_role(ctx: Context, assignment_id: UUID, *, reason: str = "") -> bool:
+    """Revoke an assignment ``give_role`` made. False when it had already ended."""
+    found = store().assignments.get(assignment_id)
+    if found is None or found.status in ENDED:
+        return False
+    assignments.change(ctx, found, "revoke", reason=reason)
+    return True

@@ -17,7 +17,7 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
 ## HR side
 
 5. `positions` (built): jobs, positions, reporting lines, headcount, the roles a position grants, career paths, succession.
-6. `employment`: staff records, employment (position, manager, type, days), contracts, history, warnings.
+6. `employment` (built): staff records, employment (position, manager, type, days), contracts, history, warnings.
 7. `skills`: a catalogue, who has which at what level, what a position needs, gaps.
 8. `leave`: types, yearly balances, requests through `approvals`.
 9. `attendance`: checking in and out, timesheets, overtime approval. Shifts stay in `roster`.
@@ -71,3 +71,12 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
   codes and says when they change; employment gives and takes them as people start, move and leave.
 - Filled or vacant was a stored status. Here it is worked out from who holds the seat and its headcount, so it
   cannot drift.
+
+## What the old HR did, and what changes in employment
+
+- Employee status and employment status were set by hand and could disagree. Here a person has left when their
+  last employment ends, and coming back reopens the same record and number.
+- Granting a position's roles failed the hire when a role code was wrong. It still does, and now also when the
+  hirer could not give that role by hand, so hiring cannot be used to hand out more access than the hirer has.
+- A role the person already held is no longer taken away when they leave the position.
+- HR cases moved to the `cases` package (a category such as grievance, confidential where needed).
