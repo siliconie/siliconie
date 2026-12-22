@@ -271,7 +271,7 @@ class Fees(CommerceTestCase):
         with self.assertRaises(Invalid):  # a business's own program cannot earn on the platform's fees
             self.call("affiliates.program.set", {"percent": "5", "on_fees": True}, token=self.boss_token,
                       container=self.org["id"], audience="manage")
-        code = self.call("affiliates.join", {"place": str(self.root.id)}, token=self.asha_token)["code"]
+        code = self.call("affiliates.join", {}, token=self.asha_token)["code"]  # the platform: where the call is made
         self.assertTrue(self.call("affiliates.referral.attribute", {"code": code}, token=self.juma_token)["attributed"])
         shop = self.workspace(self.juma_token, name="Juma Shop")
         places = self.platform("affiliates.place.list")["items"]

@@ -32,7 +32,7 @@ def _mine(a: Any) -> dict[str, Any]:
 
 @dataclass
 class Join:
-    place: UUID
+    place: UUID | None = None  # empty: the place the call is made in, such as the platform for its own program
     payout_note: str = ""  # how you like to be paid, such as a mobile money number
 
 
@@ -41,31 +41,31 @@ def join(ctx: Context, data: Join) -> dict[str, Any]:
     """Join a place's affiliate program and get a code to share. Open programs take you at once; others ask the
     place first."""
     with refusals():
-        return _mine(members.join(ctx, data.place, data.payout_note))
+        return _mine(members.join(ctx, data.place or ctx.container.id, data.payout_note))
 
 
 @dataclass
 class ByPlace:
-    place: UUID
+    place: UUID | None = None  # empty: the place the call is made in
 
 
 @command("affiliates.leave", permission=TAKE_PART)
 def leave(ctx: Context, data: ByPlace) -> dict[str, Any]:
     """Stop sharing your code at a place. What you earned is still paid."""
     with refusals():
-        return _mine(members.leave(ctx, data.place))
+        return _mine(members.leave(ctx, data.place or ctx.container.id))
 
 
 @dataclass
 class Note:
-    place: UUID
+    place: UUID | None = None
     payout_note: str = ""
 
 
 @command("affiliates.payout_note.set", permission=TAKE_PART)
 def payout_note_set(ctx: Context, data: Note) -> dict[str, Any]:
     with refusals():
-        return _mine(members.note(ctx, data.place, data.payout_note))
+        return _mine(members.note(ctx, data.place or ctx.container.id, data.payout_note))
 
 
 @dataclass
@@ -83,7 +83,7 @@ def mine(ctx: Context, data: Nothing) -> dict[str, Any]:
 def earnings(ctx: Context, data: ByPlace) -> dict[str, Any]:
     """Your commissions at one place, newest first, with the order numbers they came from."""
     with refusals():
-        item = members.mine(ctx, data.place)
+        item = members.mine(ctx, data.place or ctx.container.id)
     rows = sorted(store().commissions.of_affiliate(item.id), key=lambda c: c.created_at or 0, reverse=True)
     return {"items": shapes.commissions(rows[:200], staff=False)}
 

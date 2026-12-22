@@ -29,13 +29,13 @@ def click(ctx: Context, data: Code) -> dict[str, Any]:
 
 @dataclass
 class ByPlace:
-    place: UUID
+    place: UUID | None = None  # empty: the place the call is made in
 
 
 @query("affiliates.program", permission=LOOK, anonymous=True, limits=LOOK_LIMIT)
 def program(ctx: Context, data: ByPlace) -> dict[str, Any]:
     """A place's program as people thinking of joining see it, or null when it has none running."""
-    found = programs.of(data.place)
+    found = programs.of(data.place or ctx.container.id)
     if found is None or not found.active:
         return {"program": None}
     shown = shapes.program(found)
