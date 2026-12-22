@@ -22,7 +22,7 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
 8. `leave` (built): types, yearly balances, requests through `approvals`.
 9. `attendance` (built): checking in and out, timesheets, overtime approval. Shifts stay in `roster`.
 10. `goals` (built): for a person, team or place, nested, with progress.
-11. `appraisals`: review cycles, feedback, improvement plans.
+11. `appraisals` (built): review cycles, feedback, improvement plans.
 12. `hiring`: openings, candidates, applications on a pipeline, interviews scored by `scoring`, offers.
 13. `training`: programmes, enrolments, completion; certificates go to `credentials`.
 14. `compensation`: salaries, allowances, bonuses, benefit plans and enrolment. Payroll runs come later.
@@ -116,3 +116,11 @@ notes are not rebuilt: they use `roster`, `approvals`, `credentials`, `scoring` 
   place itself; a department's or team's goal is its own place's, serving goals in places above.
 - Goals had only a status. Here they have measures, check-ins with confidence, and progress rolled up the tree.
 - A member's own goals are proposed and agreed by their manager.
+
+## What the old HR did, and what changes in appraisals
+
+- A review was one record with an overall rating. Here a cycle asks its own questions, makes everyone's self and
+  manager reviews at once, keeps their goals as they stood, and takes peers on request.
+- Who sees which review is set out: peers' are hidden from the person, a manager's is shown once sent and can be
+  answered.
+- Feedback and improvement plans are new.

@@ -29,6 +29,6 @@ FIELD_MESSAGES = {
     "invalid_measure_kind": _("Choose number or done."),
     "invalid_confidence": _("Choose on_track, at_risk or off_track."),
     "invalid_measure_number": _("This is not a number."),
-    "not_in_your_team": _("You only set goals for the people you manage."),
+    "not_in_your_team": _("You only do this for the people you manage."),
     "goals_not_a_member": _("Only a member of this place has goals here."),
 }
