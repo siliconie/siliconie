@@ -1,5 +1,5 @@
-"""Searching a place: its people who run it see what their roles allow (``manage``); members see what is public
-there (``member``)."""
+"""Searching a place, for the people who run it: each sees what their roles allow. What members of a place find
+(its shop, its listings) is surfacing's search, not this one."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -11,9 +11,9 @@ from ..application import indexing
 from ..application.ports import refusals, sources, store
 from . import shapes
 
-MANAGE, MEMBER = ["manage"], ["member"]
-FIND, ADMIN, PUBLIC = "search.find", "search.manage", "search.public"
-PERMISSIONS = [FIND, ADMIN, PUBLIC]
+MANAGE = ["manage"]
+FIND, ADMIN = "search.find", "search.manage"
+PERMISSIONS = [FIND, ADMIN]
 
 
 @dataclass
@@ -27,15 +27,7 @@ class Search:
 def find(ctx: Context, data: Search) -> dict[str, Any]:
     """Everything here matching every word, that you may see, best first."""
     with refusals():
-        got = indexing.search(ctx, data.q, data.types, public_only=False, limit=data.limit)
-    return {"items": [shapes.hit(d, n) for d, n in got]}
-
-
-@query("search.public", permission=PUBLIC, audiences=MEMBER)
-def public(ctx: Context, data: Search) -> dict[str, Any]:
-    """What is public here, matching every word."""
-    with refusals():
-        got = indexing.search(ctx, data.q, data.types, public_only=True, limit=data.limit)
+        got = indexing.search(ctx, data.q, data.types, limit=data.limit)
     return {"items": [shapes.hit(d, n) for d, n in got]}
 
 
@@ -59,4 +51,4 @@ def reindex(ctx: Context, data: Reindex) -> dict[str, Any]:
         return {"indexed": indexing.reindex(ctx, data.type)}
 
 
-OPERATIONS = [find, public, source_list, reindex]
+OPERATIONS = [find, source_list, reindex]

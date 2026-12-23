@@ -53,6 +53,7 @@ class RatingRules:
     high: int = 5
     reviews: bool = True
     review_max: int = REVIEW_MAX
+    criteria: tuple[str, ...] = ()  # named parts rated on the same scale, such as ("taste", "service")
 
 
 @dataclass(frozen=True)
@@ -96,6 +97,13 @@ class Rating:
     review: str = ""
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    criteria: dict[str, int] = field(default_factory=dict)
+    reply: str = ""  # from the target's moderators, such as the shop
+    replied_by: UUID | None = None
+    replied_at: datetime | None = None
+    hidden: bool = False  # hidden by a moderator: not shown, not counted
+    hidden_reason: str = ""
+    hidden_by: UUID | None = None
 
 
 @dataclass

@@ -53,6 +53,8 @@ def check_rules(rules: e.Rules) -> e.Rules:
     r = rules.ratings
     if r.low < 0 or r.high <= r.low or r.high > 10 or not 1 <= r.review_max <= e.REVIEW_MAX:
         raise ValueError("a rating scale needs 0 <= low < high <= 10, and 1 <= review_max <= 2000")
+    if len(r.criteria) > 10 or any(not c or len(c) > 40 for c in r.criteria):
+        raise ValueError("at most ten rating criteria, each named in 1 to 40 characters")
     return rules
 
 
@@ -92,15 +94,34 @@ def react(rules: e.Rules, mine: list[e.Reaction], kind: str, value: str) -> tupl
     return "added", []
 
 
-def rating(rules: e.Rules, value: Any, review: Any) -> tuple[int, str]:
+def rating(rules: e.Rules, value: Any, review: Any, criteria: Any = None) -> tuple[int, str, dict[str, int]]:
     allow(rules, e.RATE)
     r = rules.ratings
-    if isinstance(value, bool) or not isinstance(value, int) or not r.low <= value <= r.high:
-        raise Rejected("value", "out_of_range")
+
+    def one(v: Any, field: str) -> int:
+        if isinstance(v, bool) or not isinstance(v, int) or not r.low <= v <= r.high:
+            raise Rejected(field, "out_of_range")
+        return v
+
     words = text(review, "review", r.review_max)
     if words and not r.reviews:
         raise Rejected("review", "reviews_off")
-    return value, words
+    parts: dict[str, int] = {}
+    if criteria:
+        if not isinstance(criteria, dict) or set(criteria) - set(r.criteria):
+            raise Rejected("criteria", "unknown_criteria")
+        parts = {k: one(criteria[k], "criteria") for k in r.criteria if k in criteria}
+    return one(value, "value"), words, parts
+
+
+def averages(rows: Any, names: tuple[str, ...]) -> dict[str, float]:
+    """Each named part's average over the ratings that gave it."""
+    out = {}
+    for n in names:
+        got = [r.criteria[n] for r in rows if n in r.criteria]
+        if got:
+            out[n] = round(sum(got) / len(got), 2)
+    return out
 
 
 def report(reason: Any, details: Any) -> tuple[str, str]:

@@ -9,8 +9,9 @@ from siliconie.kernel import Context, Forbidden, NotFound
 
 from ..domain import entities as e
 from ..domain import rules
+from ..domain.errors import Rejected
 from . import events as ev
-from .ports import is_moderator, now, owner_of, refusals, store
+from .ports import Seen, is_moderator, now, owner_of, refusals, require_moderator, store
 
 
 def _may_decide(ctx: Context, report: e.Report) -> bool:
@@ -101,3 +102,51 @@ def decide(ctx: Context, report_id: UUID, status: Any, note: Any = "") -> e.Repo
                               container=found.container_id, reporter=found.reporter_id, status=to,
                               decided_by=ctx.actor.id, note=said))
     return found
+
+
+# -- ratings --------------------------------------------------------------------------------------------------------
+def _rating(ctx: Context, rating_id: Any) -> tuple[e.Rating, Seen]:
+    """A rating on a target the person in ``ctx`` moderates."""
+    try:
+        found = store().ratings.get(UUID(str(rating_id)))
+    except ValueError:
+        found = None
+    if found is None:
+        raise NotFound(code="no_such_rating")
+    seen = Seen(ctx, found.target_type, found.target_id)
+    require_moderator(ctx, seen)
+    return found, seen
+
+
+def reply(ctx: Context, rating_id: Any, words: Any) -> e.Rating:
+    """Answer a rating for the target, such as a shop thanking a buyer; empty takes the reply away."""
+    r, seen = _rating(ctx, rating_id)
+    if r.person_id == ctx.actor.id:
+        raise Forbidden(code="reply_to_own_rating")
+    with refusals():
+        r.reply = rules.text(words, "reply", e.REVIEW_MAX)
+    r.replied_by, r.replied_at = (ctx.actor.id, now()) if r.reply else (None, None)
+    store().ratings.save(r)
+    if r.reply:
+        ctx.emit(ev.RatingReplied(target_type=r.target_type, target_id=r.target_id, container=seen.place,
+                                  person=r.person_id, by=ctx.actor.id))
+    ctx.changed("rating")
+    return r
+
+
+def hide(ctx: Context, rating_id: Any, hidden: bool, reason: Any) -> e.Rating:
+    """Hide an unfair rating, with a reason, or show it again. A hidden rating is not shown or counted."""
+    r, seen = _rating(ctx, rating_id)
+    with refusals():
+        why = rules.text(reason, "reason", 300, required=hidden)
+        if hidden and len(why) < 5:
+            raise Rejected("reason", "too_short")
+    if hidden != r.hidden:
+        counter = store().counters.locked(seen.target, seen.place)
+        rules.count(counter, "ratings", -1 if hidden else 1, str(r.value))
+        counter.updated_at = now()
+        store().counters.save(counter)
+    r.hidden, r.hidden_reason, r.hidden_by = hidden, why if hidden else "", ctx.actor.id if hidden else None
+    store().ratings.save(r)
+    ctx.changed("rating")
+    return r

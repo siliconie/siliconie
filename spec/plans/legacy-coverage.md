@@ -68,7 +68,7 @@ was. Every phase ends with the packages pushed, tested and used in an app.
 | `verification` (built) | `verification` (1,300) | A place or person proves who they are (KYC/KYB): documents, review by staff, expiry, a verified badge other packages check | SonicPesa (merchant KYC now lives in its bridge), Alpha Market |
 | `fx` (built) | `fx` (873) | Exchange rates by date, conversion, which rate a payment used | Payments in more than one currency |
 | `rewards` (built) | `rewards` (2,395) | Points a place gives for buying or doing things, kinds of points, rewards to spend them on. Never cashed out; the old game items and conversions are left | SonicPesa, Alpha Market |
-| `ratings` (built) | `compliance` (1,344) | Stars and reviews for anything a package plugs in, replies, hiding, totals | Market, tenders |
+| (in `engagement`, built) | `compliance` (1,344) | Stars and reviews were already in `engagement`; 0.1.7 adds named criteria, a reply from the owner and hiding with a reason | Market, tenders |
 | `search` (built) | `search` (902) | One search across packages for staff and members, each package adding what it shows | Console, apps |
 | (folded in, built) | `inquiries` (295) | A public contact form that opens a case: added to `cases` 0.1.1, not a package | Websites |
 

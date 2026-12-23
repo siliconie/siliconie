@@ -22,5 +22,5 @@ class Document:
     link: str = ""
     facts: dict[str, Any] = field(default_factory=dict)  # a few to show in the result: status, amount
     permission: str = ""  # needed to see it; empty with ``public``
-    public: bool = False  # anyone in the place may find it
+    public: bool = False  # anyone who may search the place finds it, whatever its permission
     indexed_at: datetime | None = None

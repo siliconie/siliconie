@@ -26,11 +26,9 @@ manifest = Manifest(
     roles=[
         Role("owner", "manage", [operations.FIND, operations.ADMIN], label="Owner"),
         Role("manager", "manage", [operations.FIND], label="Manager"),
-        Role("everyone", "member", [operations.PUBLIC], label="Everyone signed in"),
     ],
     messages=MESSAGES,
     field_messages=FIELD_MESSAGES,
     permission_labels={operations.FIND: _("Search what your roles let you see"),
-                       operations.ADMIN: _("See what can be searched and rebuild the index"),
-                       operations.PUBLIC: _("Search what is public")},
+                       operations.ADMIN: _("See what can be searched and rebuild the index")},
 )

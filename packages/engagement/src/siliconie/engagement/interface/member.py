@@ -47,12 +47,40 @@ def react(ctx: Context, data: React) -> dict[str, Any]:
 class Rate(Target):
     value: int = 0
     review: str = ""
+    criteria: dict[str, int] | None = None  # the target's named parts, such as {"taste": 5}
 
 
 @command("engagement.rate", permission=USE, audiences=MEMBER, limits=QUICK)
 def rate(ctx: Context, data: Rate) -> dict[str, Any]:
     """Rate a target, with an optional review, or change your rating. Only targets whose owner allows ratings."""
-    return shapes.rating(engaging.rate(ctx, data.target_type, data.target_id, data.value, data.review))
+    return shapes.rating(engaging.rate(ctx, data.target_type, data.target_id, data.value, data.review,
+                                       data.criteria))
+
+
+@dataclass
+class Answer:
+    id: UUID  # the rating
+    reply: str  # empty to take a reply away
+
+
+@command("engagement.rating.reply", permission=USE, audiences=MEMBER, limits=QUICK)
+def rating_reply(ctx: Context, data: Answer) -> dict[str, Any]:
+    """Answer a rating, as one of the target's moderators (such as the shop); the person who rated is told."""
+    return shapes.rating(moderation.reply(ctx, data.id, data.reply))
+
+
+@dataclass
+class Hide:
+    id: UUID  # the rating
+    hidden: bool = True
+    reason: str = ""  # needed to hide
+
+
+@command("engagement.rating.hide", permission=USE, audiences=MEMBER, limits=QUICK)
+def rating_hide(ctx: Context, data: Hide) -> dict[str, Any]:
+    """Hide an unfair rating with a reason, or show it again, as one of the target's moderators. Hidden ratings
+    are not shown to others or counted."""
+    return shapes.rating(moderation.hide(ctx, data.id, data.hidden, data.reason))
 
 
 @command("engagement.unrate", permission=USE, audiences=MEMBER, limits=QUICK)
@@ -281,4 +309,5 @@ def available(ctx: Context, data: Where) -> dict[str, Any]:
 
 
 OPERATIONS = [react, rate, unrate, bookmark, unbookmark, follow, unfollow, share, report, state, summary, reactions,
-              reviews, mine, collections, top, my_reports, target_reports, to_decide, decide, available]
+              reviews, mine, collections, top, my_reports, target_reports, to_decide, decide, available, rating_reply,
+              rating_hide]

@@ -38,13 +38,10 @@ class Documents:
             m.Document.objects.bulk_create(rows, batch_size=500)
         return len(rows)
 
-    def matching(self, place: UUID, terms: list[str], types: list[str], public_only: bool,
-                 limit: int) -> list[e.Document]:
+    def matching(self, place: UUID, terms: list[str], types: list[str], limit: int) -> list[e.Document]:
         rows = m.Document.objects.filter(container_id=place)
         if types:
             rows = rows.filter(type__in=types)
-        if public_only:
-            rows = rows.filter(public=True)
         for t in terms:
             rows = rows.filter(Q(title__icontains=t) | Q(snippet__icontains=t) | Q(body__icontains=t))
         return [_out(r) for r in rows.order_by("-indexed_at")[:limit]]

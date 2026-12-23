@@ -37,7 +37,8 @@ def reactions(rows: list[e.Reaction]) -> list[dict[str, Any]]:
 def rating(r: e.Rating, who: dict[UUID, dict[str, Any]] | None = None) -> dict[str, Any]:
     who = who if who is not None else people([r.person_id])
     return {"id": r.id, **_target(r), "person": _person(who, r.person_id), "value": r.value, "review": r.review,
-            "created_at": r.created_at, "updated_at": r.updated_at}
+            "criteria": r.criteria, "reply": r.reply, "replied_at": r.replied_at, "hidden": r.hidden,
+            "hidden_reason": r.hidden_reason, "created_at": r.created_at, "updated_at": r.updated_at}
 
 
 def ratings(rows: list[e.Rating]) -> list[dict[str, Any]]:

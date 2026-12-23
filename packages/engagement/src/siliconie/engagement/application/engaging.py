@@ -71,12 +71,13 @@ def _usable_sticker(ctx: Context, sticker_id: str, place: UUID) -> None:
         raise NotFound(code="sticker_not_found")
 
 
-def rate(ctx: Context, target_type: Any, target_id: Any, value: Any, review: Any = "") -> e.Rating:
-    """Rate a target, or change one's rating of it: one each."""
+def rate(ctx: Context, target_type: Any, target_id: Any, value: Any, review: Any = "",
+         criteria: Any = None) -> e.Rating:
+    """Rate a target, or change one's rating of it: one each. A hidden rating stays hidden and uncounted."""
     seen = Seen(ctx, target_type, target_id)
     person = person_of(ctx)
     with refusals():
-        stars, words = rules.rating(seen.rules, value, review)
+        stars, words, parts = rules.rating(seen.rules, value, review, criteria)
     s = store()
     counter = _counter(seen)
     mine = s.ratings.mine(seen.target, person)
@@ -84,14 +85,16 @@ def rate(ctx: Context, target_type: Any, target_id: Any, value: Any, review: Any
     if mine is None:
         mine = e.Rating(id=new_id(), container_id=seen.place, target_type=seen.target.type,
                         target_id=seen.target.id, person_id=person, value=stars, review=words, created_at=now(),
-                        updated_at=now())
+                        updated_at=now(), criteria=parts)
         s.ratings.add(mine)
     else:
         previous = mine.value
-        rules.count(counter, "ratings", -1, str(mine.value))
-        mine.value, mine.review, mine.updated_at = stars, words, now()
+        if not mine.hidden:
+            rules.count(counter, "ratings", -1, str(mine.value))
+        mine.value, mine.review, mine.criteria, mine.updated_at = stars, words, parts, now()
         s.ratings.save(mine)
-    rules.count(counter, "ratings", 1, str(stars))
+    if not mine.hidden:
+        rules.count(counter, "ratings", 1, str(stars))
     _save(counter)
     ctx.changed("rating")
     ctx.emit(ev.RatingSet(target_type=seen.target.type, target_id=seen.target.id, container=seen.place,
@@ -108,7 +111,8 @@ def unrate(ctx: Context, target_type: Any, target_id: Any) -> None:
     if mine is None:
         raise NotFound(code="rating_not_found")
     s.ratings.delete([mine.id])
-    rules.count(counter, "ratings", -1, str(mine.value))
+    if not mine.hidden:
+        rules.count(counter, "ratings", -1, str(mine.value))
     _save(counter)
     ctx.changed("rating")
     ctx.emit(ev.RatingRemoved(target_type=seen.target.type, target_id=seen.target.id, container=seen.place,

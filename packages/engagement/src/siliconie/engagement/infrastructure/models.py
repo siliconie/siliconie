@@ -33,6 +33,13 @@ class Rating(_Engagement):
     value = models.PositiveSmallIntegerField()
     review = models.TextField(blank=True, default="")
     updated_at = models.DateTimeField(null=True)
+    criteria = models.JSONField(default=dict)
+    reply = models.TextField(blank=True, default="")
+    replied_by = models.UUIDField(null=True, blank=True)
+    replied_at = models.DateTimeField(null=True, blank=True)
+    hidden = models.BooleanField(default=False)
+    hidden_reason = models.CharField(max_length=300, blank=True, default="")
+    hidden_by = models.UUIDField(null=True, blank=True)
 
     class Meta:
         db_table = "engagement_rating"

@@ -89,6 +89,9 @@ def summary(ctx: Context, target_type: Any, target_id: Any) -> dict[str, Any]:
     if one["can"]["moderate"]:
         c = store().counters.of([seen.target]).get(seen.target)
         one["reports_open"] = c.reports_open if c else 0
+    names = seen.rules.ratings.criteria
+    if one.get("rating") is not None and names:
+        one["rating"]["criteria"] = rules.averages(store().ratings.shown(seen.target), names)
     return one
 
 
@@ -104,7 +107,8 @@ def reviews(ctx: Context, target_type: Any, target_id: Any, before: str | None, 
     seen = Seen(ctx, target_type, target_id)
     if not seen.rules.allows(e.RATE):
         raise NotFound(code="target_not_found")
-    return store().ratings.page(seen.target, before, limit, reviews_only=reviews_only)
+    moderator = is_moderator(ctx) or seen.owner.can_moderate(ctx, seen.target.id)
+    return store().ratings.page(seen.target, before, limit, reviews_only=reviews_only, hidden_too=moderator)
 
 
 def _visible(ctx: Context, rows: list[Any]) -> list[Any]:

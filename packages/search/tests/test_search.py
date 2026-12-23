@@ -65,13 +65,12 @@ class Searching(SearchTestCase):
         with self.assertRaises(Invalid):
             self.find("a")
 
-    def test_members_find_only_what_is_public(self):
+    def test_public_things_need_no_permission_and_members_cannot_search(self):
+        search.put(self.place, "test.item", "1", title="Opening hours", public=True)
+        search.put(self.place, "test.item", "2", title="Opening stock count", permission="search.manage")
+        self.assertEqual(self.find("opening", self.asha), ["Opening hours"])  # a manager, without search.manage
         member = self.person("Juma")
         self.join(member, self.shop)
-        search.put(self.place, "test.item", "1", title="Opening hours", public=True)
-        search.put(self.place, "test.item", "2", title="Opening stock count", permission="search.find")
-        got = self.call("search.public", {"q": "opening"}, member, self.shop, audience="member")["items"]
-        self.assertEqual([x["title"] for x in got], ["Opening hours"])
         with self.assertRaises(Forbidden):
             self.call("search.find", {"q": "opening"}, member, self.shop)
 

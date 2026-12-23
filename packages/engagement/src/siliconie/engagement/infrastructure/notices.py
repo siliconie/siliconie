@@ -61,6 +61,14 @@ def rated(ctx: Context, event: Any) -> None:
         "name": _name(event.person), "title": _title(about), "value": event.value})
 
 
+@on("engagement.rating.replied")
+def rating_replied(ctx: Context, event: Any) -> None:
+    about = _about(ctx, event)
+    notifications.notify(ctx, [event.person], "engagement.reply", _("Your rating got a reply"),
+                         body=_("About %(title)s.") % {"title": _title(about)}, link=str(about.get("link") or ""),
+                         container=event.container)
+
+
 @on("engagement.shared")
 def shared(ctx: Context, event: Any) -> None:
     about = _about(ctx, event)
@@ -92,4 +100,4 @@ def decided(ctx: Context, event: Any) -> None:
                          container=event.container)
 
 
-LISTENERS = [reacted, rated, shared, mentioned, decided]
+LISTENERS = [reacted, rated, rating_replied, shared, mentioned, decided]

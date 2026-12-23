@@ -13,7 +13,7 @@ from siliconie.kernel.testing import LayerTests
 from siliconie.engagement.application import personal
 from siliconie.engagement.infrastructure.models import Counter, Reaction
 from siliconie.engagement.interface import api as engagement
-from siliconie.engagement.interface.targets import RATE, REACT, REPORT, ReactionRules, Rules, TargetType
+from siliconie.engagement.interface.targets import RATE, REACT, REPORT, RatingRules, ReactionRules, Rules, TargetType
 from support import EngagementTestCase
 
 NOTE = "test.note"
@@ -166,6 +166,49 @@ class Ratings(Base):
         summary = self.act("engagement.summary", {"target_type": NOTE, "target_id": nid}, self.juma_token)
         self.assertEqual((summary["rating"]["count"], summary["rating"]["average"]), (1, 4.0))
         self.assertEqual(self.inbox(self.boss_token).count("New rating"), 2)  # changing a rating tells nobody
+
+
+class RatingReplies(Base):
+    def rate(self, nid, value, token=None, **more):
+        return self.act("engagement.rate", {"target_type": NOTE, "target_id": nid, "value": value, **more}, token)
+
+    def test_criteria_replies_and_hiding(self):
+        nid = self.note(rules=Rules(actions=frozenset({RATE}), ratings=RatingRules(criteria=("taste", "service"))))
+        mine = self.rate(nid, 5, review="Great tea", criteria={"taste": 5, "service": 3})
+        self.rate(nid, 1, self.juma_token, review="Spam spam", criteria={"taste": 1})
+        with self.assertRaises(Invalid):
+            self.rate(nid, 4, criteria={"price": 2})
+        summary = self.act("engagement.summary", {"target_type": NOTE, "target_id": nid})
+        self.assertEqual((summary["rating"]["count"], summary["rating"]["criteria"]),
+                         (2, {"taste": 3.0, "service": 3.0}))
+
+        with self.assertRaises(Forbidden):  # only the note's moderators (its author)
+            self.act("engagement.rating.reply", {"id": str(mine["id"]), "reply": "Thanks"}, self.juma_token)
+        self.act("engagement.rating.reply", {"id": str(mine["id"]), "reply": "Thank you!"}, self.boss_token)
+        self.assertIn("Your rating got a reply", self.inbox(self.asha_token))
+
+        juma = next(r for r in self.act("engagement.reviews", {"target_type": NOTE, "target_id": nid})["items"]
+                    if r["review"] == "Spam spam")
+        with self.assertRaises(Invalid):
+            self.act("engagement.rating.hide", {"id": str(juma["id"]), "reason": "no"}, self.boss_token)
+        self.act("engagement.rating.hide", {"id": str(juma["id"]), "reason": "Not about the tea"}, self.boss_token)
+        summary = self.act("engagement.summary", {"target_type": NOTE, "target_id": nid})
+        self.assertEqual((summary["rating"]["count"], summary["rating"]["average"], summary["rating"]["criteria"]),
+                         (1, 5.0, {"taste": 5.0, "service": 3.0}))
+        seen = self.act("engagement.reviews", {"target_type": NOTE, "target_id": nid})["items"]
+        self.assertEqual([(r["review"], r["reply"]) for r in seen], [("Great tea", "Thank you!")])
+        everything = self.act("engagement.reviews", {"target_type": NOTE, "target_id": nid}, self.boss_token)["items"]
+        self.assertEqual(sorted(r["hidden"] for r in everything), [False, True])
+
+        self.rate(nid, 2, self.juma_token)  # rating again keeps it hidden and uncounted
+        self.assertEqual(self.act("engagement.summary", {"target_type": NOTE, "target_id": nid})["rating"]["count"],
+                         1)
+        self.act("engagement.rating.hide", {"id": str(juma["id"]), "hidden": False}, self.boss_token)
+        self.assertEqual(self.act("engagement.summary", {"target_type": NOTE, "target_id": nid})["rating"]["count"],
+                         2)
+        self.act("engagement.unrate", {"target_type": NOTE, "target_id": nid}, self.juma_token)
+        self.assertEqual(self.act("engagement.summary", {"target_type": NOTE, "target_id": nid})["rating"]["count"],
+                         1)
 
 
 class Keeping(Base):

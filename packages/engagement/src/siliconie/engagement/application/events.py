@@ -41,6 +41,17 @@ class RatingSet:
     previous: int = 0
 
 
+@event("engagement.rating.replied")
+class RatingReplied:
+    """A target's moderator replied to a rating; ``person`` is who rated."""
+
+    target_type: str
+    target_id: str
+    container: UUID
+    person: UUID
+    by: UUID
+
+
 @event("engagement.rating.removed")
 class RatingRemoved:
     target_type: str
@@ -133,5 +144,5 @@ class ReportDecided:
     note: str = ""  # what the moderator wrote for the reporter
 
 
-ALL = [ReactionAdded, ReactionRemoved, RatingSet, RatingRemoved, BookmarkAdded, BookmarkRemoved, FollowAdded,
+ALL = [ReactionAdded, ReactionRemoved, RatingSet, RatingReplied, RatingRemoved, BookmarkAdded, BookmarkRemoved, FollowAdded,
        FollowRemoved, Shared, Mentioned, ReportFiled, ReportDecided]

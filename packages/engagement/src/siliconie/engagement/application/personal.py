@@ -18,7 +18,8 @@ def export(ctx: Any, person: UUID) -> dict[str, Any]:
 
     return {
         "reactions": [{**t(r), "kind": r.kind, "value": r.value} for r in s.reactions.all_by(person)],
-        "ratings": [{**t(r), "value": r.value, "review": r.review} for r in s.ratings.all_by(person)],
+        "ratings": [{**t(r), "value": r.value, "review": r.review, "criteria": r.criteria, "reply": r.reply}
+                    for r in s.ratings.all_by(person)],
         "bookmarks": [{**t(b), "collection": b.collection} for b in s.bookmarks.all_by(person)],
         "follows": [t(f) for f in s.follows.all_by(person)],
         "shares": [{**t(x), "note": x.note, "destination_type": x.destination_type,
@@ -46,7 +47,8 @@ def erase(ctx: Any, person: UUID) -> int:
     s.reactions.delete([r.id for r in reactions])
     ratings = s.ratings.all_by(person)
     for r in ratings:
-        rules.count(counter(r), "ratings", -1, str(r.value))
+        if not r.hidden:
+            rules.count(counter(r), "ratings", -1, str(r.value))
     s.ratings.delete([r.id for r in ratings])
     bookmarks = s.bookmarks.all_by(person)
     for b in bookmarks:

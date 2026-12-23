@@ -98,11 +98,17 @@ class Reactions(_Kind):
 class Ratings(_Kind):
     model, entity = m.Rating, e.Rating
 
-    def page(self, target: e.Target, before: str | None, limit: int, *, reviews_only: bool = True) -> list[e.Rating]:
+    def page(self, target: e.Target, before: str | None, limit: int, *, reviews_only: bool = True,
+             hidden_too: bool = False) -> list[e.Rating]:
         rows = self._of(target)
         if reviews_only:
             rows = rows.exclude(review="")
+        if not hidden_too:
+            rows = rows.filter(hidden=False)
         return self._all(_newest(rows, before, limit))
+
+    def shown(self, target: e.Target) -> list[e.Rating]:
+        return self._all(self._of(target).filter(hidden=False).exclude(criteria={}))
 
 
 class Bookmarks(_Kind):

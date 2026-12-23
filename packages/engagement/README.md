@@ -14,7 +14,10 @@ is one way to talk on the platform.
   reaction each (the default) pressing another switches to it. A target may allow several each, only some emoji,
   no stickers, or reactions that cannot be changed.
 - **Ratings and reviews.** Off unless the target's owner turns them on. One rating each, on the owner's scale
-  (1 to 5 unless changed), with an optional written review; changing it replaces it. Average and spread are kept.
+  (1 to 5 unless changed), with an optional written review and, when the owner names them, parts rated on the same
+  scale (`RatingRules(criteria=("taste", "service"))`); changing it replaces it. Average, spread and each part's
+  average are kept. The target's moderators can reply (the person who rated is told) and hide an unfair rating
+  with a reason: a hidden rating is not shown to others or counted, and stays hidden if it is changed.
 - **Bookmarks** in named collections, **follows** (the target's package tells followers what is new), and
   **shares**, to another target the person may see (such as a thread) or outside the platform.
 - **Mentions.** The target's package says who is mentioned, as sent and as edited, and decides who may be (in a

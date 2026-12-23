@@ -52,16 +52,15 @@ def reindex(ctx: Context, type_: str = "") -> dict[str, int]:
     return out
 
 
-def search(ctx: Context, q: Any, types_: list[str], *, public_only: bool, limit: int) -> list[tuple[e.Document, int]]:
+def search(ctx: Context, q: Any, types_: list[str], *, limit: int) -> list[tuple[e.Document, int]]:
+    """Matching every word, leaving out what the person may not see. A thing marked ``public`` needs no permission."""
     terms = rules.words(q)
     limit = max(1, min(limit, e.MOST_RESULTS))
-    found = store().documents.matching(ctx.container.id, terms, types_, public_only, limit * 4)
+    found = store().documents.matching(ctx.container.id, terms, types_, limit * 4)
     may: dict[str, bool] = {}
     out = []
     for d in found:
         if not d.public:
-            if public_only:
-                continue
             if d.permission not in may:
                 may[d.permission] = bool(d.permission) and allowed(ctx, d.permission)
             if not may[d.permission]:
