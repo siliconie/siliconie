@@ -140,6 +140,7 @@ class SecondFactor(IdentityTestCase):
         self.token = self.sign_in()["token"]
         enrolled = self.call("identity.second_factor.enroll", {"method": "totp"}, token=self.token)
         self.secret = enrolled["secret"]
+        self.assertIn("issuer=Siliconie", enrolled["uri"])
         out = self.call("identity.second_factor.confirm",
                         {"method": "totp", "code": totp.code_at(self.secret, int(time.time() // 30) - 1)},
                         token=self.token)

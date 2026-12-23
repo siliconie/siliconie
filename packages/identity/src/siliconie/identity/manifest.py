@@ -1,6 +1,6 @@
 """Identity's manifest: the root wiring that brings its four layers together."""
 from siliconie.kernel import (PLATFORM, Bool, Choice, Duration, Manifest, Many, Number, PersonalData, Role,
-                              Settings, Template, registry)
+                              Settings, Template, Text, registry)
 
 from . import __version__
 from .messages import FIELD_MESSAGES, MESSAGES
@@ -36,6 +36,8 @@ settings = Settings("identity", [
     Many("methods.second", default=["totp", "email_code", "recovery_code"], choices=_methods("second"),
          label="Second factors"),
     Choice("methods.default", default="password", choices=_methods("first"), label="Default way to sign in"),
+    Text("totp.issuer", default="Siliconie", max_length=60, scope=PLATFORM,
+         label="The name authenticator apps show for this platform"),
     Bool("signup.open", default=False, label="Anyone can sign up here"),
     Bool("signup.verify", default=True,
          label="New people prove their email or phone with a code to sign up (if not, it stays unverified)"),

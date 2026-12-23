@@ -141,7 +141,8 @@ def enroll(ctx: Context, method: str) -> dict[str, Any]:
     secret = start_totp(person.id)
     idents = store().identifiers.of(person.id)
     account = idents[0].value if idents else str(person.id)
-    return {"method": "totp", "secret": secret, "uri": totp.uri(secret, account)}
+    issuer = str(ctx.settings("identity.totp.issuer") or "").strip() or "Siliconie"
+    return {"method": "totp", "secret": secret, "uri": totp.uri(secret, account, issuer)}
 
 
 def confirm(ctx: Context, method: str, code: str) -> dict[str, Any]:
