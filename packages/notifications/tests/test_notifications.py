@@ -332,6 +332,8 @@ class BroadcastTests(NotificationsTestCase):
         with self.captureOnCommitCallbacks(execute=True):
             call_command("siliconie_authority_grant", str(self.staff.id), "super_admin", stdout=io.StringIO())
         self.settle()
+        self.mail.sent.clear()  # the staff member is emailed their new role: not part of the broadcast
+        Notification.objects.all().delete()
         self.asha, _ = self.person("Asha")
         self.juma, _ = self.person("Juma")
 

@@ -1,6 +1,6 @@
 """Container's manifest: the root wiring that brings its four layers together."""
 from siliconie.kernel import (CONTAINER, PLATFORM, Bool, Duration, Json, Manifest, Many, Number, PersonalData, Role,
-                              Settings, Template, TypeSpec)
+                              Settings, Template, TypeSpec, Integration)
 
 from . import __version__
 from .messages import FIELD_MESSAGES, MESSAGES
@@ -46,6 +46,7 @@ manifest = Manifest(
     requires={"kernel": ">=0.3.6,<0.4", "identity": ">=0.1,<0.2"},
     contracts=[Store, TemplateRequirement, MemberGuard, RoleGuard, ContainerKind],
     plugins=[DjangoStore, StoredDirectory, *KINDS],
+    integrations=[Integration("notifications", "siliconie.container.infrastructure.notices", ">=0.1,<0.2")],
     types=[
         TypeSpec("container", abstract=True, hooks="container.kind", summary="A place people belong to and work in"),
         TypeSpec("container.platform", extends="container", parent_version=1, summary="The root of a platform"),

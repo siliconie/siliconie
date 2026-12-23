@@ -1,7 +1,7 @@
 """Payments' manifest: money taken in, paid out and refunded, through the payment providers installed."""
 from django.utils.translation import gettext_lazy as _
 
-from siliconie.kernel import CONTAINER, Json, Manifest, PersonalData, Role, Settings, Text
+from siliconie.kernel import CONTAINER, Bool, Integration, Json, Manifest, PersonalData, Role, Settings, Text
 
 from . import __version__
 from .application import events, personal
@@ -15,6 +15,8 @@ settings = Settings("payments", [
     Json("providers", default=[], scope=CONTAINER, permission=manage.LIMITS,
          label='Which providers carry payments, in the order they are tried, such as ["azampay"]. '
                "Empty: every provider installed."),
+    Bool("tell_owners", default=True, scope=CONTAINER, permission=manage.LIMITS,
+         label="Tell the place's owners on their phone each time money comes in."),
     Text("currency", default="TZS", scope=CONTAINER, max_length=3, permission=manage.LIMITS,
          label="The currency payments are in when none is given, such as TZS."),
 ])
@@ -37,6 +39,7 @@ manifest = Manifest(
     settings=settings,
     contracts=[Store, Provider],
     plugins=[DjangoStore, Callbacks],
+    integrations=[Integration("notifications", "siliconie.payments.infrastructure.notices", ">=0.1,<0.2")],
     personal_data=[
         PersonalData("payments.payments", personal.export, personal.erase,
                      "The payments a person made or received: amounts, dates and the number used. A place keeps "

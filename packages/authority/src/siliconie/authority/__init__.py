@@ -2,4 +2,4 @@
 
 Other packages call ``siliconie.authority.interface.api``; nothing else here is public."""
 
-__version__ = "0.1.6"
+__version__ = "0.1.7"

@@ -123,3 +123,14 @@ def end_role(ctx: Context, assignment_id: UUID, *, reason: str = "") -> bool:
         return False
     assignments.change(ctx, found, "revoke", reason=reason)
     return True
+
+
+def owners(container: UUID) -> list[UUID]:
+    """The people who hold the owner role of a place."""
+    from ..application.ports import store
+    from ..domain.entities import OWNER_ROLE
+
+    found: list[UUID] = []
+    for role in store().roles.by_code(OWNER_ROLE, [container]):
+        found += [a.person_id for a in store().assignments.of_role(role.id, container)]
+    return sorted(set(found))

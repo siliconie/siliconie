@@ -79,8 +79,10 @@ def create(ctx: Context, container: Container, *, type: str, email: str = "", in
     s.invitations.add(inv)
     ctx.changed("invitation", resource=inv.id)
     ctx.emit(InvitationCreated(container=container.id, invitation=inv.id, type=type))
-    if type == EMAIL:
-        send(ctx, Address("email", email), "container.invitation",
+    # By email, or to the email address a person invited by their account proved: so they learn of it
+    to = [email] if type == EMAIL else identity.verified_emails(invitee)[:1] if type == ACTOR and invitee else []
+    for address in to:
+        send(ctx, Address("email", address), "container.invitation",
              {"name": container.display_name or container.name, "code": code, "container": str(container.id),
               "days": lifetime.days}, sensitive=True)
     return inv, code
