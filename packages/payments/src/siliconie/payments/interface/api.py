@@ -44,6 +44,15 @@ def methods(ctx: Context, currency: str) -> list[str]:
     return routing.methods(ctx, currency)
 
 
+def keep_method(person: UUID, kind: str, account: str, *, network: str = "", provider: str = "", token: str = "",
+                label: str = "") -> dict[str, Any]:
+    """Keep a way of paying for ``person`` to use next time. Call it only when they asked for it (a box they
+    ticked): it is theirs to list and remove with payments.saved.*."""
+    from ..application import saved
+
+    return saved.remember(person, kind, account, network=network, provider=provider, token=token, label=label)
+
+
 def pay_out(ctx: Context, amount: Any, account: str, *, purpose: str, reference: str = "", network: str = "",
             name: str = "", method: str = MOBILE_MONEY, currency: str = "", description: str = "",
             person: UUID | None = None) -> dict[str, Any]:

@@ -122,3 +122,25 @@ class FeeRule(models.Model):
         db_table = "payments_fee_rule"
         constraints = [models.UniqueConstraint(fields=["direction", "provider", "method", "currency", "container_id"],
                                                nulls_distinct=False, name="payments_fee_rule_one")]
+
+
+class SavedMethod(models.Model):
+    """A way a person chose to keep for paying next time: a mobile money number, or a card the provider keeps
+    (``token`` is the provider's own handle to it; SonicPesa never sees the card number)."""
+
+    id = models.UUIDField(primary_key=True, default=new_id, editable=False)
+    person_id = models.UUIDField(db_index=True)
+    kind = models.CharField(max_length=20)  # mobile_money or card
+    account = models.CharField(max_length=120)  # the number, or for a card the payer's email or phone
+    network = models.CharField(max_length=40, blank=True, default="")
+    provider = models.CharField(max_length=60, blank=True, default="")
+    token = models.CharField(max_length=255, blank=True, default="")
+    label = models.CharField(max_length=80, blank=True, default="")  # such as "Visa ending 4242"
+    preferred = models.BooleanField(default=False)
+    created_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "payments_saved_method"
+        constraints = [models.UniqueConstraint(fields=["person_id", "kind", "account"],
+                                               name="payments_saved_method_one")]

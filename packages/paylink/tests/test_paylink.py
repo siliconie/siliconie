@@ -55,6 +55,7 @@ class Links(Base):
         page = self.anyone("paylink.public.show", {"slug": link["slug"]})
         self.assertEqual((page["title"], page["amount"], page["payable"]), ("School fee", "15000.00", True))
         self.assertNotIn("collected", page)
+        self.assertIn("mobile_money", page["methods"])  # how it can be paid now, from the providers
 
         paid = self.anyone("paylink.public.pay", {"slug": link["slug"], "phone": "0754000111", "name": "Asha"})
         self.assertEqual((paid["status"], paid["amount"]), ("succeeded", "15000.00"))

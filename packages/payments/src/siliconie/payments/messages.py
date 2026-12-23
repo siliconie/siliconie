@@ -22,6 +22,7 @@ MESSAGES = {
     "account_already_closed": _("This account is closed for good."),
     "account_not_empty": _("Only an account with nothing in it can be closed."),
     "fee_rule_not_found": _("There is no such fee rule."),
+    "saved_method_not_found": _("That saved way of paying is not yours, or it was removed."),
 }
 
 FIELD_MESSAGES = {
@@ -56,4 +57,6 @@ FIELD_MESSAGES = {
                        "and a two-letter country, each short."),
     "invalid_return_url": _("Give an https address to come back to."),
     "invalid_ledger_reference": _("Give a reference of at most 100 characters, such as the deposit slip's number."),
+    "too_many_saved": _("You have kept 10 ways of paying: remove one first."),
+    "agree_required": _("Tick the box to agree to SonicPesa keeping it for you."),
 }

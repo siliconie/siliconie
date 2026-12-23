@@ -31,12 +31,14 @@ def link(item: Link, now: datetime, base: str = "") -> dict[str, Any]:
             "created_at": item.created_at, "updated_at": item.updated_at}
 
 
-def public(item: Link, now: datetime) -> dict[str, Any]:
+def public(item: Link, now: datetime, methods: list[str] | None = None) -> dict[str, Any]:
     why = rules.payable(item, now)
     return {"slug": item.slug, "title": item.title, "description": item.description, "currency": item.currency,
             "amount_type": item.amount_type, "amount": _money(item.amount), "min_amount": _money(item.min_amount),
             "max_amount": _money(item.max_amount), "payable": not why, "not_payable_because": why or None,
             "sign_in": item.sign_in,
+            # how it can be paid now, such as ["mobile_money", "card"]
+            "methods": methods if methods is not None else ["mobile_money"],
             # the payer answers this form, in this place, before paying (form.fill.show and form.fill.submit)
             "form": {"id": item.form_id, "container": item.container_id} if item.form_id else None}
 

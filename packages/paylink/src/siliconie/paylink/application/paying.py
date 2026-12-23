@@ -56,6 +56,12 @@ def _details(link: Link, response: UUID | None, person: UUID | None) -> UUID | N
     return response
 
 
+def methods(link: Link) -> list[str]:
+    """How the link can be paid now, such as ``["mobile_money", "card"]``: what the place's providers take."""
+    with system_context(link.container_id) as there:
+        return payments.methods(there, link.currency)
+
+
 def pay(slug: str, phone: str, *, amount: Any = None, network: str = "", name: str = "", method: str = "",
         payer: dict[str, str] | None = None, return_url: str = "", person: UUID | None = None,
         response: UUID | None = None) -> tuple[LinkPayment, str]:

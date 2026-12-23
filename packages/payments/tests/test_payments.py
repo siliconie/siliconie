@@ -402,6 +402,35 @@ class People(Base):
         self.assertEqual((row.person, row.account, str(row.amount)), (None, "•••••••678", "100.00"))
 
 
+    def test_a_way_to_pay_is_kept_only_when_asked_seen_only_by_its_owner_and_forgotten_on_closing(self):
+        payer, token = self.person("Asha")
+        other, other_token = self.person("Juma")
+        self.call("container.join", token=token, container=self.org["id"])
+        with self.assertRaises(Invalid):  # nothing is kept without their say
+            self.call("payments.saved.add", {"kind": "mobile_money", "account": "0712 345 678"}, token=token,
+                      container=self.org["id"])
+        first = self.call("payments.saved.add", {"kind": "mobile_money", "account": "0712 345 678", "agree": True,
+                                                 "network": "Airtel"}, token=token, container=self.org["id"])
+        self.assertEqual((first["account"], first["preferred"], first["has_token"]), ("0712345678", True, False))
+        card = api.keep_method(payer.id, "card", "asha@example.com", provider="cardco", token="tok-1",
+                               label="Visa ending 4242")
+        listed = self.call("payments.saved.list", {}, token=token, container=self.org["id"])["items"]
+        self.assertEqual([(x["label"], x["preferred"]) for x in listed],
+                         [("Visa ending 4242", True), ("07123…678", False)])
+        self.assertNotIn("token", listed[0])  # the provider's handle never leaves the backend
+        self.call("payments.saved.prefer", {"id": first["id"]}, token=token, container=self.org["id"])
+        self.assertTrue(self.call("payments.saved.list", {}, token=token,
+                                  container=self.org["id"])["items"][0]["preferred"])
+        self.assertEqual(self.call("payments.saved.list", {}, token=other_token)["items"], [])
+        with self.assertRaises(NotFound):  # someone else cannot remove it
+            self.call("payments.saved.remove", {"id": card["id"]}, token=other_token)
+        self.call("payments.saved.remove", {"id": card["id"]}, token=token, container=self.org["id"])
+        with system_context(self.root.id) as ctx:
+            self.assertEqual(len(personal.export(ctx, payer.id)["saved_methods"]), 1)
+            personal.erase(ctx, payer.id)
+        self.assertEqual(self.call("payments.saved.list", {}, token=token, container=self.org["id"])["items"], [])
+        del other
+
 class Rules(PaymentsTestCase):
     def test_statuses_move_one_way(self):
         self.assertTrue(rules.can_move("sent", "expired"))

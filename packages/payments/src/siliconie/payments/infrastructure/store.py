@@ -20,6 +20,7 @@ from ..domain import fees as f
 from ..domain import ledger as g
 from ..domain.rules import mask
 from . import models as m
+from . import saved
 
 WAITING = (e.PENDING, e.SENT, e.EXPIRED)  # refunds that may still give money back
 
@@ -244,3 +245,4 @@ class DjangoStore(Store):
         self.payments = Payments()
         self.ledger = Ledger()
         self.fees = Fees()
+        self.saved = saved

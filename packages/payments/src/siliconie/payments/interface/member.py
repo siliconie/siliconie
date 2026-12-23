@@ -5,9 +5,10 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, Forbidden, NotFound, Page, page_of, query
+from siliconie.kernel import Context, Forbidden, Invalid, NotFound, Page, command, page_of, query
 
 from ..application import payments
+from ..application import saved
 from . import shapes
 
 MEMBER = ["member"]
@@ -43,4 +44,41 @@ def show(ctx: Context, data: One) -> dict[str, Any]:
     return shapes.payment(p)
 
 
-OPERATIONS = [listing, show]
+@query("payments.saved.list", permission=OWN, audiences=MEMBER)
+def saved_list(ctx: Context) -> dict[str, Any]:
+    """The ways of paying you chose to keep, the one you prefer first. Cards are kept by the provider: only a
+    label is here."""
+    return {"items": saved.listing(me(ctx))}
+
+
+@dataclass
+class Keep:
+    kind: str  # mobile_money or card
+    account: str  # the number; for a card, your email or phone
+    agree: bool = False  # you agree to SonicPesa keeping it for you
+    network: str = ""
+    label: str = ""
+
+
+@command("payments.saved.add", permission=OWN, audiences=MEMBER)
+def saved_add(ctx: Context, data: Keep) -> dict[str, Any]:
+    """Keep a way of paying for next time. Only with ``agree``: nothing is kept without your say."""
+    if not data.agree:
+        raise Invalid(fields={"agree": "agree_required"})
+    return saved.remember(me(ctx), data.kind, data.account, network=data.network, label=data.label)
+
+
+@command("payments.saved.prefer", permission=OWN, audiences=MEMBER)
+def saved_prefer(ctx: Context, data: One) -> dict[str, Any]:
+    """Make one of your saved ways the one offered first."""
+    return saved.prefer(me(ctx), data.id)
+
+
+@command("payments.saved.remove", permission=OWN, audiences=MEMBER)
+def saved_remove(ctx: Context, data: One) -> dict[str, Any]:
+    """Forget one of your saved ways of paying (and, for a card, the provider's handle to it)."""
+    saved.remove(me(ctx), data.id)
+    return {"removed": True}
+
+
+OPERATIONS = [listing, show, saved_list, saved_add, saved_prefer, saved_remove]

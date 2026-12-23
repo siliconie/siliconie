@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID
 
 from .entities import Payment
@@ -73,3 +73,15 @@ class Fees(Protocol):
     def put(self, rule: FeeRule) -> FeeRule:
         """Add the rule, or replace the one for the same direction, provider, method, currency and place."""
     def remove(self, rule_id: UUID) -> bool: ...
+
+
+class SavedMethods(Protocol):
+    """Ways of paying a person chose to keep (application.saved says when they may be kept)."""
+
+    def remember(self, person: UUID, kind: str, account: str, *, network: str = "", provider: str = "",
+                 token: str = "", label: str = "", prefer: bool = True) -> dict[str, Any]: ...
+    def listing(self, person: UUID) -> list[dict[str, Any]]: ...
+    def prefer(self, person: UUID, saved: UUID) -> dict[str, Any]: ...
+    def remove(self, person: UUID, saved: UUID) -> None: ...
+    def forget(self, person: UUID) -> int: ...
+    def export(self, person: UUID) -> list[dict[str, Any]]: ...
