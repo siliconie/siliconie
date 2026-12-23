@@ -4,7 +4,7 @@ from .form_settings import *  # noqa: F401,F403
 INSTALLED_APPS = [*INSTALLED_APPS, "siliconie.service", "siliconie.notifications", "siliconie.firebase_push",
                   "siliconie.smtp_mail", "siliconie.spacemail", "siliconie.nextsms",
                   "siliconie.local_disk", "siliconie.s3_store", "siliconie.payments",
-                  "siliconie.azampay", "siliconie.finance", "siliconie.gateway", "siliconie.selcom",
+                  "siliconie.azampay", "siliconie.finance", "siliconie.gateway", "siliconie.selcom", "siliconie.dpo",
                   "siliconie.vodacom", "siliconie.testpay", "siliconie.flutterwave", "siliconie.paylink",
                   "siliconie.subscriptions",
                   "siliconie.billing", "siliconie.engagement", "siliconie.thread", "siliconie.http",
