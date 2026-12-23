@@ -32,10 +32,10 @@ D = Decimal
 
 @plugin("till")
 class Till(Provider):
-    """Mobile money whose payer confirms at once, or not at all."""
+    """Mobile money whose payer confirms at once, or not at all; and cards, paid on a card page."""
 
     label = "Till"
-    methods = ("mobile_money",)
+    methods = ("mobile_money", "card")
     refunds = True
     payouts = True
 
@@ -49,7 +49,8 @@ class Till(Provider):
 
     def collect(self, ctx, charge):
         self.charges.append(charge)
-        return Started(provider_ref=f"t-{charge.id[:8]}", status=self.answer)
+        page = f"https://cards.example/pay/{charge.id[:8]}" if charge.method == "card" else ""
+        return Started(provider_ref=f"t-{charge.id[:8]}", status=self.answer, next_url=page)
 
     def refund(self, ctx, refund):
         return Started(provider_ref=f"r-{refund.id[:8]}", status="succeeded")
@@ -141,6 +142,25 @@ class TopUps(Base):
         self.assertIn("50,000.00 TZS is in your wallet", self.inbox())
         self.assertEqual(self.held(self.root.id), D("0"))  # all of it is in the wallet's escrow
         self.assertTrue(books.check()["balanced"])
+
+    def test_a_card_top_up_goes_to_the_card_page_and_is_in_once_paid(self):
+        self.till.answer = "sent"
+        t = self.mine("wallet.top_up.start", {"amount": "20000", "method": "card", "phone": "me@example.com",
+                                              "payer": {"email": "me@example.com"},
+                                              "return_url": "https://sonicpesa.com/me"})
+        charge = self.till.charges[0]
+        self.assertTrue(t["next_url"].startswith("https://cards.example/pay/"))
+        self.assertEqual((charge.method, charge.payer.get("email"), t["status"]), ("card", "me@example.com",
+                                                                                  "waiting"))
+        self.assertEqual(self.balance(), D("0"))
+        from siliconie.payments.application import payments as paying
+        from siliconie.payments.interface.providers import Outcome
+        with self.captureOnCommitCallbacks(execute=True):
+            with system_context(self.root.id) as ctx:
+                paying.settle(ctx, UUID(str(charge.id)), Outcome(succeeded=True))
+        self.settle()
+        self.assertEqual((self.mine("wallet.top_up.show", {"id": t["id"]})["status"], self.balance()),
+                         ("done", D("20000")))
 
     def test_a_failed_top_up_puts_nothing_in_and_says_so(self):
         self.till.answer = "failed"

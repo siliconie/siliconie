@@ -5,7 +5,7 @@ Paying from a wallet is not an operation here: wherever payments are taken, such
 the method ``wallet``."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
@@ -52,18 +52,21 @@ def statement(ctx: Context, data: Statement) -> dict[str, Any]:
 class TopUp:
     amount: str
     currency: str = "TZS"
-    phone: str = ""  # the mobile number that pays
+    phone: str = ""  # the mobile number that pays; for a card, your email or phone
     network: str = ""
-    method: str = ""  # empty: mobile money
+    method: str = ""  # "card", or empty for mobile money
+    payer: dict[str, str] = field(default_factory=dict)  # for a card: name, email, phone
+    return_url: str = ""  # for a card: where the provider's page sends you back
 
 
 @command(TOP_UP, permission=USE, audiences=MEMBER, limits=TOP_UP_LIMIT)
 def top_up(ctx: Context, data: TopUp) -> dict[str, Any]:
-    """Put money in your wallet from your phone. It is there once it came: follow it with
-    ``wallet.top_up.show``."""
+    """Put money in your wallet from your phone, or by card on the provider's page at ``next_url``. It is there once
+    it came: follow it with ``wallet.top_up.show``."""
     with refusals():
-        return shapes.top_up(wallets.top_up(ctx, data.currency, data.amount, data.phone, data.network, data.method,
-                                            TOP_UP))
+        t, page = wallets.top_up(ctx, data.currency, data.amount, data.phone, data.network, data.method, TOP_UP,
+                                 payer=data.payer, return_url=data.return_url)
+    return {**shapes.top_up(t), "next_url": page or None}
 
 
 @dataclass

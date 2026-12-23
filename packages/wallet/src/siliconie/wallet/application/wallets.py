@@ -57,9 +57,10 @@ def _waiting(there: Context, w: e.Wallet) -> Decimal:
     return out
 
 
-def top_up(ctx: Context, currency: Any, value: Any, phone: str, network: str, method: str, operation: str
-           ) -> e.TopUp:
-    """Ask the person's phone for money to put in their wallet. It is in the wallet once it came."""
+def top_up(ctx: Context, currency: Any, value: Any, phone: str, network: str, method: str, operation: str, *,
+           payer: dict[str, str] | None = None, return_url: str = "") -> tuple[e.TopUp, str]:
+    """Ask the person's phone for money to put in their wallet, or for a card send them to the provider's card page
+    (the second value; empty for mobile money). It is in the wallet once it came."""
     from siliconie.container.interface import api as containers
 
     code, amount = rules.currency(currency), rules.amount(value)
@@ -76,12 +77,14 @@ def top_up(ctx: Context, currency: Any, value: Any, phone: str, network: str, me
         rules.may_top_up(w, balance(w), _waiting(there, w), amount, most)
         t = e.TopUp(id=new_id(), wallet_id=w.id, amount=amount, created_at=now(), updated_at=now())
         store().topups.add(t)
-        paid = payments.collect(there, amount, phone, purpose=PURPOSE, reference=str(t.id), network=network,
-                                method=method or "mobile_money", currency=code, description="Wallet top-up",
-                                person=ctx.actor.id)
+        card = method == "card"
+        paid = payments.collect(there, amount, phone, purpose=PURPOSE, reference=str(t.id),
+                                network="" if card else network, method=method or "mobile_money", currency=code,
+                                description="Wallet top-up", person=ctx.actor.id,
+                                payer=(payer or None) if card else None, return_url=return_url if card else "")
         t.payment_id = UUID(str(paid["id"]))
         store().topups.save(t)
-    return t
+    return t, str(paid.get("next_url") or "")
 
 
 def top_up_of_mine(ctx: Context, top_up_id: Any) -> e.TopUp:
