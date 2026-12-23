@@ -54,6 +54,7 @@ class Payment:
     settled_at: datetime | None = None
     check_until: datetime | None = None  # when to stop waiting for the provider's answer
     next_url: str = ""  # the provider's page where the payer pays, for a charge paid there
+    test: bool = False  # a test payment: carried by a sandbox provider, no money moves, no fees, no ledger
 
     @property
     def direction(self) -> str:

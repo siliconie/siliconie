@@ -1,6 +1,7 @@
 """Test payments as a payment provider: it takes charges, payouts and refunds without moving money, and answers by
-the number (see ``domain.rules``). It is ready only while Django's ``DEBUG`` is on and the place leaves
-``testpay.enabled`` on, so a production server never carries a payment through it."""
+the number (see ``domain.rules``). It carries every test payment (payments' ``test=True``), on any server. For a
+real payment it is ready only while Django's ``DEBUG`` is on and the place leaves ``testpay.enabled`` on, so a
+production server never carries a real payment through it."""
 from __future__ import annotations
 
 from typing import Any
@@ -8,7 +9,7 @@ from typing import Any
 from django.conf import settings
 
 from siliconie.kernel import plugin
-from siliconie.payments.interface.providers import (BANK, FAILED, MOBILE_MONEY, SUCCEEDED, Charge, Check,
+from siliconie.payments.interface.providers import (BANK, CARD, FAILED, MOBILE_MONEY, SUCCEEDED, Charge, Check,
                                                     Declined, Outcome, Payout, Provider, Refund, Started)
 
 from ..domain import rules
@@ -30,11 +31,14 @@ def _started(ctx: Any, account: str, ours: str) -> Started:
 @plugin("testpay")
 class TestPay(Provider):
     label = "Test payments (no money moves)"
-    methods = (MOBILE_MONEY, BANK)
+    methods = (MOBILE_MONEY, BANK, CARD)
+    payout_methods = (MOBILE_MONEY, BANK)
     payouts = True
     refunds = True
+    sandbox = True  # carries every test payment, on any server
 
     def ready(self, ctx: Any) -> bool:
+        """For real payments: only on a development server. Test payments come here whatever this says."""
         return bool(settings.DEBUG) and bool(ctx.settings("testpay.enabled"))
 
     def collect(self, ctx: Any, charge: Charge) -> Started:

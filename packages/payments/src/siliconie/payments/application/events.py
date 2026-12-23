@@ -16,6 +16,7 @@ class PaymentSucceeded:
     purpose: str
     reference: str
     refund_of: UUID | None = None
+    test: bool = False  # a test payment: no money moved
 
 
 @event("payments.payment.failed")
@@ -28,6 +29,7 @@ class PaymentFailed:
     purpose: str
     reference: str
     refund_of: UUID | None = None
+    test: bool = False
 
 
 ALL = [PaymentSucceeded, PaymentFailed]

@@ -25,6 +25,7 @@ class Client:
     permissions: list[str]
     added_by: UUID | None = None
     created_at: datetime | None = None
+    test: bool = False  # a test client: its payments go to a sandbox provider and move no money
 
 
 @dataclass
@@ -36,6 +37,7 @@ class Transaction:
     reference: str
     payment_id: UUID | None = None
     created_at: datetime | None = None
+    test: bool = False
 
 
 @dataclass

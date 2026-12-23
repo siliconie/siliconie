@@ -8,6 +8,7 @@ from uuid import UUID
 from siliconie.kernel import Context, command, query
 
 from ..application import accounts
+from ..domain import rules
 from ..domain.entities import Account, Key
 
 MANAGE = ["manage"]
@@ -21,7 +22,8 @@ def _account(a: Account) -> dict[str, Any]:
 
 def _key(k: Key) -> dict[str, Any]:
     return {"id": k.id, "prefix": k.prefix, "label": k.label, "scopes": k.scopes, "created_at": k.created_at,
-            "expires_at": k.expires_at, "revoked": k.revoked_at is not None, "last_used_at": k.last_used_at}
+            "expires_at": k.expires_at, "revoked": k.revoked_at is not None, "last_used_at": k.last_used_at,
+            "test": rules.is_test(k.prefix)}
 
 
 @dataclass
@@ -58,13 +60,14 @@ class NewKey:
     label: str = ""
     days: int = 90
     scopes: list[str] | None = None
+    test: bool = False  # a test key: it starts sk_test_
 
 
 @command("service.key.issue", permission=KEYS, audiences=MANAGE)
 def issue_key(ctx: Context, data: NewKey) -> dict[str, Any]:
     """Issue an API key. The key is shown here once and never again. With ``scopes`` it may do only those
     permissions (``area.*`` for an area); without, whatever the service account is granted."""
-    row, key = accounts.issue_key(ctx, data.account, data.label, data.days, data.scopes)
+    row, key = accounts.issue_key(ctx, data.account, data.label, data.days, data.scopes, data.test)
     return {**_key(row), "key": key}
 
 

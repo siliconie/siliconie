@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-testpay"
-version = "0.1.0"
+version = "0.1.1"
 description = "A payment provider for development: payments settle at once, and no money moves."
 readme = "README.md"
 license = "Apache-2.0"

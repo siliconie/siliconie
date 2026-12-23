@@ -47,7 +47,15 @@ def in_scope(permission: str, scopes: tuple[str, ...] | list[str]) -> bool:
     return False
 
 
-def new_key() -> tuple[str, str]:
-    """A key and the start of it, shown to tell keys apart."""
-    key = KEY_PREFIX + secrets.token_urlsafe(32)
-    return key, key[:len(KEY_PREFIX) + 7]
+TEST_PREFIX = KEY_PREFIX + "test_"  # a key for test payments, so it is told apart at a glance
+
+
+def new_key(test: bool = False) -> tuple[str, str]:
+    """A key and the start of it, shown to tell keys apart. A test key starts ``sk_test_``."""
+    start = TEST_PREFIX if test else KEY_PREFIX
+    key = start + secrets.token_urlsafe(32)
+    return key, key[:len(start) + 7]
+
+
+def is_test(prefix: str) -> bool:
+    return prefix.startswith(TEST_PREFIX)

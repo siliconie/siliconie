@@ -156,6 +156,9 @@ class Provider(Contract):
     # balance, and gives refunds back to it. Such a provider is ready only where the platform holds the place's
     # money (``api.in_custody``).
     escrow: ClassVar[bool] = False
+    # It moves no money, such as testpay: it carries test payments (``test=True``), and only those, wherever the
+    # place has test payments on (``payments.sandbox``). It carries real ones only where ``ready`` says so.
+    sandbox: ClassVar[bool] = False
 
     def ready(self, ctx: Any) -> bool:
         """Whether it has what it needs to move money here."""
@@ -181,6 +184,23 @@ class Provider(Contract):
     def receive(self, ctx: Any, incoming: Incoming) -> list[Outcome]:
         """The answers in a callback, once checked. Raise NotSetUp when it cannot be checked."""
         return []
+
+
+@contract
+class Gate(Contract):
+    """Whether a place may move real money now, such as only once it is verified. Every gate installed is asked
+    before a real charge or payout (not a refund, nor a test payment); one that says no refuses it."""
+
+    name = "payments.gate"
+    mode = Mode.EACH
+
+    def allows(self, ctx: Any, kind: str) -> bool:
+        """May the place in ``ctx`` take (``charge``) or send (``payout``) real money now?"""
+        return True
+
+
+def gates() -> list[Gate]:
+    return list(registry.active("payments.gate"))
 
 
 def store() -> Store:

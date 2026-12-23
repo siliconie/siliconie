@@ -30,7 +30,7 @@ from ..domain.entities import (CHARGE, EXPIRED, FAILED, MOBILE_MONEY, OPEN, PAYO
                                Payment)
 from . import fees, ledger, routing
 from .events import PaymentFailed, PaymentSucceeded
-from .ports import (Charge, Check, Declined, NotSetUp, Outcome, Payout, Refund, Started, now, providers,
+from .ports import (Charge, Check, Declined, NotSetUp, Outcome, Payout, Refund, Started, gates, now, providers,
                     refusals, store)
 
 log = logging.getLogger("siliconie.payments")
@@ -45,13 +45,21 @@ def currency_of(ctx: Context, given: str = "") -> str:
     return given or str(ctx.settings(CURRENCY) or "TZS")
 
 
+def _gate(ctx: Context, kind: str) -> None:
+    """Real money only where every gate allows it, such as a business that is verified."""
+    from siliconie.kernel import Forbidden
+
+    if not all(g.allows(ctx, kind) for g in gates()):
+        raise Forbidden(code="live_payments_locked")
+
+
 def _person(ctx: Context) -> UUID | None:
     return ctx.actor.id if ctx.actor.is_a("person") else None
 
 
 def _record(ctx: Context, kind: str, amount: Any, currency: str, method: str, account: str, network: str, *,
             name: str = "", purpose: str = "", reference: str = "", description: str = "",
-            person: UUID | None = None, refund_of: UUID | None = None) -> Payment:
+            person: UUID | None = None, refund_of: UUID | None = None, test: bool = False) -> Payment:
     with refusals():
         method = rules.clean_method(method)
         return Payment(id=new_id(), container_id=ctx.container.id, kind=kind, amount=rules.clean_amount(amount),
@@ -60,21 +68,26 @@ def _record(ctx: Context, kind: str, amount: Any, currency: str, method: str, ac
                        account_name=rules.clean_text("name", name, 100), purpose=rules.check_purpose(purpose),
                        reference=rules.clean_text("reference", reference, 100),
                        description=rules.clean_text("description", description, 200), person=person,
-                       refund_of=refund_of, created_by=_person(ctx), created_at=now())
+                       refund_of=refund_of, created_by=_person(ctx), created_at=now(), test=bool(test))
 
 
 def collect(ctx: Context, amount: Any, account: str, *, method: str = MOBILE_MONEY, currency: str = "",
             network: str = "", purpose: str = "", reference: str = "", description: str = "",
-            person: UUID | None = None, payer: dict[str, str] | None = None, return_url: str = "") -> Payment:
+            person: UUID | None = None, payer: dict[str, str] | None = None, return_url: str = "",
+            test: bool = False) -> Payment:
     """Ask someone to pay: their provider asks them to confirm, such as by a prompt on their phone, or answers a
     page of its own to send them to (``next_url``), such as a card checkout. ``payer`` is what they told about
-    themselves for such a page; it is passed on, never kept."""
+    themselves for such a page; it is passed on, never kept. A ``test`` payment moves no money."""
     with refusals():
         payer, return_url = rules.clean_payer(payer), rules.clean_return_url(return_url)
     p = _record(ctx, CHARGE, amount, currency, method, account, network, purpose=purpose, reference=reference,
-                description=description, person=person)
-    p.provider, provider = routing.carrier(ctx, CHARGE, p.method, p.currency, p.network, purpose=p.purpose)
-    p.fee = fees.owed(fees.COLLECT, p.provider, p.method, p.currency, p.container_id, p.amount)
+                description=description, person=person, test=test)
+    if not p.test:
+        _gate(ctx, CHARGE)
+    p.provider, provider = routing.carrier(ctx, CHARGE, p.method, p.currency, p.network, purpose=p.purpose,
+                                           test=p.test)
+    p.fee = (Decimal("0.00") if p.test else
+             fees.owed(fees.COLLECT, p.provider, p.method, p.currency, p.container_id, p.amount))
     store().payments.add(p)
     _send(ctx, p, lambda: provider.collect(ctx, Charge(
         id=p.id.hex, amount=p.amount, currency=p.currency, method=p.method, account=p.account, network=p.network,
@@ -84,17 +97,22 @@ def collect(ctx: Context, amount: Any, account: str, *, method: str = MOBILE_MON
 
 def pay_out(ctx: Context, amount: Any, account: str, *, method: str = MOBILE_MONEY, currency: str = "",
             network: str = "", name: str = "", purpose: str = "", reference: str = "", description: str = "",
-            person: UUID | None = None) -> Payment:
-    """Send money to someone."""
+            person: UUID | None = None, test: bool = False) -> Payment:
+    """Send money to someone. A ``test`` payout moves no money and needs no balance."""
     p = _record(ctx, PAYOUT, amount, currency, method, account, network, name=name, purpose=purpose,
-                reference=reference, description=description, person=person)
-    p.provider, provider = routing.carrier(ctx, PAYOUT, p.method, p.currency, p.network, purpose=p.purpose)
-    p.fee = fees.owed(fees.PAYOUT_FEE, p.provider, p.method, p.currency, p.container_id, p.amount)
+                reference=reference, description=description, person=person, test=test)
+    if not p.test:
+        _gate(ctx, PAYOUT)
+    p.provider, provider = routing.carrier(ctx, PAYOUT, p.method, p.currency, p.network, purpose=p.purpose,
+                                           test=p.test)
+    p.fee = (Decimal("0.00") if p.test else
+             fees.owed(fees.PAYOUT_FEE, p.provider, p.method, p.currency, p.container_id, p.amount))
     if p.fee:
         if p.fee >= p.amount:
             raise Invalid(fields={"amount": "fee_exceeds_amount"})
         p.amount -= p.fee
-    ledger.setting_aside(ctx, p)
+    if not p.test:
+        ledger.setting_aside(ctx, p)
     store().payments.add(p)
     _send(ctx, p, lambda: provider.pay_out(ctx, _payout(p)))
     return p
@@ -121,19 +139,21 @@ def refund(ctx: Context, charge_id: UUID, amount: Any = None, description: str =
         rules.check_refund(charge, wanted, refunding)
     p = _record(ctx, REFUND, wanted, charge.currency, charge.method, charge.account, charge.network,
                 purpose=charge.purpose, reference=charge.reference, description=description or charge.description,
-                person=charge.person, refund_of=charge.id)
+                person=charge.person, refund_of=charge.id, test=charge.test)
     original = providers().get(charge.provider)
-    if original is not None and original.refunds and routing.is_ready(ctx, original):
+    if original is not None and original.refunds and (charge.test or routing.is_ready(ctx, original)):
         p.provider = charge.provider
-        ledger.setting_aside(ctx, p)
+        if not p.test:
+            ledger.setting_aside(ctx, p)
         s.payments.add(p)
         _send(ctx, p, lambda: original.refund(ctx, Refund(
             id=p.id.hex, charge_id=charge.id.hex, charge_ref=charge.provider_ref, amount=p.amount,
             currency=p.currency, account=p.account, network=p.network, description=p.description)))
         return p
     p.provider, provider = routing.carrier(ctx, REFUND, p.method, p.currency, p.network, prefer=charge.provider,
-                                           purpose=p.purpose)
-    ledger.setting_aside(ctx, p)
+                                           purpose=p.purpose, test=p.test)
+    if not p.test:
+        ledger.setting_aside(ctx, p)
     s.payments.add(p)
     _send(ctx, p, lambda: provider.pay_out(ctx, _payout(p)))
     return p
@@ -183,7 +203,9 @@ def _finish(ctx: Context, p: Payment, to: str, detail: str = "") -> None:
     p.status, p.settled_at = to, now()
     p.detail = " ".join((detail or "").split())[:200] if to == FAILED else ""
     s.payments.save(p)
-    if to == SUCCEEDED and p.kind == CHARGE:
+    if p.test:
+        pass  # no money moved: nothing to keep in the ledger
+    elif to == SUCCEEDED and p.kind == CHARGE:
         ledger.took(ctx, p)
     elif to == FAILED and p.kind in (PAYOUT, REFUND):
         ledger.gave_back(ctx, p)
@@ -195,11 +217,11 @@ def _finish(ctx: Context, p: Payment, to: str, detail: str = "") -> None:
     if to == SUCCEEDED:
         ctx.emit(PaymentSucceeded(payment=p.id, container=p.container_id, kind=p.kind, amount=str(p.amount),
                                   currency=p.currency, method=p.method, provider=p.provider, purpose=p.purpose,
-                                  reference=p.reference, refund_of=p.refund_of))
+                                  reference=p.reference, refund_of=p.refund_of, test=p.test))
     else:
         ctx.emit(PaymentFailed(payment=p.id, container=p.container_id, kind=p.kind, amount=str(p.amount),
                                currency=p.currency, purpose=p.purpose, reference=p.reference,
-                               refund_of=p.refund_of))
+                               refund_of=p.refund_of, test=p.test))
 
 
 def note_ref(ctx: Context, payment_id: UUID, provider_ref: str) -> None:

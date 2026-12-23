@@ -30,12 +30,14 @@ def client_list(ctx: Context) -> dict[str, Any]:
 class NewClient:
     service_account: UUID  # one of this place's service accounts
     permissions: list[str] = field(default_factory=list)  # of gateway.collect, .pay_out, .refund; empty: all
+    test: bool = False  # a test client: its payments move no money
 
 
 @command("gateway.client.put", permission=MANAGE_PERMISSION, audiences=MANAGE)
 def client_put(ctx: Context, data: NewClient) -> dict[str, Any]:
-    """Let a service account use the gateway here, or change what it may do."""
-    return shapes.client(clients.put(ctx, data.service_account, data.permissions or None))
+    """Let a service account use the gateway here, or change what it may do. A test client's payments go to a
+    sandbox provider and move no money."""
+    return shapes.client(clients.put(ctx, data.service_account, data.permissions or None, data.test))
 
 
 @dataclass
@@ -53,12 +55,13 @@ def client_remove(ctx: Context, data: Account) -> dict[str, Any]:
 @dataclass
 class Transactions(Page):
     client: UUID | None = None
+    test: bool | None = None  # only test ones, or only real ones; empty: both
 
 
 @query("gateway.transaction.list", permission=READ, audiences=MANAGE)
 def transaction_list(ctx: Context, data: Transactions) -> dict[str, Any]:
     """Every client's transactions here, newest first."""
-    return page_of(ctx, lambda before, limit: transactions.page(ctx, before, limit, data.client), data,
+    return page_of(ctx, lambda before, limit: transactions.page(ctx, before, limit, data.client, data.test), data,
                    lambda t: shapes.transaction(*transactions.view(ctx, t)))
 
 

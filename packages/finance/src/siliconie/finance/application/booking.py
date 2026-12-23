@@ -57,6 +57,8 @@ def _request_of(event: Any):
 
 @on("payments.payment.succeeded")
 def payment_succeeded(ctx: Context, event: Any) -> None:
+    if getattr(event, "test", False):
+        return  # a test payment moved no money
     s = store()
     if s.entries.by_source(ctx.container.id, PAYMENTS, str(event.payment)) is not None:
         return  # booked already: events come at least once

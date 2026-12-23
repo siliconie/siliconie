@@ -4,6 +4,8 @@ from django.utils.translation import gettext_lazy as _
 MESSAGES = {
     "payment_not_found": _("There is no such payment."),
     "payments_not_set_up": _("No payment provider here takes this kind of payment yet."),
+    "test_payments_off": _("Test payments are not on here."),
+    "live_payments_locked": _("This place can take only test payments until it is verified."),
     "ledger_account_not_found": _("There is no such ledger account."),
     "escrow_needs_custody": _("This way of paying needs the platform to hold this place's money."),
     "opening_needs_custody": _("A balance brought from another system needs the platform to hold this place's money first."),

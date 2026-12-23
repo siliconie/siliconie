@@ -30,7 +30,8 @@ class Clients:
     def put(self, c: e.Client) -> None:
         m.Client.objects.update_or_create(container_id=c.container_id, account_id=c.account_id,
                                           defaults={"name": c.name, "permissions": c.permissions,
-                                                    "added_by": c.added_by, "created_at": c.created_at})
+                                                    "added_by": c.added_by, "created_at": c.created_at,
+                                                    "test": c.test})
 
     def remove(self, container_id: UUID, account_id: UUID) -> bool:
         return m.Client.objects.filter(container_id=container_id, account_id=account_id).delete()[0] > 0
@@ -60,8 +61,10 @@ class Transactions:
         return None if row is None else _record(e.Transaction, row)
 
     def page(self, container_id: UUID, before: str | None, limit: int, *,
-             client_id: UUID | None = None) -> list[e.Transaction]:
+             client_id: UUID | None = None, test: bool | None = None) -> list[e.Transaction]:
         rows = m.Transaction.objects.filter(container_id=container_id)
+        if test is not None:
+            rows = rows.filter(test=test)
         if client_id is not None:
             rows = rows.filter(client_id=client_id)
         if before:

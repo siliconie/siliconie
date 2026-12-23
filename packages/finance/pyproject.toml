@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-finance"
-version = "0.1.2"
+version = "0.1.3"
 description = "A place's books by double entry: accounts, journal, money in, out and back through payments, reports."
 readme = "README.md"
 license = "Apache-2.0"

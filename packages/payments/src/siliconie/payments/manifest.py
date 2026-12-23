@@ -8,7 +8,7 @@ from siliconie.kernel import CONTAINER, Bool, Integration, Json, Manifest, Perso
 
 from . import __version__
 from .application import events, personal
-from .application.ports import Provider, Store
+from .application.ports import Gate, Provider, Store
 from .domain.rules import check_rules
 from .infrastructure.bridge import Callbacks
 from .infrastructure.store import DjangoStore
@@ -32,6 +32,8 @@ settings = Settings("payments", [
     Routes("routes", default=[], scope=CONTAINER, permission=manage.LIMITS,
            label="Which providers carry which payments: rules by purpose, kind and method, the most specific first. "
                  "A business's own rules come before the platform's."),
+    Bool("sandbox", default=True, scope=CONTAINER, permission=manage.LIMITS,
+         label="Take test payments here, which move no money, through a sandbox provider such as testpay."),
     Bool("tell_owners", default=True, scope=CONTAINER, permission=manage.LIMITS,
          label="Tell the place's owners on their phone each time money comes in."),
     Text("currency", default="TZS", scope=CONTAINER, max_length=3, permission=manage.LIMITS,
@@ -54,7 +56,7 @@ manifest = Manifest(
     permissions=[*member.PERMISSIONS, *manage.PERMISSIONS, manage.LIMITS, *platform.PERMISSIONS,
                  *ledger.PERMISSIONS, *manage.INTERNAL],
     settings=settings,
-    contracts=[Store, Provider],
+    contracts=[Store, Provider, Gate],
     plugins=[DjangoStore, Callbacks],
     integrations=[Integration("notifications", "siliconie.payments.infrastructure.notices", ">=0.1,<0.2")],
     personal_data=[

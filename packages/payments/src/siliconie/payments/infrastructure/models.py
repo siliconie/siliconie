@@ -30,6 +30,7 @@ class Payment(models.Model):
     settled_at = models.DateTimeField(null=True, blank=True)
     check_until = models.DateTimeField(null=True, blank=True)
     next_url = models.CharField(max_length=500, blank=True, default="")
+    test = models.BooleanField(default=False)
 
     class Meta:
         db_table = "payments_payment"

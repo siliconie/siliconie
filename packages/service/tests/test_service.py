@@ -114,6 +114,12 @@ class Accounts(ServiceTestCase):
         self.assertTrue(self.key["key"].startswith(self.key["prefix"]))
         self.assertNotIn("key", self.admin("service.key.list", {"id": self.account["id"]})[0])
 
+    def test_a_test_key_starts_sk_test_and_works_like_any_key(self):
+        test = self.admin("service.key.issue", {"account": self.account["id"], "days": 30, "test": True})
+        self.assertTrue(test["key"].startswith("sk_test_") and test["prefix"].startswith("sk_test_"))
+        self.assertEqual((test["test"], self.key["test"], self.key["key"].startswith("sk_test_")), (True, False, False))
+        self.assertEqual([a["name"] for a in self.call("service.account.list", key=test["key"])], ["Billing sync"])
+
     def test_a_key_is_refused_outside_its_place(self):
         elsewhere = self.directory.add()
         self.grants.grant(self.bot, READ, elsewhere)

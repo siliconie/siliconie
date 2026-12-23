@@ -24,6 +24,7 @@ log = logging.getLogger("siliconie.gateway")
 SEND = "gateway.delivery.send"
 URL, SECRET, ALLOW_HTTP, TIMEOUT = ("gateway.callback_url", "gateway.signing_secret", "gateway.allow_http",
                                     "gateway.timeout")
+TEST_URL = "gateway.test_callback_url"
 
 
 def _transaction_of(event: Any):
@@ -66,7 +67,7 @@ def _plain(value: Any) -> str:
 
 def body(ctx: Context, d: Delivery, shape) -> bytes:
     t = transactions.get(ctx, d.transaction_id)
-    return json.dumps({"id": d.id, "event": d.event, "created_at": d.created_at,
+    return json.dumps({"id": d.id, "event": d.event, "created_at": d.created_at, "test": t.test,
                        "transaction": shape(*transactions.view(ctx, t))}, default=_plain,
                       separators=(",", ":")).encode()
 
@@ -77,7 +78,8 @@ def send(ctx: Context, delivery_id: UUID, shape) -> Delivery:
     d = s.deliveries.get(delivery_id)
     if d is None or d.container_id != ctx.container.id or d.status != PENDING:
         return d
-    url = str(ctx.settings(URL) or "")
+    t = s.transactions.get(d.transaction_id)
+    url = str((ctx.settings(TEST_URL) if t is not None and t.test else "") or ctx.settings(URL) or "")
     if not url:
         d.status, d.last_error = SKIPPED, "no callback URL is set"
         s.deliveries.save(d)

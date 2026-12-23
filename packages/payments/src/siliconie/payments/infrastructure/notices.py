@@ -34,6 +34,8 @@ def _sum(value: Any, currency: str) -> str:
 
 @on("payments.payment.succeeded")
 def succeeded(ctx: Context, event: Any) -> None:
+    if getattr(event, "test", False):
+        return  # no money moved
     people = _owners(event.container)
     if not people:
         return

@@ -58,8 +58,10 @@ class Payments:
     def page(self, container_id: UUID | None, before: str | None, limit: int, *, kind: str | None = None,
              status: str | None = None, purpose: str | None = None, reference: str | None = None,
              person: UUID | None = None, provider: str | None = None,
-             method: str | None = None) -> list[e.Payment]:
+             method: str | None = None, test: bool | None = False) -> list[e.Payment]:
         rows = m.Payment.objects.all() if container_id is None else m.Payment.objects.filter(container_id=container_id)
+        if test is not None:
+            rows = rows.filter(test=test)
         for name, value in (("kind", kind), ("status", status), ("purpose", purpose), ("reference", reference),
                             ("provider", provider), ("method", method)):
             if value is not None:
@@ -71,7 +73,7 @@ class Payments:
         return [self._record(r) for r in rows.order_by("-id")[:limit]]
 
     def totals(self, since, currency: str | None = None) -> list[dict]:
-        rows = m.Payment.objects.filter(created_at__gte=since)
+        rows = m.Payment.objects.filter(created_at__gte=since, test=False)
         if currency:
             rows = rows.filter(currency=currency)
         grouped = (rows.annotate(day=TruncDate("created_at")).values("day", "kind", "status", "currency")

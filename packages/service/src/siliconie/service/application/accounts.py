@@ -44,7 +44,7 @@ def disable(ctx: Context, account_id: UUID) -> Account:
 
 
 def issue_key(ctx: Context, account_id: UUID, label: str, days: int,
-              scopes: list[str] | None = None) -> tuple[Key, str]:
+              scopes: list[str] | None = None, test: bool = False) -> tuple[Key, str]:
     """A new key for an account, and the key itself, which is shown once. Without scopes the key may do whatever
     the account is granted."""
     found = get(ctx, account_id)
@@ -54,7 +54,7 @@ def issue_key(ctx: Context, account_id: UUID, label: str, days: int,
         rules.check_days(days, longest)
     if not found.active:
         raise Invalid(fields={"account": "disabled"})
-    key, prefix = rules.new_key()
+    key, prefix = rules.new_key(test)
     at = now()
     row = Key(id=new_id(), account_id=found.id, prefix=prefix, key_hash=digest(key),
               label=(label or "")[:rules.MAX_LABEL],

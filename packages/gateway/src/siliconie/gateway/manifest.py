@@ -13,6 +13,8 @@ from .messages import FIELD_MESSAGES, MESSAGES
 settings = Settings("gateway", [
     Text("callback_url", default="", scope=CONTAINER, max_length=500, permission=manage.MANAGE_PERMISSION,
          label="Where callbacks about clients' payments are POSTed: an https address of your system."),
+    Text("test_callback_url", default="", scope=CONTAINER, max_length=500, permission=manage.MANAGE_PERMISSION,
+         label="Where callbacks about test payments go. Empty: the same address, with \"test\": true in them."),
     SecretRef("signing_secret", default="secret://gateway/signing_secret", scope=CONTAINER,
               permission=manage.MANAGE_PERMISSION,
               label="The secret callbacks are signed with (header X-Siliconie-Signature), shared with your system."),
@@ -33,7 +35,7 @@ manifest = Manifest(
     version=__version__,
     requires={"kernel": ">=0.3.5,<0.4", "identity": ">=0.1,<0.2", "service": ">=0.1,<0.2",
               "container": ">=0.1.1,<0.2",
-              "payments": ">=0.1,<0.2"},
+              "payments": ">=0.1.17,<0.2"},
     audiences=[Audience("gateway", "Payment gateway", CONTAINER,
                         "Outside systems that take, send and give back money through a place, with API keys.")],
     commands=[*client.OPERATIONS, *manage.OPERATIONS],

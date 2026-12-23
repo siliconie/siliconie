@@ -10,6 +10,7 @@ class Client(models.Model):
     permissions = models.JSONField(default=list)
     added_by = models.UUIDField(null=True, blank=True)
     created_at = models.DateTimeField(null=True)
+    test = models.BooleanField(default=False)
 
     class Meta:
         db_table = "gateway_client"
@@ -24,6 +25,7 @@ class Transaction(models.Model):
     reference = models.CharField(max_length=100)
     payment_id = models.UUIDField(null=True, blank=True)
     created_at = models.DateTimeField(null=True)
+    test = models.BooleanField(default=False)
 
     class Meta:
         db_table = "gateway_transaction"

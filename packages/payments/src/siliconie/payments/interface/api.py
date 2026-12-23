@@ -29,19 +29,27 @@ from . import shapes
 def collect(ctx: Context, amount: Any, account: str, *, purpose: str, reference: str = "", network: str = "",
             method: str = MOBILE_MONEY, currency: str = "", description: str = "",
             person: UUID | None = None, payer: dict[str, str] | None = None,
-            return_url: str = "") -> dict[str, Any]:
+            return_url: str = "", test: bool = False) -> dict[str, Any]:
     """Ask someone to pay. Answers the payment, usually ``sent``: it settles when they confirm. When it has a
     ``next_url``, send the payer there to pay, such as to a card checkout; ``payer`` (name, email, phone, address,
-    city, region, postcode, country) is what such a page may need, and ``return_url`` where it sends them back."""
+    city, region, postcode, country) is what such a page may need, and ``return_url`` where it sends them back.
+    A ``test`` payment goes to a sandbox provider and moves no money."""
     return shapes.payment(payments.collect(ctx, amount, account, method=method, currency=currency, network=network,
                                            purpose=purpose, reference=reference, description=description,
-                                           person=person, payer=payer, return_url=return_url))
+                                           person=person, payer=payer, return_url=return_url, test=test))
 
 
-def methods(ctx: Context, currency: str) -> list[str]:
+def methods(ctx: Context, currency: str, test: bool = False) -> list[str]:
     """How somebody can pay the place in ``ctx`` now, such as ``["mobile_money", "card"]``; empty when no provider is
     set up for the currency."""
-    return routing.methods(ctx, currency)
+    return routing.methods(ctx, currency, test)
+
+
+def live_allowed(ctx: Context, kind: str = "charge") -> bool:
+    """Whether the place in ``ctx`` may move real money now, as the installed gates say."""
+    from ..application.ports import gates
+
+    return all(g.allows(ctx, kind) for g in gates())
 
 
 def keep_method(person: UUID, kind: str, account: str, *, network: str = "", provider: str = "", token: str = "",
@@ -55,11 +63,11 @@ def keep_method(person: UUID, kind: str, account: str, *, network: str = "", pro
 
 def pay_out(ctx: Context, amount: Any, account: str, *, purpose: str, reference: str = "", network: str = "",
             name: str = "", method: str = MOBILE_MONEY, currency: str = "", description: str = "",
-            person: UUID | None = None) -> dict[str, Any]:
-    """Send money to someone."""
+            person: UUID | None = None, test: bool = False) -> dict[str, Any]:
+    """Send money to someone. A ``test`` payout moves no money."""
     return shapes.payment(payments.pay_out(ctx, amount, account, method=method, currency=currency,
                                            network=network, name=name, purpose=purpose, reference=reference,
-                                           description=description, person=person))
+                                           description=description, person=person, test=test))
 
 
 def refund(ctx: Context, payment_id: UUID, amount: Any = None, description: str = "") -> dict[str, Any]:

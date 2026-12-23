@@ -8,7 +8,7 @@ from ..domain.entities import Client, Delivery, Transaction
 
 def transaction(t: Transaction, payment: dict[str, Any] | None, *, client: bool = False) -> dict[str, Any]:
     """A transaction with what its payment says. A client sees what it needs; administrators see who asked."""
-    out = {"id": t.id, "reference": t.reference, "kind": t.kind, "created_at": t.created_at}
+    out = {"id": t.id, "reference": t.reference, "kind": t.kind, "created_at": t.created_at, "test": t.test}
     if payment:
         out.update({"payment": payment["id"], "status": payment["status"], "amount": payment["amount"],
                     "currency": payment["currency"], "account": payment["account"], "network": payment["network"],
@@ -33,5 +33,5 @@ def delivery(d: Delivery) -> dict[str, Any]:
 
 
 def client(c: Client) -> dict[str, Any]:
-    return {"service_account": c.account_id, "name": c.name, "permissions": c.permissions,
+    return {"service_account": c.account_id, "name": c.name, "permissions": c.permissions, "test": c.test,
             "added_by": c.added_by, "created_at": c.created_at}

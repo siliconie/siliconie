@@ -16,7 +16,8 @@ from .ports import now, store
 CLIENT_PERMISSIONS = ("gateway.read", "gateway.collect", "gateway.pay_out", "gateway.refund")
 
 
-def put(ctx: Context, account_id: UUID, permissions: list[str] | None = None) -> Client:
+def put(ctx: Context, account_id: UUID, permissions: list[str] | None = None, test: bool = False) -> Client:
+    """Let a service account use the gateway here. A ``test`` client only ever makes test payments."""
     account = service.account(account_id)
     if account is None or account["container"] != ctx.container.id:
         raise NotFound(code="service_account_not_here")
@@ -26,7 +27,7 @@ def put(ctx: Context, account_id: UUID, permissions: list[str] | None = None) ->
     if "gateway.read" not in chosen:
         chosen.insert(0, "gateway.read")  # a client always sees what it did
     c = Client(container_id=ctx.container.id, account_id=account_id, name=account["name"], permissions=chosen,
-               added_by=ctx.actor.id if ctx.actor.is_a("person") else None, created_at=now())
+               added_by=ctx.actor.id if ctx.actor.is_a("person") else None, created_at=now(), test=bool(test))
     store().clients.put(c)
     return c
 

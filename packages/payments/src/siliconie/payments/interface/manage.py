@@ -29,13 +29,15 @@ class Listing(Page):
     status: str | None = None
     purpose: str | None = None
     reference: str | None = None
+    test: bool = False  # the test payments instead of the real ones
 
 
 @query("payments.place.list", permission=READ, audiences=MANAGE)
 def listing(ctx: Context, data: Listing) -> dict[str, Any]:
-    """Every payment here, newest first."""
+    """Every payment here, newest first: the real ones, or with ``test`` the test ones."""
     return page_of(ctx, lambda before, limit: payments.page(
-        ctx, before, limit, kind=data.kind, status=data.status, purpose=data.purpose, reference=data.reference),
+        ctx, before, limit, kind=data.kind, status=data.status, purpose=data.purpose, reference=data.reference,
+        test=data.test),
         data, shapes.payment)
 
 
@@ -65,6 +67,7 @@ class Collect:
     reference: str = ""
     payer: dict = field(default_factory=dict)  # for a card: name, email, phone, address, city, region, postcode
     return_url: str = ""  # where a card checkout sends the payer back to
+    test: bool = False  # a test payment: no money moves
 
 
 @command("payments.place.collect", permission=COLLECT, audiences=MANAGE)
@@ -74,7 +77,7 @@ def collect(ctx: Context, data: Collect) -> dict[str, Any]:
     return shapes.payment(payments.collect(ctx, data.amount, data.account, method=data.method,
                                            currency=data.currency, network=data.network,
                                            description=data.description, reference=data.reference,
-                                           payer=data.payer, return_url=data.return_url))
+                                           payer=data.payer, return_url=data.return_url, test=data.test))
 
 
 @dataclass
@@ -87,6 +90,7 @@ class PayOut:
     currency: str = ""
     description: str = ""
     reference: str = ""
+    test: bool = False  # a test payout: no money moves
 
 
 @command("payments.place.pay_out", permission=PAY_OUT, audiences=MANAGE)
@@ -94,7 +98,8 @@ def pay_out(ctx: Context, data: PayOut) -> dict[str, Any]:
     """Send money from this place to someone."""
     return shapes.payment(payments.pay_out(ctx, data.amount, data.account, method=data.method,
                                            currency=data.currency, network=data.network, name=data.name,
-                                           description=data.description, reference=data.reference))
+                                           description=data.description, reference=data.reference,
+                                           test=data.test))
 
 
 @dataclass

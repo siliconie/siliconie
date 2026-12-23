@@ -21,7 +21,7 @@ manifest = Manifest(
     links={"source": "https://github.com/siliconie/siliconie",
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
-    requires={"kernel": ">=0.3,<0.4", "payments": ">=0.1,<0.2"},
+    requires={"kernel": ">=0.3,<0.4", "payments": ">=0.1.17,<0.2"},
     settings=settings,
     plugins=[TestPay],
 )

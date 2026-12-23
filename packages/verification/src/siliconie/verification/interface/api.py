@@ -25,3 +25,13 @@ def is_verified(place: UUID, kind: str | None = None) -> bool:
 def person_is_verified(person: UUID, kind: str | None = None) -> bool:
     found = claims.standing(person=person)
     return kind in found if kind else bool(found)
+
+
+def bring_in(place: UUID, kind: str, title: str, details: dict, status: str, *, source: str,
+             submitted_at: datetime | None = None, decided_at: datetime | None = None, note: str = "",
+             valid_until: datetime | None = None) -> tuple[UUID, bool]:
+    """Keep a place's claim as another system decided it (``submitted``, ``verified`` or ``rejected``), once per
+    ``source``. Answers the claim's id and whether it was new."""
+    claim, new = claims.bring_in(place, kind, title, details, status, source=source, submitted_at=submitted_at,
+                                 decided_at=decided_at, note=note, valid_until=valid_until)
+    return claim.id, new

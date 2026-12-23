@@ -28,6 +28,15 @@ class Till(Provider):
         return Started(provider_ref=f"t-{payout.id[:8]}", status=self.answer)
 
 
+@plugin("sandbox")
+class Sandbox(Till):
+    label = "Sandbox"
+    sandbox = True
+
+    def ready(self, ctx):
+        return False  # never for real money
+
+
 @plugin("fake")
 class FakeSender(Sender):
     def __init__(self):
@@ -49,11 +58,12 @@ class Base(GatewayTestCase):
         self.boss, self.boss_token, self.org = self.owner("Boss")
         self.shop = self.client_system("Shop")
 
-    def client_system(self, name, permissions=None):
+    def client_system(self, name, permissions=None, test=False):
         account = self.manage("service.account.create", {"name": name})
         token = f"key-{account['id']}"
         self.tokens.tokens[token] = ActorRef(UUID(str(account["id"])), "service", proof="test")
-        self.manage("gateway.client.put", {"service_account": account["id"], "permissions": permissions or []})
+        self.manage("gateway.client.put", {"service_account": account["id"], "permissions": permissions or [],
+                                           "test": test})
         return token
 
     def api(self, operation, data=None, token=None):
@@ -159,6 +169,30 @@ class Callbacks(Base):
         d = self.manage("gateway.delivery.list")["items"][0]
         self.assertEqual((d["status"], d["last_error"], self.sender.posts), ("pending", "the callback URL is not https",
                                                                              []))
+
+
+class Testing(Base):
+    def test_a_test_client_moves_no_money_and_its_callbacks_say_so(self):
+        sandbox = Sandbox()
+        with registry.use("payments.provider", self.till, sandbox):
+            tester = self.client_system("Shop (test)", test=True)
+            self.set_callback()
+            self.as_system("kernel.settings.set", {"key": "gateway.test_callback_url",
+                                                   "value": "https://shop.example/test-hooks"},
+                           container=self.org["id"])
+            t = self.api("gateway.payment.collect", {"reference": "o-1", "amount": "1000", "phone": "0712345678"},
+                         tester)
+            real = self.api("gateway.payment.collect", {"reference": "o-1", "amount": "1000",
+                                                        "phone": "0712345678"})
+            self.assertEqual((t["status"], t["test"], real["test"]), ("succeeded", True, False))
+            urls = [(url, json.loads(body)["test"]) for url, body, _ in self.sender.posts]
+            self.assertEqual(urls, [("https://shop.example/test-hooks", True), ("https://shop.example/hooks", False)])
+            payment = self.manage("payments.place.show", {"id": self.manage("gateway.transaction.list",
+                                                                            {"test": True})["items"][0]["payment"]})
+            self.assertEqual((payment["provider"], payment["test"], payment["fee"]), ("sandbox", True, "0.00"))
+            self.assertEqual(len(self.manage("gateway.transaction.list", {"test": False})["items"]), 1)
+            clients = {c["name"]: c["test"] for c in self.manage("gateway.client.list")["items"]}
+            self.assertEqual(clients, {"Shop": False, "Shop (test)": True})
 
 
 class Access(Base):

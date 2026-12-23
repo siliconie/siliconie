@@ -49,6 +49,14 @@ When a transaction's payment succeeds or fails, the gateway POSTs JSON to the ca
 Without a callback address, callbacks are skipped; send them again once one is set. Plain `http` addresses are
 refused unless the platform setting `gateway.allow_http` is on, which is only for development.
 
+## Test clients
+
+A client added with `gateway.client.put {"test": true}` is a test client: every payment it makes is a test payment
+(see payments), which moves no money and goes to a sandbox provider such as testpay. Its transactions say
+`"test": true`, callbacks about them go to `gateway.test_callback_url` (or, when that is empty, the usual address)
+with `"test": true` in the body, and `gateway.transaction.list {"test": true}` lists them. Give a test client a
+test key (`service.key.issue {"test": true}`, which starts `sk_test_`) so the two are told apart.
+
 ## Roles
 
 - Owners manage clients, the callback settings, the signing secret (`gateway.secret.make`, shown once), and

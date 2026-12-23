@@ -121,10 +121,25 @@ def takes(provider: Provider, kind: str, method: str, currency: str, network: st
     return rules.serves(methods, provider.currencies, networks, method, currency, network)
 
 
+SANDBOX = "payments.sandbox"
+
+
+def sandbox_on(ctx: Context) -> bool:
+    return bool(ctx.settings(SANDBOX))
+
+
 def carrier(ctx: Context, kind: str, method: str, currency: str, network: str,
-            prefer: str = "", purpose: str = "") -> tuple[str, Provider]:
-    """The provider that carries a payment here: the first one ready that takes it (``prefer`` first)."""
-    found, order = providers(), ordered(ctx, kind, method, purpose)
+            prefer: str = "", purpose: str = "", test: bool = False) -> tuple[str, Provider]:
+    """The provider that carries a payment here: the first one ready that takes it (``prefer`` first). A test
+    payment goes only to a sandbox provider, whatever the rules say."""
+    found = providers()
+    if test:
+        if sandbox_on(ctx):
+            for name, p in found.items():
+                if p.sandbox and takes(p, kind, method, currency, network):
+                    return name, p
+        raise Conflict(code="test_payments_off")
+    order = ordered(ctx, kind, method, purpose)
     if prefer in order:
         order = [prefer, *(n for n in order if n != prefer)]
     for name in order:
@@ -133,9 +148,17 @@ def carrier(ctx: Context, kind: str, method: str, currency: str, network: str,
     raise Conflict(code="payments_not_set_up")
 
 
-def methods(ctx: Context, currency: str) -> list[str]:
-    """How somebody can pay here in this currency: the methods some ready provider on the route takes."""
+def methods(ctx: Context, currency: str, test: bool = False) -> list[str]:
+    """How somebody can pay here in this currency: the methods some ready provider on the route takes (for a
+    test payment, a sandbox provider)."""
     out: list[str] = []
+    if test:
+        if not sandbox_on(ctx):
+            return out
+        for p in providers().values():
+            if p.sandbox:
+                out += [m for m in p.methods if m not in out and takes(p, CHARGE, m, currency, "")]
+        return out
     for found in (providers()[name] for name in route(ctx)):
         out += [m for m in found.methods if m not in out and takes(found, CHARGE, m, currency, "")
                 and is_ready(ctx, found, m)]
@@ -149,7 +172,7 @@ def overview(ctx: Context) -> dict[str, Any]:
               "currencies": list(p.currencies), "networks": list(p.networks), "payouts": p.payouts,
               "payout_methods": list(p.methods if p.payout_methods is None else p.payout_methods),
               "banks": list(p.banks),
-              "refunds": p.refunds, "callbacks": p.callbacks, "ready": is_ready(ctx, p),
+              "refunds": p.refunds, "callbacks": p.callbacks, "sandbox": p.sandbox, "ready": is_ready(ctx, p),
               "ready_methods": [m for m in p.methods if is_ready(ctx, p, m)],
               "position": order.index(name) + 1 if name in order else None}
              for name, p in providers().items()]

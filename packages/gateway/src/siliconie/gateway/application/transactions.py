@@ -32,9 +32,15 @@ def _existing(ctx: Context, kind: str, reference: str) -> Transaction | None:
     return found
 
 
+def testing(ctx: Context) -> bool:
+    """Whether the caller is a test client."""
+    found = store().clients.get(ctx.container.id, ctx.actor.id)
+    return bool(found and found.test)
+
+
 def _new(ctx: Context, kind: str, reference: str) -> Transaction:
     t = Transaction(id=new_id(), container_id=ctx.container.id, client_id=ctx.actor.id, kind=kind,
-                    reference=rules.clean_reference(reference), created_at=now())
+                    reference=rules.clean_reference(reference), created_at=now(), test=testing(ctx))
     store().transactions.add(t)
     return t
 
@@ -52,7 +58,8 @@ def collect(ctx: Context, reference: str, amount: Any, phone: str, *, network: s
         return view(ctx, found)
     t = _new(ctx, COLLECT, reference)
     return _started(ctx, t, payments.collect(ctx, amount, phone, purpose=PURPOSE, reference=str(t.id),
-                                             network=network, currency=currency, description=description))
+                                             network=network, currency=currency, description=description,
+                                             test=t.test))
 
 
 def pay_out(ctx: Context, reference: str, amount: Any, phone: str, *, name: str = "", network: str = "",
@@ -63,7 +70,7 @@ def pay_out(ctx: Context, reference: str, amount: Any, phone: str, *, name: str 
     t = _new(ctx, PAY_OUT, reference)
     return _started(ctx, t, payments.pay_out(ctx, amount, phone, purpose=PURPOSE, reference=str(t.id),
                                              network=network, name=name, currency=currency,
-                                             description=description))
+                                             description=description, test=t.test))
 
 
 def mine(ctx: Context, reference: str) -> Transaction:
@@ -103,5 +110,6 @@ def get(ctx: Context, transaction_id: UUID) -> Transaction:
     return found
 
 
-def page(ctx: Context, before: str | None, limit: int, client: UUID | None = None) -> list[Transaction]:
-    return store().transactions.page(ctx.container.id, before, limit, client_id=client)
+def page(ctx: Context, before: str | None, limit: int, client: UUID | None = None,
+         test: bool | None = None) -> list[Transaction]:
+    return store().transactions.page(ctx.container.id, before, limit, client_id=client, test=test)

@@ -37,6 +37,20 @@ ready that takes it. It also takes each provider's answers, and settles every pa
 - **Personal data.** A person's export lists the payments they made or received. A place must keep its payments as
   records, so closing an account forgets the person and hides their number, but keeps the amounts and dates.
 
+## Test payments
+
+A payment made with `test=True` (`api.collect`, `api.pay_out`, or `test` in the place's operations) moves no
+money. It goes only to a **sandbox provider** (`Provider.sandbox = True`, such as testpay), whatever the provider
+rules say, on any server, where the place leaves `payments.sandbox` on. It has no fee, never touches the ledger or
+the books, is not counted in totals, and is listed apart (`payments.place.list {"test": true}`). Its events carry
+`test: true`; a refund of a test charge is a test refund. A sandbox provider never carries a real payment unless
+its own `ready` says so (testpay only on a development server).
+
+**Gates.** A package that decides whether a place may move real money yet, such as only once it is verified,
+registers a `payments.gate` plug-in (`interface.providers.Gate`). A real charge or payout is refused with
+`live_payments_locked` while any gate says no; test payments and refunds are not held back. `api.live_allowed`
+asks the gates.
+
 ## The ledger: holding places' money
 
 By default each place's money goes straight through its providers and the platform keeps no balance. When the

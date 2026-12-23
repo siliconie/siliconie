@@ -86,6 +86,25 @@ class CardCo(FakePay):
                        next_url=f"https://cards.example/pay/{charge.id}")
 
 
+@plugin("sandbox_pay")
+class SandboxPay(FakePay):
+    """Moves no money: it carries test payments only (never ready for real ones)."""
+
+    label = "Sandbox Pay"
+    methods = ("mobile_money", "card")
+    currencies = ()
+    networks = ()
+    sandbox = True
+    refunds = True
+
+    def __init__(self):
+        super().__init__()
+        self.answer, self.is_ready = "succeeded", False
+
+    def refund(self, ctx, refund):
+        return self._take("refund", refund)
+
+
 class Base(PaymentsTestCase):
     def setUp(self):
         super().setUp()
@@ -361,6 +380,57 @@ class Refunding(Base):
         with self.assertRaises(NotFound):  # nor from another place
             with system_context(self.root.id) as ctx:
                 payments.refund(ctx, waiting["id"])
+
+
+class TestPayments(Base):
+    def setUp(self):
+        super().setUp()
+        self.sandbox = SandboxPay()
+        stack = ExitStack()
+        stack.enter_context(registry.use("payments.provider", self.fake, self.cards, self.sandbox))
+        self.addCleanup(stack.close)
+
+    def test_a_test_payment_goes_to_the_sandbox_moves_no_money_and_is_kept_apart(self):
+        real = self.collect()
+        test = self.collect(test=True)
+        self.assertEqual((real["provider"], real["test"]), ("fake_pay", False))
+        self.assertEqual((test["provider"], test["test"], test["status"], test["fee"]),
+                         ("sandbox_pay", True, "succeeded", "0.00"))
+        listed = lambda **more: [p["id"] for p in self.manage("payments.place.list", more)["items"]]
+        self.assertEqual(listed(), [real["id"]])
+        self.assertEqual(listed(test=True), [test["id"]])
+        given = self.manage("payments.place.refund", {"id": test["id"]})
+        self.assertEqual((given["provider"], given["test"], given["status"]), ("sandbox_pay", True, "succeeded"))
+        out = self.manage("payments.place.pay_out", {"amount": "500", "account": "0712345678", "test": True})
+        self.assertEqual((out["provider"], out["test"], out["status"]), ("sandbox_pay", True, "succeeded"))
+
+    def test_a_sandbox_provider_never_carries_a_real_payment_and_tests_can_be_turned_off(self):
+        self.fake.is_ready = False
+        with self.assertRaises(Conflict):
+            self.collect()  # the sandbox is not ready for real money
+        self.manage("kernel.settings.set", {"key": "payments.sandbox", "value": False})
+        with self.assertRaises(Conflict) as refused:
+            self.collect(test=True)
+        self.assertEqual(refused.exception.code, "test_payments_off")
+
+    def test_a_gate_can_hold_real_money_back_but_not_tests_or_refunds(self):
+        from siliconie.payments.interface.providers import Gate
+
+        class Locked(Gate):
+            def allows(self, ctx, kind):
+                return False
+
+        real = self.collect()
+        self.callback({"ok": True, "ref": "fp-1"})
+        with registry.use("payments.gate", Locked()):
+            with self.assertRaises(Forbidden) as refused:
+                self.collect()
+            self.assertEqual(refused.exception.code, "live_payments_locked")
+            with self.assertRaises(Forbidden):
+                self.manage("payments.place.pay_out", {"amount": "500", "account": "0712345678"})
+            self.assertEqual(self.collect(test=True)["status"], "succeeded")
+            self.assertEqual(self.manage("payments.place.refund", {"id": real["id"]})["kind"], "refund")
+            self.assertFalse(api.live_allowed(system_context(self.org["id"]).__enter__()))
 
 
 class Packages(Base):

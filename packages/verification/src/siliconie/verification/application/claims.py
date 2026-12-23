@@ -114,6 +114,30 @@ def submit(ctx: Context, given: dict[str, Any], *, own: bool) -> e.Claim:
     return claim
 
 
+def bring_in(place: UUID, kind: str, title: str, details: dict[str, Any], status: str, *, source: str,
+             submitted_at: datetime | None = None, decided_at: datetime | None = None, note: str = "",
+             valid_until: datetime | None = None) -> tuple[e.Claim, bool]:
+    """A place's claim as another system kept it, such as one being moved from: submitted, verified or rejected,
+    with its own dates. Kept once per ``source`` (an id of the other system's): bringing it in again changes
+    nothing. Answers the claim and whether it was new."""
+    if status not in (e.SUBMITTED, e.VERIFIED, e.REJECTED):
+        raise ValueError(f"cannot bring in a claim that is {status!r}")
+    kind = rules.kind(kind)
+    for c in store().claims.page(None, 500, place=place, kind=kind):
+        if c.details.get("source") == source:
+            return c, False
+    at = now()
+    kept = {**rules.details(details), "source": source}
+    claim = e.Claim(id=new_id(), container_id=place, own=False, person_id=None, kind=kind,
+                    title=rules.title(title), details=kept, status=status,
+                    submitted_at=submitted_at or at, decided_at=decided_at if status != e.SUBMITTED else None,
+                    note=note[:500] if status == e.REJECTED else "", method="imported" if status == e.VERIFIED else "",
+                    valid_until=valid_until if status == e.VERIFIED else None, created_at=submitted_at or at,
+                    updated_at=at)
+    store().claims.add(claim)
+    return claim, True
+
+
 def resubmit(ctx: Context, claim_id: Any, given: dict[str, Any], *, own: bool) -> e.Claim:
     """A rejected claim goes back with new details or evidence; a waiting one takes more evidence or new details."""
     claim = get(ctx, claim_id, own=own, lock=True)

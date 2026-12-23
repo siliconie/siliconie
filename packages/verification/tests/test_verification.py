@@ -128,6 +128,24 @@ class ClaimsTests(VerificationTestCase):
             self.staff("list", {}, juma)
 
 
+class BroughtIn(VerificationTestCase):
+    def test_claims_decided_elsewhere_are_kept_once_with_their_dates(self):
+        amina, shop = self.owner("Amina")
+        place = self.id_of(shop)
+        then = timezone.now() - timezone.timedelta(days=400)
+        first, new = api.bring_in(place, "business_registration", "Old KYC", {"tin": "123"}, "verified",
+                                  source="old:7", submitted_at=then, decided_at=then)
+        again, new_again = api.bring_in(place, "business_registration", "Old KYC", {}, "verified", source="old:7")
+        self.assertEqual((first, new, new_again), (again, True, False))
+        self.assertTrue(api.is_verified(place, "business_registration"))
+        shown = self.call("verification.claim.list", {}, amina, shop)["items"]
+        self.assertEqual([(c["status"], c["submitted_at"][:10]) for c in shown], [("verified", then.date().isoformat())])
+        api.bring_in(place, "tax_registration", "Old TIN", {}, "rejected", source="old:8", note="Unreadable")
+        self.assertFalse(api.is_verified(place, "tax_registration"))
+        with self.assertRaises(ValueError):
+            api.bring_in(place, "licence", "x", {}, "revoked", source="old:9")
+
+
 class OwnClaimsTests(VerificationTestCase):
     def test_a_person_proves_their_id_and_staff_decide_it(self):
         asha, staffer = self.person("Asha"), self.reviewer()

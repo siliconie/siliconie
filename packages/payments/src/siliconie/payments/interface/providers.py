@@ -25,9 +25,9 @@
 
 List the class in your manifest's ``plugins``, with the settings and secrets it reads.
 """
-from ..application.ports import (Charge, Check, Declined, NotSetUp, Outcome, Payout, Provider, Refund,
+from ..application.ports import (Charge, Check, Declined, Gate, NotSetUp, Outcome, Payout, Provider, Refund,
                                   Started)
 from ..domain.entities import BANK, CARD, FAILED, MOBILE_MONEY, SENT, SUCCEEDED
 
-__all__ = ["BANK", "CARD", "Charge", "Check", "Declined", "FAILED", "MOBILE_MONEY", "NotSetUp", "Outcome",
+__all__ = ["BANK", "CARD", "Charge", "Check", "Declined", "FAILED", "Gate", "MOBILE_MONEY", "NotSetUp", "Outcome",
            "Payout", "Provider", "Refund", "SENT", "SUCCEEDED", "Started"]
