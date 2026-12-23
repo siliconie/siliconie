@@ -14,8 +14,9 @@ from uuid import UUID
 
 ZERO = Decimal("0.00")
 
-CASH, MOBILE_MONEY, CREDIT = "cash", "mobile_money", "credit"
-METHODS = (CASH, MOBILE_MONEY, CREDIT)
+CASH, MOBILE_MONEY, CREDIT, CARD = "cash", "mobile_money", "credit", "card"
+METHODS = (CASH, MOBILE_MONEY, CREDIT, CARD)
+PAID_LATER = (MOBILE_MONEY, CARD)  # waiting while the buyer pays on their phone, or on the card page
 
 WAITING, DONE, FAILED, VOIDED = "waiting", "done", "failed", "voided"
 STATUSES = (WAITING, DONE, FAILED, VOIDED)

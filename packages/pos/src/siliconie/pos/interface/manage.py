@@ -9,6 +9,7 @@ from uuid import UUID
 from siliconie.container.interface import api as containers
 from siliconie.identity.interface import api as identity
 from siliconie.kernel import Context, Invalid, Limit, Page, command, page_of, query
+from siliconie.payments.interface import api as payments
 
 from ..application import reports, selling
 from ..application.ports import refusals
@@ -27,10 +28,10 @@ SELL_LIMIT = (Limit(120, 60, per="actor"), Limit(3000, 3600, per="actor"))
 class NewSale:
     reference: str  # the till's own id for the sale: sending it again answers the first
     lines: list[dict[str, Any]] = field(default_factory=list)  # [{"variant", "quantity"}]; prices come from inventory
-    method: str = "cash"  # cash, mobile_money or credit
+    method: str = "cash"  # cash, mobile_money, card or credit
     tendered: str = ""  # cash handed over; empty: the exact amount
     customer: UUID | None = None  # credit's customer, for a sale on credit
-    phone: str = ""  # the buyer's phone, for mobile money
+    phone: str = ""  # the buyer's phone, for mobile money; for a card, their email or phone
     network: str = ""
     note: str = ""
     sold_at: datetime | None = None  # when the till rang it up without a connection; empty: now
@@ -39,12 +40,21 @@ class NewSale:
 @command("pos.sale.create", permission=SELL, audiences=MANAGE, limits=SELL_LIMIT)
 def create(ctx: Context, data: NewSale) -> dict[str, Any]:
     """Ring up a sale. Cash and credit are ``done`` at once. Mobile money is ``waiting`` while the buyer confirms on
-    their phone, then ``done`` or ``failed``: follow it with ``pos.sale.show``. Selling on credit also needs
-    ``credit.charge``."""
+    their phone, then ``done`` or ``failed``: follow it with ``pos.sale.show``. A card sale waits the same way while
+    the buyer pays on the card page at ``next_url`` (open it on the till, or show it to them as a QR code). Selling
+    on credit also needs ``credit.charge``."""
     with refusals():
-        return shapes.sale(selling.sell(ctx, data.reference, data.lines, data.method, tendered=data.tendered,
-                                        customer=data.customer, phone=data.phone, network=data.network,
-                                        note=data.note, sold_at=data.sold_at))
+        s = selling.sell(ctx, data.reference, data.lines, data.method, tendered=data.tendered,
+                         customer=data.customer, phone=data.phone, network=data.network, note=data.note,
+                         sold_at=data.sold_at)
+    return {**shapes.sale(s), "next_url": _card_page(ctx, s)}
+
+
+def _card_page(ctx: Context, s: e.Sale) -> str:
+    """Where the buyer pays a card sale still waiting: the provider's card page."""
+    if s.method != e.CARD or s.status != e.WAITING or s.payment_id is None:
+        return ""
+    return str((payments.payment(ctx, s.payment_id) or {}).get("next_url") or "")
 
 
 @dataclass
@@ -82,7 +92,8 @@ def sale_show(ctx: Context, data: One) -> dict[str, Any]:
     """A sale as its receipt shows it, with the place's name."""
     with refusals():
         s = selling.get(ctx, data.id)
-    return {**shapes.sale(s), "place_name": containers.names([s.container_id]).get(s.container_id, "")}
+    return {**shapes.sale(s), "place_name": containers.names([s.container_id]).get(s.container_id, ""),
+            "next_url": _card_page(ctx, s)}
 
 
 @command("pos.sale.check", permission=SELL, audiences=MANAGE)

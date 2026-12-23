@@ -93,16 +93,20 @@ def sell(ctx: Context, reference: Any, lines: Any, method: str, *, tendered: Any
         if not allowed(ctx, CREDIT):
             raise Forbidden()
         s.customer_id = as_uuid(customer, "no_such_customer")
-    else:
+    else:  # mobile money or card: the buyer pays now, on their phone or on the card page
         if not str(phone or "").strip():
             raise Rejected("phone", "required")
         if when < at - timedelta(minutes=5):
             raise Rejected("sold_at", "pos_mobile_money_now")  # the buyer confirms on their phone now
         s.status = e.WAITING
     store().sales.add(s)
-    if method == e.MOBILE_MONEY:
+    if method in e.PAID_LATER:
         inventory.reserve(ctx, _stock_lines(s), _stock_ref(s), minutes=e.HOLD_MINUTES)
-        paid = payments.collect(ctx, total, str(phone).strip(), purpose=PURPOSE, reference=str(s.id), network=network,
+        account = str(phone).strip()
+        card = method == e.CARD  # ``phone`` is then the buyer's email or phone, for the card page
+        payer = ({"email": account} if "@" in account else {"phone": account}) if card else None
+        paid = payments.collect(ctx, total, account, purpose=PURPOSE, reference=str(s.id),
+                                network="" if card else network, method=method, payer=payer,
                                 currency=currency, description=f"Receipt {s.number}")
         s.payment_id = UUID(str(paid["id"]))
         store().sales.save(s)

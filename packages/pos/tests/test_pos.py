@@ -27,10 +27,10 @@ D = Decimal
 
 @plugin("till")
 class Till(Provider):
-    """Mobile money whose payer confirms at once, later, or not at all."""
+    """Mobile money (and cards, on a card page) whose payer confirms at once, later, or not at all."""
 
     label = "Till"
-    methods = ("mobile_money",)
+    methods = ("mobile_money", "card")
     refunds = True
 
     def __init__(self):
@@ -38,7 +38,8 @@ class Till(Provider):
 
     def collect(self, ctx, charge):
         self.charges.append(charge)
-        return Started(provider_ref=f"t-{charge.id[:8]}", status=self.answer)
+        page = f"https://cards.example/pay/{charge.id[:8]}" if charge.method == "card" else ""
+        return Started(provider_ref=f"t-{charge.id[:8]}", status=self.answer, next_url=page)
 
     def refund(self, ctx, refund):
         self.refunds_.append(refund)
@@ -260,6 +261,20 @@ class Mobile(Base):
         self._settle(self.till.charges[0].id)
         self.assertEqual((self.show(sale)["status"], len(self.till.refunds_), self.on_hand()), ("voided", 1, D("10")))
         self.assertEqual(self.books()["1100"], D("0"))
+
+    def test_a_card_sale_waits_on_the_card_page_and_is_booked_once_paid(self):
+        self.till.answer = "sent"
+        sale = self.sell(method="card", phone="buyer@example.com")
+        charge = self.till.charges[0]
+        self.assertEqual((sale["status"], sale["method"], charge.method, charge.payer.get("email")),
+                         ("waiting", "card", "card", "buyer@example.com"))
+        self.assertTrue(sale["next_url"].startswith("https://cards.example/pay/"))
+        self.assertEqual(self.show(sale)["next_url"], sale["next_url"])
+        self.assertEqual(self.available(), D("8"))  # the stock waits for the card too
+        self._settle(charge.id)
+        shown = self.show(sale)
+        self.assertEqual((shown["status"], shown["next_url"], self.on_hand()), ("done", "", D("8")))
+        self.assertEqual(self.books()["4000"], D("2360"))
 
     def test_mobile_money_is_paid_now(self):
         self.refused("pos_mobile_money_now", "pos.sale.create",
