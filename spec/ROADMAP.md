@@ -20,6 +20,9 @@ Old code, **read-only reference**, never change it: `D:\halasoftware\services.ha
 
 Plans live in `framework/spec/plans/`:
 
+- `legacy-coverage.md`: **what is left from the old system and in which order.** 25 of its 50 core
+  capabilities and all 15 platform domains are covered; phase 1 (`payroll`, `verification`, `fx`, `rewards`,
+  `ratings`, `search`) is next.
 - `types-and-inheritance.md`: packages as classes. **The current work.** Read it before step 3 below.
 - `version-control.md`: structured content with a history. `versions`, `merging`, `proposals`, `forks`,
   `links` and `sharing` are built. Next: install them in an app, with screens. No app has them yet.

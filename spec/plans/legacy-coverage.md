@@ -1,0 +1,114 @@
+# What is left from services.halasoftware.com
+
+Written 2026-12-23, after framework commit d2ccbe2. It compares the old system,
+`D:\halasoftware\services.halasoftware.com` (read-only), with the framework's 80 packages, and sets the order for
+the rest. Line counts are the old capability's Python, without migrations, to show its size.
+
+## Count
+
+| | Old | Covered | Left |
+| --- | --- | --- | --- |
+| Platform domains (`domains/`) | 15 | 15 | 0 |
+| Core capabilities (`capabilities/core/`) | 50 | 25 | 24 (and 1 not needed) |
+| Sector packs (`capabilities/packs/`) | 10 | 1 | 7 (and 2 empty) |
+
+The platform itself is done, and so is everything for payments, selling, buying work, delivery, customers and staff.
+What is left is projects, events, community, content and rewards; AI; learning and games; and the sector packs.
+
+## Covered
+
+**Platform domains, all 15:** `audit`, `registry`, `capability`, `foundations` and `settings` are in `kernel`;
+`identity`, `authority`, `container` keep their names; `document` is `documents`; `engagement` is `engagement`;
+`messages` and `notifications` are `notifications` with its senders; `ownership` and `provisioning` are in
+`container` (owners, templates, build requests); `requests` is `approvals`.
+
+**Core capabilities, 25:**
+
+| Old | Framework |
+| --- | --- |
+| `payment` (20,061), `payment_gateway` (5,535) | `payments`, `gateway`, providers `azampay`, `selcom`, `dpo`, `flutterwave`, `vodacom`, `testpay` |
+| `paylink` (5,900) | `paylink` |
+| `subscription` (7,574) | `subscriptions` |
+| `billing` (2,465) | `billing` |
+| `finance` (5,408) | `finance` |
+| `customer_credit` (2,505) | `credit` |
+| `git` (13,270) | `versions`, `merging`, `proposals`, `forks`, `links`, `sharing` |
+| `hr` (15,001) | `positions`, `employment`, `skills`, `leave`, `attendance`, `goals`, `appraisals`, `hiring`, `training`, `compensation`, with `roster` for shifts (payroll runs are left: see below) |
+| `crm` (4,557) | `contacts`, `activities`, `cases`, `pipelines` |
+| `tender` (6,879) | `tender`, `boq`, `scoring`, `approvals` |
+| `paytrack` (2,728) | `contracts` (payment certificates, retention) |
+| `inventory` (7,975) | `inventory` |
+| `surfacing` (4,379), `catalog` (737) | `surfacing` |
+| `market` (1,105), `order` (1,234), `reviews` (1,243) | `commerce` (cart, orders, returns, reviews), `pricing`, `promotions` |
+| `fulfillment` (1,618), `logistics` (6,211) | `logistics`, `freight`, `customs`, `warehouse`, `tracking`, `routing`, `claims`, `settlement` |
+| `geo` (873) | `geo` |
+| `form` (3,791) | `form` |
+| `communication` (4,641) | `thread`, `realtime` |
+| `analytics` (4,176) | `analytics` |
+| `settings` (934) | kernel settings |
+
+Not needed: `legacy_halaapp` (5,070) moved the old Hala app's users; SonicPesa has its own bridge for its old API.
+
+**Sector packs, 1:** `retail` (its till and finance) is `pos` and `finance`. `construction` and `health` are empty.
+
+**New in the framework, with no old capability:** `actor`, `service`, `assets`, `schedules`, `documents`,
+`affiliates`, `wallet`, `storage` and its stores, `spacemail`, `nextsms`, `smtp_mail`, `firebase_push`,
+`credentials`, `engagement`'s stickers.
+
+## Left, in order
+
+Each line is one or more framework packages, broken down so other apps can use them too, as the CRM and HR work
+was. Every phase ends with the packages pushed, tested and used in an app.
+
+### Phase 1: finish what the apps need now
+
+| Package | From | What it does | Who needs it |
+| --- | --- | --- | --- |
+| `payroll` | `hr` | Pay runs from `compensation`, with deductions (PAYE, NSSF and other rules as plug-ins), payslips, and paying staff through `payments` | HR |
+| `verification` | `verification` (1,300) | A place or person proves who they are (KYC/KYB): documents, review by staff, expiry, a verified badge other packages check | SonicPesa (merchant KYC now lives in its bridge), Alpha Market |
+| `fx` | `fx` (873) | Exchange rates by date, conversion, which rate a payment used | Payments in more than one currency |
+| `rewards` | `rewards` (2,395) | Points a place gives for buying or doing things, kinds of points, rules that turn points into money or discounts | SonicPesa, Alpha Market |
+| `ratings` | `compliance` (1,344) | A place's rating and stars from what staff check, shown on its page | Market, tenders |
+| `search` | `search` (902) | One search across packages for staff and members, each package adding what it shows | Console, apps |
+| (fold in) | `inquiries` (295) | A public contact form that opens a case: added to `cases`, not a package | Websites |
+
+### Phase 2: work, events and community
+
+| Package | From | What it does |
+| --- | --- | --- |
+| `projects`, `tasks`, `milestones` | `projects` (10,998) | Projects with members, tasks (assignees, checklists, due dates, boards through `pipelines`), milestones; budgets and expenses through `finance`, time through `attendance` |
+| `events`, `tickets`, `checkin` | `events` (5,191) | Events with sessions and places, sign-up and paid tickets through `payments`, check-in by code, reminders |
+| `dues` | `community` (2,746) | Members' regular contributions, what each owes and paid, reminders (on `subscriptions` and `billing`) |
+| `ballots` | `community` | Votes and elections: who may vote, secret or open, results; any group can use it |
+| `fundraising` | `fundraising` (1,250) | Campaigns with a goal, milestones, updates and gifts through `payments` |
+| `content`, `pages` | `content` (4,127) | Rich content in blocks (text, media, embeds, links), pages for a place's website, kept in `versions` |
+| `templates` | `template_library` (4,064) | Templates people share and apply to make a place, form or page from them |
+| `media` | `medialib` (1,670) | A media library for a place: folders, collaborators, editing together through `realtime` |
+
+### Phase 3: AI
+
+| Package | From | What it does |
+| --- | --- | --- |
+| `ai` (+ provider packages) | `idea` (4,697) | AI providers as plug-ins, what each place allows (policies, consent), what was made with AI and kept; used by forms, content, support |
+
+### Phase 4: learning and games
+
+| Package | From |
+| --- | --- |
+| `courses` | `learning` (1,845), `forge` (1,074) |
+| `quiz` | `quiz` (6,940) |
+| `games`, `leagues` | `gamedef` (1,441), `league` (3,188), `adventure` (7,561) |
+| `campus` (admissions, classes, enrolment, marks) | `campus` (7,023) |
+| `publishing` (published 3D assets and maps) | `assetforge` (686), `mapforge` (535) |
+| `cas` bridge | `cas_bridge` (2,235): only if the CAS products are still sold |
+
+### Phase 5: sector packs
+
+Each pack becomes a small set of packages on top of the ones above, made when an app for that sector starts:
+`education` / `elimumark` (10,219), `faith` (8,835: gatherings, giving, funds, groups), `sector` (6,001: lots,
+quotes, orders for a trade), `minerals` (4,252: lots, assays, trades), `tourism` (2,874: tours, departures,
+bookings), `makazi` (1,385: housing), `chakula` (1,038: food).
+
+## Next
+
+Phase 1, starting with `verification` (SonicPesa's merchant KYC moves onto it) and `payroll` (finishes HR).
