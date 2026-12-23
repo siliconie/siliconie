@@ -96,6 +96,21 @@ class StaffTools(Mail):
         done = self.call("identity.sign_in.prove", {"challenge": ch["challenge"], "proof": self.last_code()})
         self.assertEqual(done["status"], "signed_in")
 
+    def test_a_person_brought_from_another_system_is_not_told_but_can_sign_in(self):
+        from siliconie.identity.interface import api
+        from siliconie.kernel.isolation import system_context
+
+        with self.captureOnCommitCallbacks(execute=True):
+            with system_context(self.root.id) as ctx:
+                person, created = api.bring_person(ctx, "Old.Merchant@Example.com", "Old Merchant")
+                again, created_again = api.bring_person(ctx, "old.merchant@example.com")
+        deliver()
+        self.assertEqual((created, created_again, again), (True, False, person))
+        self.assertNotIn("old.merchant@example.com", [to for to, _ in sent()])
+        ch = self.call("identity.sign_in.start", {"identifier": "old.merchant@example.com", "method": "email_code"})
+        done = self.call("identity.sign_in.prove", {"challenge": ch["challenge"], "proof": self.last_code()})
+        self.assertEqual(done["status"], "signed_in")
+
     def test_listing_people_a_page_at_a_time(self):
         for i in range(3):
             self.person(f"p{i}@example.com")

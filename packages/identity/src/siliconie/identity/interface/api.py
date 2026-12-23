@@ -117,3 +117,13 @@ def verified_phones(person_id: UUID) -> list[str]:
     """The phone numbers a person has proved they hold, for sending them a message. Never show them to anyone
     but the person."""
     return [i.value for i in store().identifiers.of(person_id, kind=PHONE, verified=True)]
+
+
+def bring_person(ctx: Any, email: str, display_name: str = "") -> tuple[UUID, bool]:
+    """The person with this email address, made (with the address proven) if there is none, without telling
+    them: for a package that brings accounts over from another system. ``(person, created)``. Raises Invalid for
+    an address that is not an email address, or a name that is not allowed."""
+    from ..application import admin
+
+    found, created = admin.create_person(ctx, email, display_name, tell=False)
+    return found.id, created

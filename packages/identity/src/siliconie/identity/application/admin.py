@@ -48,8 +48,9 @@ def people(ctx: Context, page: Page, *, status: str | None, text: str | None) ->
                                                 "handle": handles.get(p.id), "created_at": p.created_at})
 
 
-def create_person(ctx: Context, email: str, display_name: str) -> tuple[Person, bool]:
-    """A person with this email address, made if there is none, and told they can sign in with it."""
+def create_person(ctx: Context, email: str, display_name: str, *, tell: bool = True) -> tuple[Person, bool]:
+    """A person with this email address, made if there is none, and told they can sign in with it (unless
+    ``tell`` is off, for people brought from another system who are told when it is time)."""
     kind, value = parse(email)
     if kind != EMAIL:
         raise Invalid(fields={"email": "identifier_expected"})
@@ -61,7 +62,8 @@ def create_person(ctx: Context, email: str, display_name: str) -> tuple[Person, 
     release(value)
     created, _ident = register(ctx, kind, value, display_name)
     ctx.changed("person", resource=created.id)
-    send(ctx, Address("email", value), "identity.welcome", {"name": display_name})
+    if tell:
+        send(ctx, Address("email", value), "identity.welcome", {"name": display_name})
     return created, True
 
 
