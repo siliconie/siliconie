@@ -9,7 +9,7 @@ the rest. Line counts are the old capability's Python, without migrations, to sh
 | | Old | Covered | Left |
 | --- | --- | --- | --- |
 | Platform domains (`domains/`) | 15 | 15 | 0 |
-| Core capabilities (`capabilities/core/`) | 50 | 31 | 18 (and 1 not needed) |
+| Core capabilities (`capabilities/core/`) | 50 | 32 | 17 (and 1 not needed) |
 | Sector packs (`capabilities/packs/`) | 10 | 1 | 7 (and 2 empty) |
 
 The platform itself is done, and so is everything for payments, selling, buying work, delivery, customers and staff.
@@ -72,14 +72,16 @@ was. Every phase ends with the packages pushed, tested and used in an app.
 | `search` (built) | `search` (902) | One search across packages for staff and members, each package adding what it shows | Console, apps |
 | (folded in, built) | `inquiries` (295) | A public contact form that opens a case: added to `cases` 0.1.1, not a package | Websites |
 
-### Phase 2: work, events and community
+### Phase 2: work, events and community (in progress: ballots, passes and events built, 24 December 2026)
+
+Split into smaller reusable packages: `content` is covered by `versions`, `dues` by `subscriptions`; check-in became `passes` (any package can issue them), tickets live in `events`, and tasks become their own package under `projects`.
 
 | Package | From | What it does |
 | --- | --- | --- |
-| `projects`, `tasks`, `milestones` | `projects` (10,998) | Projects with members, tasks (assignees, checklists, due dates, boards through `pipelines`), milestones; budgets and expenses through `finance`, time through `attendance` |
-| `events`, `tickets`, `checkin` | `events` (5,191) | Events with sessions and places, sign-up and paid tickets through `payments`, check-in by code, reminders |
+| `tasks`, `projects` | `projects` (10,998) | Projects with members, tasks (assignees, checklists, due dates, boards through `pipelines`), milestones; budgets and expenses through `finance`, time through `attendance` |
+| `events` (built), `passes` (built) | `events` (5,191) | Events with kinds of ticket, free or paid sign-up through `payments`, a pass per seat checked at the door by `passes` (codes any package can issue), reminders and who came |
 | `dues` | `community` (2,746) | Members' regular contributions, what each owes and paid, reminders (on `subscriptions` and `billing`) |
-| `ballots` | `community` | Votes and elections: who may vote, secret or open, results; any group can use it |
+| `ballots` (built) | `community` | Votes and elections: who may vote, secret or open, results; any group can use it |
 | `fundraising` | `fundraising` (1,250) | Campaigns with a goal, milestones, updates and gifts through `payments` |
 | `content`, `pages` | `content` (4,127) | Rich content in blocks (text, media, embeds, links), pages for a place's website, kept in `versions` |
 | `templates` | `template_library` (4,064) | Templates people share and apply to make a place, form or page from them |
