@@ -15,7 +15,15 @@ settings = Settings("selcom", [
     Text("base_url", default=rules.LIVE, scope=CONTAINER, max_length=200,
          label="Selcom's API gateway: the live one, or the test address Selcom gives"),
     Bool("payouts", default=False, scope=CONTAINER,
-         label="Send payouts through Selcom's wallet cash-in. Off until it is confirmed with Selcom"),
+         label="Send payouts through Selcom's wallet cash-in, with the vendor's PIN. Off until Selcom confirms "
+               "the utility codes for the vendor"),
+    SecretRef("vendor_pin", default="secret://selcom/vendor_pin", scope=CONTAINER,
+              label="The secret holding the vendor's PIN, which payouts carry"),
+    Text("cash_in_codes", default="", scope=CONTAINER, max_length=300,
+         label="Each network's wallet cash-in code, such as Mpesa=VMCASHIN, Airtel=AMCASHIN, Tigo=TPCASHIN, "
+               "Halopesa=HPCASHIN. Empty: those"),
+    Text("return_url", default="", scope=CONTAINER, max_length=500,
+         label="Where Selcom sends a payer back after a mobile money order, when the payment does not say"),
     Bool("cards", default=False, scope=CONTAINER,
          label="Take cards on Selcom's checkout page. Ask Selcom to turn cards on for the vendor first"),
     Number("checkout_minutes", default=60, minimum=5, maximum=1440, scope=CONTAINER,

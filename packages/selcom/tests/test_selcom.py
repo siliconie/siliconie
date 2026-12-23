@@ -5,6 +5,7 @@ import json
 from contextlib import ExitStack
 from decimal import Decimal
 from unittest import mock
+from uuid import UUID
 from urllib.parse import parse_qs, urlsplit
 
 from siliconie.kernel import Conflict, Forbidden, Incoming, registry
@@ -23,8 +24,9 @@ class FakeSelcom:
     """Selcom's gateway, as its API reference describes it; it checks every signature."""
 
     def __init__(self):
-        self.calls, self.state = [], "PENDING"
+        self.calls, self.state, self.amount = [], "PENDING", "15000"
         self.order = {"resultcode": "000", "result": "SUCCESS", "message": "Order created"}
+        self.cash_in = {"resultcode": "111", "message": "In progress"}
 
     def __call__(self, method, url, body=None, headers=None):
         parts, headers = urlsplit(url), headers or {}
@@ -36,15 +38,17 @@ class FakeSelcom:
         self.calls.append((method, parts.path, body, dict(headers), query))
         if headers["Digest"] != digest or headers["Authorization"] != "SELCOM " + base64.b64encode(b"key-1").decode():
             return 403, {"resultcode": "403", "message": "Invalid signature"}
-        if parts.path == rules.ORDER_PATH:
+        if parts.path in (rules.ORDER_PATH, rules.MINIMAL_ORDER_PATH):
             return 200, self.order
         if parts.path == rules.PUSH_PATH:
             return 200, {"resultcode": "111", "result": "PENDING", "message": "Request in progress"}
         if parts.path == rules.STATUS_PATH:
             return 200, {"resultcode": "000", "data": [{"order_id": query["order_id"], "payment_status": self.state,
-                                                         "amount": "15000"}]}
+                                                         "amount": self.amount}]}
         if parts.path == rules.CASH_IN_PATH:
             return 200, {"resultcode": "111", "message": "In progress"}
+        if parts.path == rules.CASH_IN_STATUS_PATH:
+            return 200, self.cash_in
         return 404, {}
 
 
@@ -91,8 +95,10 @@ class Charges(Base):
         self.assertEqual((p["status"], p["provider"]), ("sent", "selcom"))
         order, push = self.selcom.calls
         ours = p["id"].replace("-", "")
+        self.assertEqual(order[1], rules.MINIMAL_ORDER_PATH)
         self.assertEqual((order[2]["order_id"], order[2]["buyer_phone"], order[2]["amount"], order[2]["vendor"]),
                          ("mc" + ours, "255754000111", 15000, "TILL1"))
+        self.assertEqual(order[3]["Signed-Fields"], ",".join(order[2]))  # every field sent is signed
         self.assertEqual(push[2], {"transid": "mc" + ours, "order_id": "mc" + ours, "msisdn": "255754000111"})
         self.assertNotIn("s3cret", json.dumps([c[3] for c in self.selcom.calls]))
 
@@ -101,6 +107,14 @@ class Charges(Base):
         self.selcom.state = "COMPLETED"
         self.callback({"order_id": "mc" + ours, "payment_status": "COMPLETED"})
         self.assertEqual(Payment.objects.get().status, "succeeded")
+
+    def test_a_paid_order_for_another_amount_is_not_believed(self):
+        self.set_up()
+        p = self.manage("payments.place.collect", {"amount": "15000", "account": "0754000111"})
+        self.selcom.state, self.selcom.amount = "COMPLETED", "100"
+        with self.assertLogs("siliconie.selcom", "ERROR"):
+            self.callback({"order_id": "mc" + p["id"].replace("-", ""), "payment_status": "COMPLETED"})
+        self.assertEqual(Payment.objects.get().status, "sent")
 
     def test_a_refused_order_or_number_is_declined_and_a_token_guards_callbacks(self):
         self.set_up()
@@ -143,7 +157,7 @@ class Cards(Base):
         self.assertEqual(base64.b64decode(body["redirect_url"]).decode(), "https://shop.example/done")
         self.assertFalse(any(c[1] == rules.PUSH_PATH for c in self.selcom.calls))  # no push to a phone
 
-        self.selcom.state = "COMPLETED"
+        self.selcom.state, self.selcom.amount = "COMPLETED", "50000"
         self.callback({"order_id": "mc" + p["id"].replace("-", ""), "payment_status": "COMPLETED"})
         self.assertEqual(Payment.objects.get(id=p["id"]).status, "succeeded")
 
@@ -157,16 +171,42 @@ class Cards(Base):
 
 
 class Payouts(Base):
-    def test_payouts_wait_for_the_setting_and_go_as_a_wallet_cash_in(self):
+    def test_payouts_wait_for_the_setting_and_the_pin_and_go_as_a_wallet_cash_in(self):
         self.set_up()
         off = self.manage("payments.place.pay_out", {"amount": "100", "account": "0754000111"})
         self.assertEqual((off["status"], off["detail"]), ("failed", "not_set_up"))
         self.set_up(**{"selcom.payouts": True})
+        no_pin = self.manage("payments.place.pay_out", {"amount": "100", "account": "0754000111"})
+        self.assertEqual(no_pin["detail"], "not_set_up")
+        self.as_system("kernel.secrets.set", {"name": "selcom/vendor_pin", "value": "4321"}, container=self.org["id"])
         p = self.manage("payments.place.pay_out", {"amount": "2500", "account": "0682000111"})
         sent = self.selcom.calls[-1]
-        self.assertEqual((sent[1], sent[2]["msisdn"], sent[2]["amount"], sent[2]["order_id"]),
-                         (rules.CASH_IN_PATH, "255682000111", 2500, "po" + p["id"].replace("-", "")))
+        ref = "po" + p["id"].replace("-", "")
+        self.assertEqual((sent[1], sent[2]["utilitycode"], sent[2]["utilityref"], sent[2]["amount"],
+                          sent[2]["transid"], sent[2]["pin"]),
+                         (rules.CASH_IN_PATH, "AMCASHIN", "255682000111", 2500, ref, "4321"))
+        self.assertEqual(sent[3]["Signed-Fields"], "transid,utilitycode,utilityref,amount,vendor,pin")
         self.assertEqual(p["status"], "sent")
+
+        from siliconie.payments.application import payments
+        with system_context(self.org["id"]) as ctx:
+            payments.check(ctx, UUID(p["id"]))  # still in progress
+        self.assertEqual(Payment.objects.get(id=p["id"]).status, "sent")
+        self.selcom.cash_in = {"resultcode": "000", "result": "SUCCESS", "data": [{"payment_status": "COMPLETED"}]}
+        with self.captureOnCommitCallbacks(execute=True):
+            with system_context(self.org["id"]) as ctx:
+                payments.check(ctx, UUID(p["id"]))
+        self.settle()
+        self.assertEqual(Payment.objects.get(id=p["id"]).status, "succeeded")
+        self.assertEqual(self.selcom.calls[-1][4], {"transid": ref})
+
+    def test_a_payout_to_a_network_without_a_code_is_declined(self):
+        self.set_up(**{"selcom.payouts": True, "selcom.cash_in_codes": "Mpesa=VMCASHIN"})
+        self.as_system("kernel.secrets.set", {"name": "selcom/vendor_pin", "value": "4321"}, container=self.org["id"])
+        p = self.manage("payments.place.pay_out", {"amount": "100", "account": "0682000111"})
+        self.assertEqual((p["status"], p["detail"]), ("failed", "Say which mobile network the number is on."))
+        ok = self.manage("payments.place.pay_out", {"amount": "100", "account": "0754000111"})
+        self.assertEqual((ok["status"], self.selcom.calls[-1][2]["utilitycode"]), ("sent", "VMCASHIN"))
 
 
 class Rules(PaymentsTestCase):
@@ -182,6 +222,10 @@ class Rules(PaymentsTestCase):
         self.assertEqual(rules.amount(Decimal("2000.60")), 2001)
         self.assertIsNone(rules.status_of({"resultcode": "111"}))
         self.assertFalse(rules.status_of({"resultcode": "000", "data": [{"payment_status": "USERCANCELLED"}]}))
+        self.assertEqual(rules.network_of("", "255712345678"), "Tigo")
+        self.assertEqual(rules.network_of("Vodacom", "255612345678"), "Mpesa")
+        self.assertEqual(dict(rules.cash_in_codes(" airtel = amx ,nonsense")), {"Airtel": "AMX"})
+        self.assertIsNone(rules.cash_in_status({"resultcode": "999", "result": "FAIL"}))
 
 
 class Layers(LayerTests):

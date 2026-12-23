@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-selcom"
-version = "0.1.1"
+version = "0.1.2"
 description = "Takes mobile money and cards, and pays out mobile money, in Tanzania through Selcom."
 readme = "README.md"
 license = "Apache-2.0"

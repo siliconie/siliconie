@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..domain.rules import LIVE, Account
+from ..domain.rules import LIVE, Account, cash_in_codes
 
 
 def _secret(ctx: Any, key: str) -> str:
@@ -22,7 +22,10 @@ def account_for(ctx: Any) -> Account | None:
                       payouts=bool(ctx.settings("selcom.payouts")),
                       email_domain=_text(ctx, "selcom.email_domain") or "example.com",
                       webhook_url=_text(ctx, "selcom.webhook_url"), cards=bool(ctx.settings("selcom.cards")),
-                      checkout_minutes=int(ctx.settings("selcom.checkout_minutes") or 60))
+                      checkout_minutes=int(ctx.settings("selcom.checkout_minutes") or 60),
+                      pin=_secret(ctx, "selcom.vendor_pin"),
+                      cash_in_codes=cash_in_codes(_text(ctx, "selcom.cash_in_codes")),
+                      return_url=_text(ctx, "selcom.return_url"))
     return account if account.complete else None
 
 

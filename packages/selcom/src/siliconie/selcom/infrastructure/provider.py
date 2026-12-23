@@ -8,8 +8,8 @@ import logging
 from typing import Any
 
 from siliconie.kernel import Incoming, plugin
-from siliconie.payments.interface.providers import (CARD, MOBILE_MONEY, SUCCEEDED, Charge, Check, Declined, NotSetUp,
-                                                    Outcome, Payout, Provider, Started)
+from siliconie.payments.interface.providers import (CARD, MOBILE_MONEY, Charge, Check, Declined, NotSetUp, Outcome,
+                                                    Payout, Provider, Started)
 
 from ..application import callbacks
 from ..application.accounts import account_for
@@ -42,6 +42,7 @@ class Selcom(Provider):
     methods = (MOBILE_MONEY, CARD)
     payout_methods = (MOBILE_MONEY,)
     currencies = ("TZS",)
+    networks = ("Mpesa", "Airtel", "Tigo", "Halopesa", "Yas", "Mixx", "Halotel", "Vodacom", "M-Pesa")
     payouts = True
     refunds = False
     callbacks = True
@@ -82,13 +83,14 @@ class Selcom(Provider):
         if charge.method == CARD:
             return self._card(account, charge)
         number = _number(charge.account)
-        status, answer = client.post(account, rules.ORDER_PATH,
-                                     rules.order(account, charge.id, charge.amount, charge.currency, number, "",
-                                                 charge.description), rules.ORDER_FIELDS)
+        body = rules.order(account, charge.id, charge.amount, charge.currency, number, charge.payer.get("name", ""),
+                           charge.description, charge.payer.get("email", ""), charge.return_url)
+        status, answer = client.post(account, rules.MINIMAL_ORDER_PATH, body, rules.signed(body))
         _taken(status, answer, "order")
         ref = rules.order_id(charge.id)
         try:
-            status, answer = client.post(account, rules.PUSH_PATH, rules.push(charge.id, number), rules.PUSH_FIELDS)
+            push = rules.push(charge.id, number)
+            status, answer = client.post(account, rules.PUSH_PATH, push, rules.signed(push))
             _taken(status, answer, "payment")
         except (client.Failed, OSError):  # no clear answer: the prompt may have gone out, so the check settles it
             log.warning("Selcom gave no clear answer to a payment push; its state will be checked")
@@ -98,22 +100,36 @@ class Selcom(Provider):
         account = self._account(ctx)
         if not account.payouts:
             raise NotSetUp()
-        body = rules.cash_in(account, payout.id, payout.amount, payout.currency, _number(payout.account),
-                             payout.description)
+        if not account.pin:
+            raise NotSetUp()
+        try:
+            body = rules.cash_in(account, payout.id, payout.amount, _number(payout.account), payout.network)
+        except rules.UnknownNetwork:
+            raise Declined("Say which mobile network the number is on.") from None
         status, answer = client.post(account, rules.CASH_IN_PATH, body, rules.CASH_IN_FIELDS)
         _taken(status, answer, "payout")
         ref = rules.order_id(payout.id, payout=True)
-        return Started(provider_ref=ref, status=SUCCEEDED) if rules.status_of(answer) is True else Started(ref)
+        return Started(provider_ref=ref)
 
     def check(self, ctx: Any, payment: Check) -> Outcome | None:
-        """Selcom tells a charge's state by its order; a payout's only by its callback."""
-        if payment.kind != "charge":
-            return None
+        """Selcom tells a charge's state by its order, and a payout's by its cash-in. A paid order for another
+        amount than the payment is never believed: it stays waiting, for staff."""
         account = self._account(ctx)
+        if payment.kind != "charge":
+            ref = payment.provider_ref or rules.order_id(payment.id, payout=True)
+            query = {"transid": ref}
+            status, answer = client.get(account, rules.CASH_IN_STATUS_PATH, query, rules.CASH_IN_STATUS_FIELDS)
+            found = rules.cash_in_status(answer) if status == 200 else None
+            return Outcome(succeeded=True, id=payment.id, provider_ref=ref) if found else None
         ref = payment.provider_ref or rules.order_id(payment.id)
         status, answer = client.get(account, rules.STATUS_PATH, {"order_id": ref}, rules.STATUS_FIELDS)
         found = rules.status_of(answer) if status == 200 else None
         if found is None:
+            return None
+        paid = rules.paid_amount(answer)
+        if found and paid is not None and payment.amount and paid != rules.amount(payment.amount):
+            log.error("Selcom says order %s was paid for %s, not %s: left waiting for staff", ref, paid,
+                      rules.amount(payment.amount))
             return None
         return Outcome(succeeded=found, id=payment.id, provider_ref=ref,
                        detail="" if found else rules.message_of(answer))
