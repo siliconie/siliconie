@@ -36,7 +36,8 @@ def many(ctx: Context, found: list[e.Case]) -> list[dict[str, Any]]:
              "assignee_name": who.get(c.assignee_id, ""), "respond_by": c.respond_by, "resolve_by": c.resolve_by,
              "responded_at": c.responded_at, "resolved_at": c.resolved_at, "closed_at": c.closed_at,
              "respond_missed": c.respond_missed_at is not None, "resolve_missed": c.resolve_missed_at is not None,
-             "level": c.level, "resolution": c.resolution, "created_at": c.created_at, "updated_at": c.updated_at}
+             "level": c.level, "resolution": c.resolution, "created_at": c.created_at, "updated_at": c.updated_at,
+             "contact": c.contact, "channel": c.channel}
             for c in found]
 
 

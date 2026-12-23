@@ -95,6 +95,26 @@ def raise_case(ctx: Context, given: dict[str, Any], *, staff: bool) -> e.Case:
     return c
 
 
+def contact(ctx: Context, given: dict[str, Any], person: Any = None) -> e.Case:
+    """A message sent through a place's public contact form, as a new case. ``ctx`` is in the place; ``person`` is
+    whoever sent it when signed in."""
+    at = now()
+    who = rules.contact(given)
+    c = e.Case(id=new_id(), container_id=ctx.container.id, number=store().cases.next_number(ctx.container.id),
+               title=rules.text(given.get("subject") or who["name"], "subject", 200, needed=True),
+               description=rules.long_text(given.get("message"), "message"),
+               category=rules.category(given.get("category")), priority=e.MEDIUM, raised_by=person,
+               created_by=person, created_at=at, updated_at=at, contact=who, channel=e.CONTACT_FORM)
+    if not c.description:
+        raise Rejected("message", "required")
+    rules.plan(c, ctx.settings("cases.targets"), at)
+    store().cases.add(c)
+    ctx.emit(CaseOpened(case=c.id, container=c.container_id, number=c.number, priority=c.priority,
+                        confidential=c.confidential, subject_type="", subject_id=""))
+    _plan_checks(c)
+    return c
+
+
 def change(ctx: Context, case_id: Any, given: dict[str, Any]) -> e.Case:
     c = _locked(ctx, case_id)
     rules.may_change(c)

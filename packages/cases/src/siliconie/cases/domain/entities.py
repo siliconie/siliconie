@@ -12,11 +12,12 @@ A **confidential** case is seen only by its handler, the person who raised it, a
 confidential cases. **Notes** are the staff's own; a conversation with the person who raised it is a thread."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from uuid import UUID
 
 CASE = "case"  # the type other packages name a case by
+CONTACT_FORM = "contact_form"
 LOW, MEDIUM, HIGH, URGENT = "low", "medium", "high", "urgent"
 PRIORITIES = (LOW, MEDIUM, HIGH, URGENT)
 NEW, OPEN, PENDING, RESOLVED, CLOSED = "new", "open", "pending", "resolved", "closed"
@@ -54,6 +55,8 @@ class Case:
     created_by: UUID | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    contact: dict[str, str] = field(default_factory=dict)  # name, email, phone, company of who wrote in
+    channel: str = ""  # how it came in: "contact_form", or empty when raised inside
 
 
 @dataclass

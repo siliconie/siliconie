@@ -29,6 +29,8 @@ class Case(models.Model):
     created_by = models.UUIDField(null=True, blank=True)
     created_at = models.DateTimeField(null=True)
     updated_at = models.DateTimeField(null=True)
+    contact = models.JSONField(default=dict)
+    channel = models.CharField(max_length=20, blank=True, default="")
 
     class Meta:
         db_table = "cases_case"

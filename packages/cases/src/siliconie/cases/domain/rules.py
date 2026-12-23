@@ -1,6 +1,7 @@
 """Cases' rules, apart from any storage."""
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -86,3 +87,19 @@ def missed(c: e.Case, target: str, at: datetime) -> bool:
         return c.responded_at is None and c.respond_missed_at is None and c.respond_by is not None \
             and c.respond_by <= at
     return c.resolved_at is None and c.resolve_missed_at is None and c.resolve_by is not None and c.resolve_by <= at
+
+
+EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$")
+
+
+def contact(given: dict[str, Any]) -> dict[str, str]:
+    """Who wrote in through a contact form: a name, and an email or a phone to answer them on."""
+    name = text(given.get("name"), "name", 120, needed=True)
+    email = str(given.get("email") or "").strip().lower()
+    if email and not EMAIL.match(email):
+        raise Rejected("email", "invalid_contact_email")
+    phone = text(given.get("phone"), "phone", 40)
+    if not email and not phone:
+        raise Rejected("email", "contact_way_needed")
+    return {k: v for k, v in {"name": name, "email": email, "phone": phone,
+                              "company": text(given.get("company"), "company", 200)}.items() if v}

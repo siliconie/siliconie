@@ -213,3 +213,47 @@ class Privacy(Base):
             personal.erase(ctx, self.agent.id)
         kept = self.act("show", {"id": c["id"]})
         self.assertEqual((kept["raised_by"], kept["title"]), (None, "Ours"))
+
+
+class ContactForm(Base):
+    def write(self, data, by=None, address="203.0.113.9"):
+        import json
+        from django.core.serializers.json import DjangoJSONEncoder
+        from siliconie.kernel import Credentials, Request, execute
+        with self.captureOnCommitCallbacks(execute=True):
+            values = {"authorization": f"Bearer token-{by.id}"} if by else {}
+            out = execute(Request(operation="cases.contact", input={"place": str(self.id_of(self.shop)), **data},
+                                  container=self.root.id, audience="member", credentials=Credentials(values, address)))
+        self.settle()
+        return json.loads(json.dumps(out.data, cls=DjangoJSONEncoder))
+
+    def test_a_message_from_anyone_becomes_a_case_once_the_place_takes_them(self):
+        message = {"name": "Neema Ally", "email": "Neema@Example.com", "subject": "Training for my team",
+                   "message": "We are eight people.", "details": {"preferred_date": "2027-02-01"}}
+        with self.assertRaises(Forbidden):
+            self.write(message)
+        self.setting("cases.contact_form", True)
+        got = self.write(message)
+        self.assertTrue(got["received"])
+        case = next(c for c in self.list() if c["number"] == got["number"])
+        self.assertEqual((case["title"], case["channel"], case["contact"], case["raised_by"]),
+                         ("Training for my team", "contact_form", {"name": "Neema Ally", "email": "neema@example.com"},
+                          None))
+        self.assertIn("preferred_date: 2027-02-01", case["description"])
+        self.assertIsNotNone(case["respond_by"])
+
+    def test_bad_messages_robots_and_too_many(self):
+        self.setting("cases.contact_form", True)
+        for bad in ({"name": "", "email": "a@b.co", "message": "Hi"}, {"name": "X", "message": "Hi"},
+                    {"name": "X", "email": "nope", "message": "Hi"}, {"name": "X", "phone": "0712", "message": " "}):
+            with self.assertRaises(Invalid):
+                self.write(bad, address="198.51.100.7")
+        before = len(self.list())
+        self.assertEqual(self.write({"name": "Bot", "email": "b@b.co", "message": "Buy", "website": "x"}),
+                         {"received": True})
+        self.assertEqual(len(self.list()), before)
+        for _ in range(5):
+            self.write({"name": "Juma", "phone": "+255712000000", "message": "Call me"}, address="192.0.2.50")
+        from siliconie.kernel import Limited
+        with self.assertRaises(Limited):
+            self.write({"name": "Juma", "phone": "+255712000000", "message": "Again"}, address="192.0.2.50")

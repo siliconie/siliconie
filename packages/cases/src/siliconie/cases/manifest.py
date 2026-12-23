@@ -10,7 +10,7 @@ from .application.ports import Store, Subject
 from .domain.entities import CASE
 from .domain.rules import DEFAULT_TARGETS
 from .infrastructure.store import DjangoStore
-from .interface import jobs, manage, member
+from .interface import jobs, manage, member, public
 from .messages import FIELD_MESSAGES, MESSAGES
 
 settings = Settings("cases", [
@@ -22,6 +22,8 @@ settings = Settings("cases", [
          label="The categories this place offers, such as [\"billing\", \"delivery\"]"),
     Bool("members_may_raise", default=True, scope=CONTAINER, permission=manage.CONFIGURE,
          label="Members of the place may raise cases with it themselves"),
+    Bool("contact_form", default=False, scope=CONTAINER, permission=manage.CONFIGURE,
+         label="Anyone may write to the place through its public contact form; each message becomes a case"),
 ])
 
 manifest = Manifest(
@@ -40,8 +42,8 @@ manifest = Manifest(
                     implements={CASE: ["thread.subject"]}),
     ],
     types=[TypeSpec(CASE, summary="Something a place has to deal with and close")],
-    commands=[*manage.OPERATIONS, *member.OPERATIONS, *jobs.OPERATIONS],
-    permissions=[*manage.PERMISSIONS, *member.PERMISSIONS, *jobs.INTERNAL],
+    commands=[*manage.OPERATIONS, *member.OPERATIONS, *jobs.OPERATIONS, *public.OPERATIONS],
+    permissions=[*manage.PERMISSIONS, *member.PERMISSIONS, *jobs.INTERNAL, public.WRITE_IN],
     settings=settings,
     events=EVENTS,
     contracts=[Store, Subject],
@@ -59,5 +61,6 @@ manifest = Manifest(
                        manage.WRITE: _("Handle cases"),
                        "cases.confidential": _("See confidential cases"),
                        manage.CONFIGURE: _("Set targets, categories and who cases are escalated to"),
-                       member.RAISE: _("Raise their own cases with a place")},
+                       member.RAISE: _("Raise their own cases with a place"),
+                       public.WRITE_IN: _("Write to a place through its contact form")},
 )

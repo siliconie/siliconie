@@ -9,11 +9,11 @@ the rest. Line counts are the old capability's Python, without migrations, to sh
 | | Old | Covered | Left |
 | --- | --- | --- | --- |
 | Platform domains (`domains/`) | 15 | 15 | 0 |
-| Core capabilities (`capabilities/core/`) | 50 | 25 | 24 (and 1 not needed) |
+| Core capabilities (`capabilities/core/`) | 50 | 31 | 18 (and 1 not needed) |
 | Sector packs (`capabilities/packs/`) | 10 | 1 | 7 (and 2 empty) |
 
 The platform itself is done, and so is everything for payments, selling, buying work, delivery, customers and staff.
-What is left is projects, events, community, content and rewards; AI; learning and games; and the sector packs.
+What is left is projects, events, community and content; AI; learning and games; and the sector packs.
 
 ## Covered
 
@@ -60,17 +60,17 @@ Not needed: `legacy_halaapp` (5,070) moved the old Hala app's users; SonicPesa h
 Each line is one or more framework packages, broken down so other apps can use them too, as the CRM and HR work
 was. Every phase ends with the packages pushed, tested and used in an app.
 
-### Phase 1: finish what the apps need now
+### Phase 1: finish what the apps need now (built, 24 December 2026; not yet used in an app)
 
 | Package | From | What it does | Who needs it |
 | --- | --- | --- | --- |
-| `payroll` | `hr` | Pay runs from `compensation`, with deductions (PAYE, NSSF and other rules as plug-ins), payslips, and paying staff through `payments` | HR |
-| `verification` | `verification` (1,300) | A place or person proves who they are (KYC/KYB): documents, review by staff, expiry, a verified badge other packages check | SonicPesa (merchant KYC now lives in its bridge), Alpha Market |
-| `fx` | `fx` (873) | Exchange rates by date, conversion, which rate a payment used | Payments in more than one currency |
-| `rewards` | `rewards` (2,395) | Points a place gives for buying or doing things, kinds of points, rules that turn points into money or discounts | SonicPesa, Alpha Market |
-| `ratings` | `compliance` (1,344) | A place's rating and stars from what staff check, shown on its page | Market, tenders |
-| `search` | `search` (902) | One search across packages for staff and members, each package adding what it shows | Console, apps |
-| (fold in) | `inquiries` (295) | A public contact form that opens a case: added to `cases`, not a package | Websites |
+| `payroll` (built) | `hr` | Pay runs from `compensation`: percentage, fixed and banded deductions with a Tanzania template (PAYE, NSSF, SDL, WCF), payslips, approval by another person, marked paid with a reference. Paying through `payments` is left | HR |
+| `verification` (built) | `verification` (1,300) | A place or person proves who they are (KYC/KYB): documents, review by staff, expiry, a verified badge other packages check | SonicPesa (merchant KYC now lives in its bridge), Alpha Market |
+| `fx` (built) | `fx` (873) | Exchange rates by date, conversion, which rate a payment used | Payments in more than one currency |
+| `rewards` (built) | `rewards` (2,395) | Points a place gives for buying or doing things, kinds of points, rewards to spend them on. Never cashed out; the old game items and conversions are left | SonicPesa, Alpha Market |
+| `ratings` (built) | `compliance` (1,344) | Stars and reviews for anything a package plugs in, replies, hiding, totals | Market, tenders |
+| `search` (built) | `search` (902) | One search across packages for staff and members, each package adding what it shows | Console, apps |
+| (folded in, built) | `inquiries` (295) | A public contact form that opens a case: added to `cases` 0.1.1, not a package | Websites |
 
 ### Phase 2: work, events and community
 
@@ -111,4 +111,4 @@ bookings), `makazi` (1,385: housing), `chakula` (1,038: food).
 
 ## Next
 
-Phase 1, starting with `verification` (SonicPesa's merchant KYC moves onto it) and `payroll` (finishes HR).
+Phase 1 is built but no app uses it yet. Next: move SonicPesa's merchant KYC onto `verification`, then phase 2.
