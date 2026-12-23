@@ -1,0 +1,27 @@
+"""What other packages may ask verification: whether a place or person has proved something.
+
+    from siliconie.verification.interface import api as verification
+    verification.is_verified(place_id, "business_registration")
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from uuid import UUID
+
+from ..application import claims
+
+
+def standing(place: UUID) -> dict[str, datetime | None]:
+    """Each kind the place has verified now, with until when (None: no end)."""
+    return claims.standing(place=place)
+
+
+def is_verified(place: UUID, kind: str | None = None) -> bool:
+    """Whether the place has ``kind`` verified now; with no kind, anything at all."""
+    found = claims.standing(place=place)
+    return kind in found if kind else bool(found)
+
+
+def person_is_verified(person: UUID, kind: str | None = None) -> bool:
+    found = claims.standing(person=person)
+    return kind in found if kind else bool(found)
