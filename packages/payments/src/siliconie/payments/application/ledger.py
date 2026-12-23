@@ -268,6 +268,22 @@ def fund(ctx: Context, provider: str, currency: str, amount: Any, reference: str
                 reference=reference, memo=memo)
 
 
+def opening(ctx: Context, place: UUID, provider: str, currency: str, amount: Any, reference: str,
+            memo: str = "") -> g.Posting:
+    """A balance the place brought from another system, whose money is already at ``provider`` for the platform:
+    the provider holds that much more for us, and the place has that much with us. Once per ``reference``; the
+    place must be in custody."""
+    if provider not in providers():
+        raise NotFound(code="payment_provider_not_found")
+    if not in_custody(place):
+        raise Conflict(code="opening_needs_custody")
+    with refusals():
+        currency, total, reference = _currency(currency), _amount(amount), _reference(reference)
+    return post(ctx, f"opening:{reference}", g.OPENING, currency,
+                [(at_provider(ctx, provider, currency), -total), (held(place, currency), total)], place=place,
+                reference=reference, memo=memo or "Opening balance")
+
+
 def withdraw(ctx: Context, provider: str, currency: str, amount: Any, reference: str, memo: str = "") -> g.Posting:
     """Money the platform took out of its account at a provider, such as a settlement to its bank."""
     with refusals():

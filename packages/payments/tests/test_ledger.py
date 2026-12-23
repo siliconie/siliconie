@@ -119,6 +119,29 @@ class Custody(LedgerBase):
         self.assertEqual(self.staff("payments.custody.list")["items"], [])
 
 
+class Opening(LedgerBase):
+    def test_a_balance_from_another_system_is_held_at_its_provider_once_per_reference(self):
+        from uuid import UUID
+
+        from siliconie.payments.interface import api as payments
+
+        place = UUID(self.org["id"])
+        with system_context(self.root.id) as ctx:
+            with self.assertRaises(Conflict):  # not held yet
+                payments.open_balance(ctx, place, "fake_pay", "TZS", "12500.50", "old-user-7")
+            payments.hold_money_of(ctx, place)
+            first = payments.open_balance(ctx, place, "fake_pay", "TZS", "12500.50", "old-user-7")
+            again = payments.open_balance(ctx, place, "fake_pay", "TZS", "12500.50", "old-user-7")
+            with self.assertRaises(NotFound):
+                payments.open_balance(ctx, place, "nobody", "TZS", "1", "old-user-8")
+        self.assertEqual(first, again)
+        self.assertEqual(self.balance(), "12500.50")
+        self.assertEqual(self.float(), "12500.50")
+        self.paid("1000")  # later payments add to it
+        self.assertEqual(self.balance(), "13500.50")
+        self.assertBooksBalance()
+
+
 class Float(LedgerBase):
     def test_float_is_recorded_once_per_reference_and_moves_between_providers(self):
         first = self.staff("payments.float.fund", {"provider": "fake_pay", "amount": "50000", "reference": "DEP-9"})

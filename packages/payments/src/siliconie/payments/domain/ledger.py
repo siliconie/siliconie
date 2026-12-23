@@ -38,9 +38,10 @@ ACCOUNT_STATUSES = (ACTIVE, FROZEN, CLOSED)
 PAYMENT, PAYOUT, RETURN, HOLD, RELEASE = "payment", "payout", "return", "hold", "release"
 FUND, WITHDRAW, MOVE, TRANSFER, REVERSAL = "fund", "withdraw", "move", "transfer", "reversal"
 SET_ASIDE, LET_GO = "set_aside", "let_go"  # into escrow, and out of it
+OPENING = "opening"  # a balance a place brought from another system, already at a provider
 POSTING_KINDS = (PAYMENT, PAYOUT, RETURN, HOLD, RELEASE, FUND, WITHDRAW, MOVE, TRANSFER, REVERSAL, SET_ASIDE,
-                 LET_GO)
-REVERSIBLE = (FUND, WITHDRAW, MOVE, TRANSFER, RELEASE)  # payments' own postings follow their payments instead
+                 LET_GO, OPENING)
+REVERSIBLE = (FUND, WITHDRAW, MOVE, TRANSFER, RELEASE, OPENING)  # payments' own postings follow their payments instead
 
 ZERO = Decimal("0")
 

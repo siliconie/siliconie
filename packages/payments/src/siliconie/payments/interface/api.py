@@ -131,6 +131,23 @@ def pay_into(ctx: Context, name: str, currency: str, amount: Any, tag: str, *, i
     ledger.pay_into(ctx, name, currency, Decimal(str(amount)), tag, into=into, from_fees=from_fees)
 
 
+def hold_money_of(ctx: Context, place: UUID, held: bool = True) -> None:
+    """Start (or stop) holding the money of ``place``: its payments then land in a balance the platform keeps for
+    it. For a package that brings businesses from another system that already held their money."""
+    from ..application import ledger
+
+    ledger.set_custody(ctx, place, held)
+
+
+def open_balance(ctx: Context, place: UUID, provider: str, currency: str, amount: Any, reference: str,
+                 memo: str = "") -> str:
+    """Give ``place`` a balance it brought from another system, whose money is already at ``provider``. Once per
+    ``reference``; ``place`` must be held (``hold_money_of``). Answers the posting's id."""
+    from ..application import ledger
+
+    return str(ledger.opening(ctx, place, provider, currency, amount, reference, memo).id)
+
+
 def check(ctx: Context, payment_id: UUID) -> dict[str, Any]:
     """Ask the provider now what became of a payment."""
     payments.get(ctx, payment_id)
