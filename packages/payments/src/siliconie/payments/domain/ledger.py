@@ -39,8 +39,9 @@ PAYMENT, PAYOUT, RETURN, HOLD, RELEASE = "payment", "payout", "return", "hold", 
 FUND, WITHDRAW, MOVE, TRANSFER, REVERSAL = "fund", "withdraw", "move", "transfer", "reversal"
 SET_ASIDE, LET_GO = "set_aside", "let_go"  # into escrow, and out of it
 OPENING = "opening"  # a balance a place brought from another system, already at a provider
+BY_HAND = "by_hand"  # a payout staff made outside the platform, such as in a provider's dashboard
 POSTING_KINDS = (PAYMENT, PAYOUT, RETURN, HOLD, RELEASE, FUND, WITHDRAW, MOVE, TRANSFER, REVERSAL, SET_ASIDE,
-                 LET_GO, OPENING)
+                 LET_GO, OPENING, BY_HAND)
 REVERSIBLE = (FUND, WITHDRAW, MOVE, TRANSFER, RELEASE, OPENING)  # payments' own postings follow their payments instead
 
 ZERO = Decimal("0")

@@ -141,6 +141,26 @@ class Opening(LedgerBase):
         self.assertEqual(self.balance(), "13500.50")
         self.assertBooksBalance()
 
+    def test_a_payout_staff_made_by_hand_leaves_the_escrow_and_keeps_its_fee(self):
+        from uuid import UUID
+
+        from siliconie.payments.interface import api as payments
+
+        place = UUID(self.org["id"])
+        with system_context(self.root.id) as ctx:
+            payments.hold_money_of(ctx, place)
+            payments.open_balance(ctx, place, "fake_pay", "TZS", "100000", "old-user-9")
+        with system_context(place) as ctx:
+            payments.put_aside(ctx, "legacy.payout:5", "TZS", "40000", "5")
+            with self.assertRaises(Invalid):  # more than was set aside
+                payments.paid_by_hand(ctx, "legacy.payout:5", "TZS", "40001", "0", "fake_pay", "5b")
+            first = payments.paid_by_hand(ctx, "legacy.payout:5", "TZS", "40000", "2400", "fake_pay", "5")
+            again = payments.paid_by_hand(ctx, "legacy.payout:5", "TZS", "40000", "2400", "fake_pay", "5")
+        self.assertEqual(first, again)
+        self.assertEqual(self.balance(), "60000.00")
+        self.assertEqual(self.float(), "62400.00")  # 37,600 left the provider; the fee stays, as SonicPesa's
+        self.assertBooksBalance()
+
 
 class Float(LedgerBase):
     def test_float_is_recorded_once_per_reference_and_moves_between_providers(self):

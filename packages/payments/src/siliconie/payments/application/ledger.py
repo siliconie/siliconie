@@ -284,6 +284,25 @@ def opening(ctx: Context, place: UUID, provider: str, currency: str, amount: Any
                 reference=reference, memo=memo or "Opening balance")
 
 
+def paid_by_hand(ctx: Context, name: str, currency: str, amount: Any, fee: Any, provider: str, tag: str,
+                 memo: str = "") -> g.Posting:
+    """Money set aside in the place's escrow ``name`` was paid out by staff outside the platform, through
+    ``provider``: the provider holds ``amount - fee`` less for us, and ``fee`` is the platform's. Once per ``tag``."""
+    if provider not in providers():
+        raise NotFound(code="payment_provider_not_found")
+    with refusals():
+        currency, total, tag = _currency(currency), _amount(amount), _reference(tag)
+        cut = Decimal(str(fee or 0))
+        if cut < g.ZERO or cut > total:
+            raise Rejected("fee", "invalid")
+    place = ctx.container.id
+    lines = [(_escrow(place, name, currency), -total), (at_provider(ctx, provider, currency), total - cut)]
+    if cut:
+        lines.append((platform(ctx, g.FEES, currency), cut))
+    return post(ctx, f"by_hand:{name}:{tag}", g.BY_HAND, currency, lines, place=place, reference=tag,
+                memo=memo or f"Paid out by hand: {name}"[:200])
+
+
 def withdraw(ctx: Context, provider: str, currency: str, amount: Any, reference: str, memo: str = "") -> g.Posting:
     """Money the platform took out of its account at a provider, such as a settlement to its bank."""
     with refusals():

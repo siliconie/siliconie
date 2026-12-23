@@ -148,6 +148,16 @@ def open_balance(ctx: Context, place: UUID, provider: str, currency: str, amount
     return str(ledger.opening(ctx, place, provider, currency, amount, reference, memo).id)
 
 
+def paid_by_hand(ctx: Context, name: str, currency: str, amount: Any, fee: Any, provider: str, tag: str,
+                 memo: str = "") -> str:
+    """Money the place in ``ctx`` set aside in the escrow ``name`` was paid out by staff outside the platform,
+    such as in ``provider``'s dashboard, keeping ``fee`` for the platform. Once per ``tag``. Answers the posting's
+    id. Raises Invalid (``insufficient_balance``) when the escrow holds too little."""
+    from ..application import ledger
+
+    return str(ledger.paid_by_hand(ctx, name, currency, amount, fee, provider, tag, memo).id)
+
+
 def check(ctx: Context, payment_id: UUID) -> dict[str, Any]:
     """Ask the provider now what became of a payment."""
     payments.get(ctx, payment_id)
