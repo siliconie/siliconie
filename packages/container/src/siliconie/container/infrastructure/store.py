@@ -9,7 +9,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import IntegrityError, connection, transaction
-from django.db.models import F, Q
+from django.db.models import Case, F, IntegerField, Q, Value, When
 from django.utils import timezone
 
 from siliconie.kernel import plugin
@@ -88,12 +88,17 @@ class Containers(_Repository):
     def many(self, ids: Iterable[UUID]) -> list[e.Container]:
         return self._all(m.Container.objects.filter(id__in=list(ids)))
 
+    def _roots(self):
+        """Top-level places, the platform's own first, then by when they were made. A place brought over from
+        another system may carry an older date than the platform: it never takes the platform's place."""
+        platform_first = Case(When(kind="platform", then=Value(0)), default=Value(1), output_field=IntegerField())
+        return m.Container.objects.filter(parent_id__isnull=True).order_by(platform_first, "created_at", "id")
+
     def roots(self) -> list[e.Container]:
-        return self._all(m.Container.objects.filter(parent_id__isnull=True).order_by("created_at", "id"))
+        return self._all(self._roots())
 
     def first_root_id(self) -> UUID | None:
-        return m.Container.objects.filter(parent_id__isnull=True).order_by("created_at", "id").values_list(
-            "id", flat=True).first()
+        return self._roots().values_list("id", flat=True).first()
 
     def by_slug(self, parent_id: UUID | None, slug: str) -> e.Container | None:
         rows = m.Container.objects.filter(slug=slug)

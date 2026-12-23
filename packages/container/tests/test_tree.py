@@ -42,6 +42,18 @@ class Install(ContainerTestCase):
         self.assertEqual((ref.path, ref.boundary, ref.kind), ((self.root.id,), self.root.id, "platform"))
         self.assertTrue(Kind.objects.get(code="platform").package)
 
+    def test_an_older_top_level_place_never_takes_the_platforms_place(self):
+        from datetime import datetime, timezone as tz
+
+        from siliconie.container.interface import api
+
+        p, token = self.person()
+        self.grant(p, MEMBER, self.root)
+        org = self.workspace(token)
+        Container.objects.filter(id=org["id"]).update(parent_id=None, path=[org["id"]],
+                                                       created_at=datetime(2020, 1, 1, tzinfo=tz.utc))
+        self.assertEqual(api.root().id, self.root.id)
+
 
 class Workspaces(ContainerTestCase):
     def test_a_person_makes_a_workspace_and_owns_it(self):

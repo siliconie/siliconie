@@ -121,7 +121,7 @@ def _uuid(value: Any) -> UUID | None:
 
 
 def root() -> ContainerSummary | None:
-    """The platform's root: the first root made."""
+    """The platform's root: the top-level place of kind "platform", else the first one made."""
     roots = store().containers.roots()
     return _summary(roots[0]) if roots else None
 
