@@ -176,4 +176,15 @@ def quote(ctx: Context, data: Quote) -> dict[str, Any]:
                       currency=payments.currency_of(ctx, data.currency), network=data.network)
 
 
-OPERATIONS = [listing, show, collect, pay_out, refund, check_now, check, balance, statement, quote]
+@query("payments.place.live", permission=READ, audiences=MANAGE)
+def live(ctx: Context) -> dict[str, Any]:
+    """Whether this place may take and send real money now, or only test payments (see payments.gate); and
+    whether test payments can be taken here."""
+    from ..application import routing
+    from ..application.ports import gates
+
+    return {"charges": all(g.allows(ctx, "charge") for g in gates()),
+            "payouts": all(g.allows(ctx, "payout") for g in gates()), "sandbox": routing.sandbox_on(ctx)}
+
+
+OPERATIONS = [listing, show, collect, pay_out, refund, check_now, check, balance, statement, quote, live]

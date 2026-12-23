@@ -420,9 +420,11 @@ class TestPayments(Base):
             def allows(self, ctx, kind):
                 return False
 
+        self.assertEqual(self.manage("payments.place.live", {}), {"charges": True, "payouts": True, "sandbox": True})
         real = self.collect()
         self.callback({"ok": True, "ref": "fp-1"})
         with registry.use("payments.gate", Locked()):
+            self.assertEqual(self.manage("payments.place.live", {})["charges"], False)
             with self.assertRaises(Forbidden) as refused:
                 self.collect()
             self.assertEqual(refused.exception.code, "live_payments_locked")
