@@ -296,6 +296,7 @@ class Payments(Base):
         token = self.mine("billing.invoice.view", {"id": inv["id"]})["token"]
         shown = self.call("billing.public.show", {"token": token})
         self.assertEqual((shown["number"], shown["balance"]), (inv["number"], "133000.00"))
+        self.assertIn("mobile_money", shown["methods"])
         paid = self.call("billing.public.pay", {"token": token, "phone": "0754000111", "amount": "33000"})
         self.assertEqual((paid["status"], paid["counted"]), ("verified", True))
         self.assertEqual(str(self.till.charges[0].amount), "33000.00")

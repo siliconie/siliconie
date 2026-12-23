@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from siliconie.kernel import Context, Limit, Unauthenticated, command, query
+from siliconie.kernel.isolation import system_context
 
 from ..application import invoices, paying
 from ..application.ports import store
@@ -29,13 +30,16 @@ def _person(ctx: Context) -> Any:
 @query("billing.public.show", permission=LOOK, anonymous=True, limits=LOOK_LIMIT)
 def show(ctx: Context, data: ByToken) -> dict[str, Any]:
     """The invoice the link is for. ``yours``: it is among your invoices; ``claimable``: it is made out to your
-    proved email address, and ``billing.public.claim`` keeps it among them."""
+    proved email address, and ``billing.public.claim`` keeps it among them. ``methods``: how it can be paid online
+    now, such as ``mobile_money`` and ``card``; empty when it cannot."""
     inv = invoices.by_token(data.token)
     s = store()
     person = _person(ctx)
+    with system_context(inv.container_id) as there:
+        ways = paying.methods(there, inv.currency)
     return {**shapes.invoice(inv, s.instalments.of(inv.id), s.payments.of(inv.id)),
             "yours": person is not None and inv.customer_id == person,
-            "claimable": invoices.claimable(inv, person)}
+            "claimable": invoices.claimable(inv, person), "methods": ways}
 
 
 @command("billing.public.claim", permission=LOOK, anonymous=True, limits=PAY_LIMIT)
