@@ -1,0 +1,16 @@
+"""What the application needs from storage."""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Protocol
+from uuid import UUID
+
+from .entities import Rate
+
+
+class Rates(Protocol):
+    def get(self, key: UUID) -> Rate | None: ...
+    def add(self, x: Rate) -> None: ...
+    def delete(self, key: UUID) -> None: ...
+    def latest(self, place: UUID | None, base: str, quote: str, at: datetime) -> Rate | None: ...
+    def page(self, place: UUID | None, after: str | None, limit: int, base: str = "", quote: str = "") -> list[Rate]: ...
