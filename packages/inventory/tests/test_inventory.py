@@ -65,7 +65,9 @@ class Base(InventoryTestCase):
         return p, token
 
     def inbox(self, token):
-        return [n["title"] for n in self.call("notifications.inbox.list", token=token)["items"]]
+        """What inventory told the person; the notice of a role they were given is left out."""
+        return [n["title"] for n in self.call("notifications.inbox.list", token=token)["items"]
+                if not n["type"].startswith("authority.")]
 
     def upload(self, operation, name="a.png", content_type="image/png", data=b"\x89PNG"):
         from siliconie.storage.infrastructure.bridge import Links
