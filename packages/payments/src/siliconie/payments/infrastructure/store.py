@@ -51,6 +51,9 @@ class Payments:
         rows = m.Payment.objects.filter(provider=provider, provider_ref=ref).order_by("id")
         return [self._record(r) for r in rows[:10]]
 
+    def purposes(self, most: int) -> list[str]:
+        return list(m.Payment.objects.exclude(purpose="").values_list("purpose", flat=True).distinct()[:most])
+
     def page(self, container_id: UUID | None, before: str | None, limit: int, *, kind: str | None = None,
              status: str | None = None, purpose: str | None = None, reference: str | None = None,
              person: UUID | None = None, provider: str | None = None,

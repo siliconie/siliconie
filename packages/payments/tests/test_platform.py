@@ -74,3 +74,26 @@ class Staff(tp.Base):
                          ("payments.platform.try", {"amount": "500", "account": "0712345678"})):
             with self.assertRaises(Forbidden):
                 self.staff(op, data, token=self.boss_token)
+
+
+class Rules(Staff):
+    def test_staff_write_the_platforms_rules_and_a_business_its_own(self):
+        shown = self.staff("payments.platform.routes.show")
+        self.assertEqual((shown["platform"], shown["own"]), ([], []))
+        self.assertIn("pos.sale", [p["purpose"] for p in shown["purposes"]])
+        self.assertEqual([p["name"] for p in shown["providers"]], ["fake_pay", "card_co"])
+        out = self.staff("payments.platform.routes.set", {"rules": [
+            {"purpose": "*", "kind": "charge", "method": "card", "providers": ["card_co"]}]})
+        self.assertEqual(out["platform"][0]["providers"], ["card_co"])
+        mine = [{"purpose": "*", "kind": "*", "method": "mobile_money", "providers": ["fake_pay"]}]
+        out = self.staff("payments.platform.routes.set", {"rules": mine, "place": self.org["id"]})
+        self.assertEqual((out["own"], len(out["platform"])), (mine, 1))
+        self.assertEqual(self.collect()["provider"], "fake_pay")
+        with self.assertRaises(Invalid) as caught:
+            self.staff("payments.platform.routes.set", {"rules": [
+                {"purpose": "*", "kind": "*", "method": "*", "providers": ["nobody_pay"]}]})
+        self.assertEqual(caught.exception.fields, {"rules": "rule_provider_unknown"})
+        self.staff("payments.platform.routes.set", {"rules": [], "place": self.org["id"]})
+        self.assertEqual(self.staff("payments.platform.routes.show", {"place": self.org["id"]})["own"], [])
+        with self.assertRaises(Forbidden):
+            self.call("payments.platform.routes.set", {"rules": []}, token=self.boss_token, audience="platform")

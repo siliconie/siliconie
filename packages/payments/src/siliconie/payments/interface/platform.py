@@ -3,7 +3,7 @@ list, one payment in full, asking a provider again, giving money back for a plac
 and what needs a look, and a small test payment into the platform's own place."""
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
@@ -12,6 +12,7 @@ from uuid import UUID
 from siliconie.kernel import Context, Invalid, NotFound, Page, command, page_of, query, registry
 
 from ..application import payments, routing
+from ..domain import rules
 from ..domain.entities import CHARGE, EXPIRED, FAILED, MOBILE_MONEY, SUCCEEDED
 from . import shapes
 
@@ -177,4 +178,70 @@ def trial(ctx: Context, data: Trial) -> dict[str, Any]:
                                         description="Platform payment test", purpose="payments.platform.try"))
 
 
-OPERATIONS = [providers, listing, show, check, refund, report, trial]
+
+
+# What payments are for, as packages name them: offered when staff write provider rules. Purposes seen in the
+# payments themselves are added.
+KNOWN_PURPOSES = {
+    "paylink": "Payment links", "paylink.payment": "Payment links: paying a link", "paylink.pfm": "Pay For Me",
+    "pos": "The till", "pos.sale": "The till: a sale", "billing": "Invoices", "billing.payment": "Invoices: paying one",
+    "commerce": "The shop", "gateway": "The API", "gateway.payment": "The API: payments",
+    "legacy": "The old API", "legacy.order": "The old API: orders", "wallet": "Wallets",
+    "wallet.top_up": "Wallets: topping up", "settlement": "Payouts to businesses",
+    "settlement.payout": "Payouts to businesses", "subscriptions": "Subscriptions", "credit": "Credit",
+    "credit.repay": "Credit: repaying", "affiliates": "Referral payouts", "form": "Forms",
+}
+
+
+@dataclass
+class RulesOf:
+    place: UUID | None = None  # a business, for its own rules; empty for the platform's
+
+
+@query("payments.platform.routes.show", permission=READ, audiences=PLATFORM)
+def routes(ctx: Context, data: RulesOf) -> dict[str, Any]:
+    """The provider rules: the platform's, and a business's own when ``place`` is given, with what a rule can name
+    (purposes, kinds, methods and the providers installed)."""
+    from ..application.ports import providers as installed
+    from ..application.ports import store
+
+    own: list[dict[str, Any]] = []
+    if data.place is not None:
+        own, _platform = routing.rules_here(_there(ctx, data.place))
+    seen = store().payments.purposes(200)
+    purposes = {**KNOWN_PURPOSES, **{p: KNOWN_PURPOSES.get(p, p) for p in seen},
+                **{p.split(".")[0]: KNOWN_PURPOSES.get(p.split(".")[0], p.split(".")[0]) for p in seen}}
+    return {"platform": routing.platform_rules(), "own": own, "place": data.place,
+            "purposes": [{"purpose": k, "label": str(v)} for k, v in sorted(purposes.items())],
+            "kinds": list(rules.RULE_KINDS), "methods": list(rules.RULE_METHODS),
+            "providers": [{"name": n, "label": str(p.label or n), "methods": list(p.methods)}
+                          for n, p in installed().items()]}
+
+
+@dataclass
+class SetRules:
+    rules: list = field(default_factory=list)  # [{"purpose", "kind", "method", "providers": [...]}]; empty clears
+    place: UUID | None = None  # a business, for its own rules; empty for the platform's
+
+
+@command("payments.platform.routes.set", permission=MANAGE, audiences=PLATFORM)
+def set_routes(ctx: Context, data: SetRules) -> dict[str, Any]:
+    """Write the provider rules for the platform, or a business's own rules, which come before the platform's.
+    Every provider named must be installed."""
+    from ..application.ports import providers as installed
+
+    try:
+        clean = rules.check_rules(data.rules)
+    except ValueError as exc:
+        raise Invalid(fields={"rules": str(exc)}) from None
+    unknown = {n for r in clean for n in r["providers"]} - set(installed())
+    if unknown:
+        raise Invalid(fields={"rules": "rule_provider_unknown"})
+    where = _there(ctx, data.place).container if data.place is not None else ctx.container
+    if where is None:
+        raise NotFound(code="place_not_found")
+    routing.write_rules(ctx, where.id, clean)
+    return routes(ctx, RulesOf(place=data.place))
+
+
+OPERATIONS = [providers, listing, show, check, refund, report, trial, routes, set_routes]

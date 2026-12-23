@@ -1,4 +1,7 @@
 """Payments' manifest: money taken in, paid out and refunded, through the payment providers installed."""
+from dataclasses import dataclass
+from typing import Any
+
 from django.utils.translation import gettext_lazy as _
 
 from siliconie.kernel import CONTAINER, Bool, Integration, Json, Manifest, PersonalData, Role, Settings, Text
@@ -6,15 +9,29 @@ from siliconie.kernel import CONTAINER, Bool, Integration, Json, Manifest, Perso
 from . import __version__
 from .application import events, personal
 from .application.ports import Provider, Store
+from .domain.rules import check_rules
 from .infrastructure.bridge import Callbacks
 from .infrastructure.store import DjangoStore
 from .interface import ledger, manage, member, platform
 from .messages import FIELD_MESSAGES, MESSAGES
 
+
+
+@dataclass(frozen=True, kw_only=True)
+class Routes(Json):
+    """Provider rules, checked when they are saved (see ``rules.check_rules``)."""
+
+    def clean(self, value: Any) -> Any:
+        return check_rules(super().clean(value))
+
+
 settings = Settings("payments", [
     Json("providers", default=[], scope=CONTAINER, permission=manage.LIMITS,
          label='Which providers carry payments, in the order they are tried, such as ["azampay"]. '
                "Empty: every provider installed."),
+    Routes("routes", default=[], scope=CONTAINER, permission=manage.LIMITS,
+           label="Which providers carry which payments: rules by purpose, kind and method, the most specific first. "
+                 "A business's own rules come before the platform's."),
     Bool("tell_owners", default=True, scope=CONTAINER, permission=manage.LIMITS,
          label="Tell the place's owners on their phone each time money comes in."),
     Text("currency", default="TZS", scope=CONTAINER, max_length=3, permission=manage.LIMITS,

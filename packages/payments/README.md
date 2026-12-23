@@ -26,6 +26,11 @@ ready that takes it. It also takes each provider's answers, and settles every pa
   currency and network, in the order the setting `payments.providers` gives, such as `["azampay"]`. A place may
   set its own order, and use its own account with a provider. Empty: every provider installed. `payments.currency`
   (`TZS` unless changed) is the currency when none is given. Changing either needs `payments.limits`.
+- **Provider rules.** Staff can choose providers by what a payment is for (`payments.platform.routes.set`): each
+  rule names a purpose (`pos.sale`, a package such as `pos`, or `*`), a kind (`charge`, `payout`, `refund` or `*`)
+  and a method (`mobile_money`, `card`, `bank`, `wallet` or `*`), and the providers to try in order. The most
+  specific matching rule wins; a business's own rules come before the platform's, and with no rule the order above
+  holds. Rules are kept in the setting `payments.routes`, the platform's on the platform container.
 - **Amounts.** Decimals with at most two places, written as text in answers and events, such as `"2000.50"`.
 - **For other packages.** `siliconie.payments.interface.api` offers `collect`, `pay_out`, `refund`, `payment` and
   `check`, for a `purpose` the package owns, such as `school.fee`. The package checks its own permissions first.

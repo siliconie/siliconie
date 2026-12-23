@@ -73,7 +73,7 @@ def collect(ctx: Context, amount: Any, account: str, *, method: str = MOBILE_MON
         payer, return_url = rules.clean_payer(payer), rules.clean_return_url(return_url)
     p = _record(ctx, CHARGE, amount, currency, method, account, network, purpose=purpose, reference=reference,
                 description=description, person=person)
-    p.provider, provider = routing.carrier(ctx, CHARGE, p.method, p.currency, p.network)
+    p.provider, provider = routing.carrier(ctx, CHARGE, p.method, p.currency, p.network, purpose=p.purpose)
     p.fee = fees.owed(fees.COLLECT, p.provider, p.method, p.currency, p.container_id, p.amount)
     store().payments.add(p)
     _send(ctx, p, lambda: provider.collect(ctx, Charge(
@@ -88,7 +88,7 @@ def pay_out(ctx: Context, amount: Any, account: str, *, method: str = MOBILE_MON
     """Send money to someone."""
     p = _record(ctx, PAYOUT, amount, currency, method, account, network, name=name, purpose=purpose,
                 reference=reference, description=description, person=person)
-    p.provider, provider = routing.carrier(ctx, PAYOUT, p.method, p.currency, p.network)
+    p.provider, provider = routing.carrier(ctx, PAYOUT, p.method, p.currency, p.network, purpose=p.purpose)
     p.fee = fees.owed(fees.PAYOUT_FEE, p.provider, p.method, p.currency, p.container_id, p.amount)
     if p.fee:
         if p.fee >= p.amount:
@@ -131,7 +131,8 @@ def refund(ctx: Context, charge_id: UUID, amount: Any = None, description: str =
             id=p.id.hex, charge_id=charge.id.hex, charge_ref=charge.provider_ref, amount=p.amount,
             currency=p.currency, account=p.account, network=p.network, description=p.description)))
         return p
-    p.provider, provider = routing.carrier(ctx, REFUND, p.method, p.currency, p.network, prefer=charge.provider)
+    p.provider, provider = routing.carrier(ctx, REFUND, p.method, p.currency, p.network, prefer=charge.provider,
+                                           purpose=p.purpose)
     ledger.setting_aside(ctx, p)
     s.payments.add(p)
     _send(ctx, p, lambda: provider.pay_out(ctx, _payout(p)))

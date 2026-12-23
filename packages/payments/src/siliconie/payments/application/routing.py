@@ -5,6 +5,11 @@ Payments know no provider by name. A provider package registers a plug-in of ``p
 the order the setting ``payments.providers`` gives, which a place may set for itself, such as
 ``["azampay"]``; with no choice, every provider installed, in the order they are installed. A payment stays with
 the provider that took it.
+
+Provider rules (the setting ``payments.routes``) choose providers by what a payment is for: such as Selcom for
+payment links and AzamPay for the till, or a card provider for card payments. Staff set them for the platform; a
+business can have rules of its own, which come before the platform's. The most specific rule that matches decides
+the order; with none, the order above.
 """
 from __future__ import annotations
 
@@ -17,11 +22,12 @@ from siliconie.kernel.isolation import system_context
 
 from ..domain import rules
 from ..domain.entities import BANK, CHARGE
-from .ports import NotSetUp, Outcome, Provider, providers, store
+from .ports import NotSetUp, Outcome, Provider, now, providers, store
 
 log = logging.getLogger("siliconie.payments")
 
 PROVIDERS = "payments.providers"
+ROUTES = "payments.routes"
 
 
 def package_of(provider: Provider) -> str:
@@ -38,6 +44,65 @@ def chosen(ctx: Context) -> list[str] | None:
 def route(ctx: Context) -> list[str]:
     """The providers payments go to here, in the order they are tried."""
     return rules.route(list(providers()), chosen(ctx))
+
+
+def rules_here(ctx: Context) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The provider rules here: the business's own, then the platform's (set on the platform container)."""
+    from siliconie.kernel.settings import explain
+
+    container = ctx.container
+    own: list[dict[str, Any]] = []
+    if container is not None and container.kind != "platform":
+        found = explain(ROUTES, container)
+        own = _rules(found.value) if found.source is not None else []
+    return own, platform_rules()
+
+
+def platform_rules() -> list[dict[str, Any]]:
+    from siliconie.kernel import registry
+    from siliconie.kernel.models import SettingValue
+
+    directory = registry.one("kernel.container_directory")
+    for row in SettingValue.objects.filter(key=ROUTES).only("container_id", "value"):
+        ref = directory.resolve(row.container_id)
+        if ref is not None and ref.kind == "platform":
+            return _rules(row.value)
+    return []
+
+
+def write_rules(ctx: Context, container: UUID, value: list[dict[str, Any]]) -> None:
+    """Keep provider rules on a container (the platform's, or a business's own); an empty list clears them."""
+    from siliconie.kernel.kernel_operations import SettingChanged
+    from siliconie.kernel.models import SettingValue
+    from siliconie.kernel.settings import changed
+
+    if value:
+        SettingValue.objects.update_or_create(
+            container_id=container, key=ROUTES,
+            defaults={"value": value, "locked": False, "updated_by": ctx.actor.id, "updated_at": now()})
+    else:
+        SettingValue.objects.filter(container_id=container, key=ROUTES).delete()
+    changed(ROUTES)
+    ctx.changed("rules", resource=container)
+    ctx.emit(SettingChanged(key=ROUTES, container=container, locked=False))
+
+
+def _rules(value: Any) -> list[dict[str, Any]]:
+    try:
+        return rules.check_rules(value)
+    except ValueError:  # a value stored before a check existed: no rules rather than a broken payment
+        log.warning("the provider rules stored are not valid; they are ignored")
+        return []
+
+
+def ordered(ctx: Context, kind: str, method: str, purpose: str = "") -> list[str]:
+    """The providers tried for this payment, in order: the matching rule's, else the order of the place."""
+    own, platform = rules_here(ctx)
+    picked = rules.pick_rule(own, purpose, kind, method)
+    if picked is None:
+        picked = rules.pick_rule(platform, purpose, kind, method)
+    installed = providers()
+    return [n for n in picked if n in installed] if picked is not None else route(ctx)
 
 
 def is_ready(ctx: Context, provider: Provider, method: str = "") -> bool:
@@ -57,9 +122,9 @@ def takes(provider: Provider, kind: str, method: str, currency: str, network: st
 
 
 def carrier(ctx: Context, kind: str, method: str, currency: str, network: str,
-            prefer: str = "") -> tuple[str, Provider]:
+            prefer: str = "", purpose: str = "") -> tuple[str, Provider]:
     """The provider that carries a payment here: the first one ready that takes it (``prefer`` first)."""
-    found, order = providers(), route(ctx)
+    found, order = providers(), ordered(ctx, kind, method, purpose)
     if prefer in order:
         order = [prefer, *(n for n in order if n != prefer)]
     for name in order:

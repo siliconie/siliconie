@@ -61,6 +61,11 @@ class FakePay(Provider):
                         detail=body.get("why", ""), confirmed=body.get("confirmed", True))]
 
 
+@plugin("other_pay")
+class OtherPay(FakePay):
+    label = "Other Pay"
+
+
 @plugin("card_co")
 class CardCo(FakePay):
     """Cards in any currency, and it refunds charges itself."""
@@ -188,6 +193,46 @@ class Routing(Base):
                        container=self.org["id"])
         with self.assertRaises(Conflict):  # this place uses cards only
             self.collect()
+
+    def test_rules_choose_providers_by_purpose_kind_and_method_and_a_business_comes_first(self):
+        other = OtherPay()
+        with registry.use("payments.provider", self.fake, self.cards, other):
+            self.assertEqual(self.collect()["provider"], "fake_pay")  # no rules: the order installed
+            self.as_system("kernel.settings.set", {"key": "payments.routes", "value": [
+                {"purpose": "*", "kind": "charge", "method": "mobile_money", "providers": ["other_pay", "fake_pay"]},
+                {"purpose": "pos", "kind": "*", "method": "*", "providers": ["fake_pay"]},
+                {"purpose": "pos.refund", "kind": "*", "method": "*", "providers": ["card_co"]},
+            ]})
+            self.assertEqual(self.collect()["provider"], "other_pay")
+            with system_context(self.org["id"]) as ctx:  # the package's rule
+                self.assertEqual(api.collect(ctx, "100", "0754000111", purpose="pos.sale", network="Tigo")["provider"],
+                                 "fake_pay")
+            other.is_ready = False  # the next one in the rule
+            self.assertEqual(self.collect()["provider"], "fake_pay")
+            other.is_ready = True
+            # a business's own rules come before the platform's
+            self.as_system("kernel.settings.set", {"key": "payments.routes", "value": [
+                {"purpose": "*", "kind": "*", "method": "mobile_money", "providers": ["fake_pay"]}]},
+                container=self.org["id"])
+            self.assertEqual(self.collect()["provider"], "fake_pay")
+            self.assertEqual(self.collect(method="card", account="payer@example.com")["provider"], "card_co")
+            with self.assertRaises(Invalid) as caught:
+                self.as_system("kernel.settings.set", {"key": "payments.routes", "value": [
+                    {"purpose": "*", "kind": "sometimes", "method": "*", "providers": ["fake_pay"]}]})
+            self.assertEqual(caught.exception.fields, {"value": "rule_kind_invalid"})
+
+    def test_rules_match_the_most_specific_first(self):
+        rules_ = [{"purpose": "*", "kind": "*", "method": "*", "providers": ["a"]},
+                  {"purpose": "paylink", "kind": "*", "method": "*", "providers": ["b"]},
+                  {"purpose": "paylink.payment", "kind": "*", "method": "*", "providers": ["c"]},
+                  {"purpose": "paylink", "kind": "charge", "method": "card", "providers": ["d"]}]
+        self.assertEqual(rules.pick_rule(rules_, "paylink.payment", "charge", "card"), ["c"])
+        self.assertEqual(rules.pick_rule(rules_, "paylink.pfm", "charge", "card"), ["d"])
+        self.assertEqual(rules.pick_rule(rules_, "paylink.pfm", "charge", "mobile_money"), ["b"])
+        self.assertEqual(rules.pick_rule(rules_, "pos.sale", "payout", "bank"), ["a"])
+        self.assertIsNone(rules.pick_rule(rules_[1:], "pos.sale", "charge", "card"))
+        with self.assertRaises(ValueError):
+            rules.check_rules([rules_[0], rules_[0]])
 
     def test_staff_see_the_providers(self):
         self.cards.is_ready = False

@@ -49,14 +49,16 @@ def remove(ctx: Context, rule_id: UUID) -> None:
         raise NotFound(code="fee_rule_not_found")
 
 
-def quote(ctx: Context, direction: str, amount: Any, *, method: str, currency: str, network: str) -> dict[str, Any]:
+def quote(ctx: Context, direction: str, amount: Any, *, method: str, currency: str, network: str,
+          purpose: str = "") -> dict[str, Any]:
     """What moving ``amount`` would cost here now, and through which provider."""
     with refusals():
         if direction not in f.DIRECTIONS:
             raise Rejected("direction", "invalid_direction")
         amount, method = rules.clean_amount(amount), rules.clean_method(method)
         currency = rules.clean_currency(currency)
-    provider, _ = routing.carrier(ctx, KIND[direction], method, currency, rules.clean_network(network))
+    provider, _ = routing.carrier(ctx, KIND[direction], method, currency, rules.clean_network(network),
+                                  purpose=purpose)
     fee = owed(direction, provider, method, currency, ctx.container.id, amount)
     return {"direction": direction, "amount": str(amount), "fee": str(fee), "net": str(amount - fee),
             "currency": currency, "provider": provider, "payable": amount - fee > f.ZERO}
