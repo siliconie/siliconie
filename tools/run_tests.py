@@ -65,6 +65,7 @@ PACKAGES = {  # package -> its test settings
     "tasks": "testproject.tasks_settings",
     "projects": "testproject.projects_settings",
     "media": "testproject.media_settings",
+    "pages": "testproject.pages_settings",
     "search": "testproject.search_settings",
     "container": "testproject.container_settings",
     "authority": "testproject.authority_settings",
