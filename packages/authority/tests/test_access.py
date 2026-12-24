@@ -6,11 +6,13 @@ from django.utils import timezone
 
 from siliconie.kernel import Conflict, Forbidden, Invalid, registry
 from siliconie.kernel.models import AuditRecord
+from siliconie.kernel.isolation import system_context
 from siliconie.kernel.testing import LayerTests
 
 from siliconie.authority.application import access
 from siliconie.authority.models import Assignment, Role
 from siliconie.container.interface import api as containers
+from siliconie.identity.models import Identifier
 from support import AuthorityTestCase
 
 
@@ -447,3 +449,50 @@ class Packages(AuthorityTestCase):
         self.grant_command(p, "support")
         versions = self.call("kernel.packages.versions", token=token, audience="platform")
         self.assertTrue(all(v["version"] for v in versions["packages"]))
+
+
+class StaffInviteTests(AuthorityTestCase):
+    def setUp(self):
+        super().setUp()
+        from siliconie.container.application.ports import store as cstore
+
+        self.boss, self.boss_token = self.person("Boss")
+        with system_context(self.root.id) as ctx:
+            from siliconie.authority.application import assignments, roles
+
+            assignments.grant(ctx, self.boss.id, self.ref(self.root), roles.by_code("super_admin", self.ref(self.root)))
+        self.cstore = cstore
+
+    def invite(self, data):
+        return self.call("authority.platform.staff.invite", data, token=self.boss_token, audience="platform")
+
+    def test_someone_who_signed_up_but_is_not_a_member_is_made_one_and_given_the_role(self):
+        p, _token = self.person("Neema")
+        m = self.cstore().memberships.get(self.root.id, p.id)
+        m.status = "removed"
+        self.cstore().memberships.save(m)
+        email = Identifier.objects.get(person=p).value
+        out = self.invite({"who": email, "role": "support"})
+        self.assertEqual((out["created"], out["admitted"], out["role_code"]), (False, True, "support"))
+        self.assertEqual(self.cstore().memberships.get(self.root.id, p.id).status, "active")
+
+    def test_a_member_is_just_given_the_role(self):
+        p, _token = self.person("Juma")
+        email = Identifier.objects.get(person=p).value
+        out = self.invite({"who": email.upper(), "role": "support"})
+        self.assertEqual((out["created"], out["admitted"]), (False, False))
+
+    def test_nobody_with_that_address_needs_a_name_to_make_an_account(self):
+        from siliconie.kernel import Invalid
+
+        with self.assertRaises(Invalid) as caught:
+            self.invite({"who": "new.person@example.com", "role": "support"})
+        self.assertEqual(caught.exception.fields, {"who": "not_signed_up"})
+        out = self.invite({"who": "new.person@example.com", "role": "support", "display_name": "New Person"})
+        self.assertEqual((out["created"], out["admitted"]), (True, True))
+
+    def test_nobody_can_invite_themselves(self):
+        email = Identifier.objects.get(person=self.boss).value
+        with self.assertRaises(Exception) as caught:
+            self.invite({"who": email, "role": "support"})
+        self.assertEqual(caught.exception.code, "own_assignment")

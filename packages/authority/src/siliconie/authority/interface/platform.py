@@ -133,6 +133,43 @@ def grant_anywhere(ctx: Context, data: GrantAnywhere) -> dict[str, Any]:
 
 
 @dataclass
+class InviteStaff:
+    who: str
+    role: str
+    display_name: str = ""
+    effective_until: datetime | None = None
+
+
+@command("authority.platform.staff.invite", permission=MANAGE, audiences=PLATFORM)
+def invite_staff(ctx: Context, data: InviteStaff) -> dict[str, Any]:
+    """Give someone a role in running the platform, whether or not they belong to it yet. ``who`` is the email
+    address, phone number or @handle of someone who has an account; with a ``display_name`` and an email
+    address, an account is made for someone who has none and they are emailed that they can sign in. They are
+    made a member of the platform if they are not one, and told about the role. Escalation rules apply."""
+    from siliconie.container.interface import api as containers
+    from siliconie.identity.interface import api as identity
+    from siliconie.kernel import Invalid
+
+    who = (data.who or "").strip()
+    if not 1 <= len(who) <= 200:
+        raise Invalid(fields={"who": "required"})
+    person = identity.person_with(who)
+    created = False
+    if person is None:
+        if not data.display_name.strip() or "@" not in who or who.startswith("@"):
+            raise Invalid(fields={"who": "not_signed_up"})
+        person, created = identity.invite_person(ctx, who, data.display_name.strip())
+    top = containers.root()
+    if top is None:
+        raise Invalid(fields={"who": "no_platform"})
+    where = ref(top.id)
+    role = roles.by_code(data.role, where)
+    admitted = containers.admit(ctx, top.id, person)
+    a = assignments.grant(ctx, person, where, role, until=data.effective_until, reason="Invited to run the platform")
+    return {**shapes.assignment(a, {role.id: role}), "created": created, "admitted": admitted}
+
+
+@dataclass
 class ChangeAnywhere:
     id: UUID
     action: str  # revoke, suspend or restore
@@ -212,5 +249,5 @@ def list_permissions(ctx: Context) -> dict[str, Any]:
 
 
 OPERATIONS = [list_permissions, list_platform_roles, update_platform_role, sync_roles, list_anywhere, grant_anywhere,
-              change_anywhere, get_entitlements, set_entitlements, revoke_entitlements, explain, expire,
+              invite_staff, change_anywhere, get_entitlements, set_entitlements, revoke_entitlements, explain, expire,
               open_crossing, close_crossing, list_crossings]

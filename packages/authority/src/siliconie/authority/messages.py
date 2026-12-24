@@ -27,4 +27,6 @@ FIELD_MESSAGES = {
     "too_deep": _("Records cannot sit this many levels deep."),
     "reason_too_short": _("Say why, in at least 10 characters."),
     "crossing_too_long": _("Access is opened for 1 to 240 minutes."),
+    "not_signed_up": _("Nobody has an account with this. To make one, enter their email address and a name."),
+    "no_platform": _("The platform has not been set up yet."),
 }

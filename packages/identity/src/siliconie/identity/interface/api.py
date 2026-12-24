@@ -127,3 +127,13 @@ def bring_person(ctx: Any, email: str, display_name: str = "") -> tuple[UUID, bo
 
     found, created = admin.create_person(ctx, email, display_name, tell=False)
     return found.id, created
+
+
+def invite_person(ctx: Any, email: str, display_name: str) -> tuple[UUID, bool]:
+    """The person with this email address, made if there is none and emailed that they can sign in with it:
+    for inviting someone who has no account yet. ``(person, created)``. Raises Invalid for an address that is
+    not an email address, or a name that is not allowed."""
+    from ..application import admin
+
+    found, created = admin.create_person(ctx, email, display_name, tell=True)
+    return found.id, created
