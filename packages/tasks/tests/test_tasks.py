@@ -7,7 +7,7 @@ from siliconie.kernel import Conflict, Invalid, NotFound, plugin, registry
 from siliconie.kernel.models import Job
 from siliconie.kernel.testing import AttackTests, LayerTests
 from siliconie.notifications.models import Notification
-from siliconie.tasks.application.ports import Scope
+from siliconie.tasks.interface.scopes import Scope
 
 from support import TasksTestCase
 

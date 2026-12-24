@@ -103,6 +103,14 @@ class Tasks(_Rows):
         rows = m.Task.objects.filter(container_id=place, scope_kind=scope_kind, scope_id=scope_id)
         return {r["status"]: r["n"] for r in rows.values("status").annotate(n=Count("id"))}
 
+    def ids_in(self, place: UUID, scope_kind: str, scope_id: UUID) -> list[UUID]:
+        return list(m.Task.objects.filter(container_id=place, scope_kind=scope_kind, scope_id=scope_id)
+                    .values_list("id", flat=True))
+
+    def overdue(self, place: UUID, scope_kind: str, scope_id: UUID, today: date) -> int:
+        return m.Task.objects.filter(container_id=place, scope_kind=scope_kind, scope_id=scope_id,
+                                     status__in=list(e.OPEN), due_on__lt=today).count()
+
     def due_on(self, day: date) -> list[e.Task]:
         return self.all(m.Task.objects.filter(due_on=day, status__in=list(e.OPEN)))
 

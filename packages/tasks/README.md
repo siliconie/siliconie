@@ -13,7 +13,7 @@ event), and in a section of it (a milestone).
   logged can't be removed, only cancelled, so the record of work stays.
 - **Who sees what.** The place's staff (`manage`) see and change every task. The people doing a task see it, move it
   along, tick its checklist and log time on it, but don't change what it is. A package whose things hold tasks plugs
-  in a `tasks.scope` (see `siliconie.tasks.application.ports.Scope`): it says which place keeps a thing, who may
+  in a `tasks.scope` (see `siliconie.tasks.interface.scopes`): it says which place keeps a thing, who may
   see or change its tasks, and who may be given them. `projects` does for projects.
 - **Telling people** (with `notifications`): people given a task, its creator when it's done, and the people doing
   it the day before it is due.
