@@ -9,11 +9,11 @@ the rest. Line counts are the old capability's Python, without migrations, to sh
 | | Old | Covered | Left |
 | --- | --- | --- | --- |
 | Platform domains (`domains/`) | 15 | 15 | 0 |
-| Core capabilities (`capabilities/core/`) | 50 | 39 | 10 (and 1 not needed) |
+| Core capabilities (`capabilities/core/`) | 50 | 44 | 5 (and 1 not needed) |
 | Sector packs (`capabilities/packs/`) | 10 | 1 | 7 (and 2 empty) |
 
 The platform itself is done, and so is everything for payments, selling, buying work, delivery, customers and staff.
-What is left is learning and games, the idea canvases, and the sector packs.
+What is left is 3D worlds and publishing, the CAS bridge, the idea canvases, and the sector packs.
 
 ## Covered
 
@@ -92,16 +92,17 @@ Split into smaller reusable packages: `content` is covered by `versions`, `dues`
 | --- | --- | --- |
 | `ai` (built), `claude` (built), `gemini` (built), `openai` (built) | `idea` (4,697) | AI help any package can offer (write, summarise, translate, rewrite, classify): off until a place switches it on, nothing sent until the person agrees, answers kept as drafts labelled as made with AI that change nothing until applied, limits per person and place. Providers plug in like payment providers. The old problem and idea canvases are left for later |
 
-### Phase 4: learning and games (schools built, 24 December 2026)
+### Phase 4: learning and games (schools, learning and games built, 24 December 2026)
 
-Schools came first, split into five packages any school or college uses; learning and games follow.
+Schools came first, split into five packages any school or college uses; then learning and games, as six. 3D worlds and publishing wait for an app that needs them.
 
 | Package | From |
 | --- | --- |
 | `academics`, `admissions`, `enrolment`, `registers`, `gradebook` (built) | `campus` (7,023): years and terms, programmes and their stages, subjects and curricula, classes and who teaches what; intakes and applications to an offer and admission; students, guardians, enrolment, classes and promotion; a register per day or lesson with guardians told of absences; assessments, weighted marks, grading scales, places and report cards |
-| `courses` | `learning` (1,845), `forge` (1,074) |
-| `quiz` | `quiz` (6,940) |
-| `games`, `leagues` | `gamedef` (1,441), `league` (3,188), `adventure` (7,561) |
+| `questions`, `quizzes`, `achievements` (built) | `quiz` (6,940): a question bank of eight kinds with pools; practice, exam and survey quizzes with marking by hand and insights; XP, levels, streaks and badges |
+| `courses` (built) | `learning` (1,845), `forge` (1,074): units and lessons (text, video, quiz), in order, progress and completion |
+| `games`, `leagues` (built) | `gamedef` (1,441), `league` (3,188): timed games from the question bank with lives and best scores; game and match leagues with free or paid entry, tables, places and prizes |
+| `worlds` | `adventure` (7,561): 3D learning worlds with missions, when an app needs them |
 | `publishing` (published 3D assets and maps) | `assetforge` (686), `mapforge` (535) |
 | `cas` bridge | `cas_bridge` (2,235): only if the CAS products are still sold |
 
@@ -114,4 +115,4 @@ bookings), `makazi` (1,385: housing), `chakula` (1,038: food).
 
 ## Next
 
-Phases 1 to 3 and phase 4's schools are built; SonicPesa uses `verification`. Next: phase 4's learning and games (`questions`, `quizzes`, `achievements`, `courses`, `games`, `leagues`).
+Phases 1 to 3 and phase 4's schools, learning and games are built; SonicPesa uses `verification`. Next: the sector packs, when an app for a sector starts; 3D worlds, publishing and the CAS bridge only when an app needs them.
