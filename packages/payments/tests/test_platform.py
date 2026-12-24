@@ -38,6 +38,30 @@ class Staff(tp.Base):
         with self.assertRaises(NotFound):
             self.staff("payments.platform.show", {"id": self.org["id"]})
 
+    def test_staff_search_sort_and_add_up_every_places_payments(self):
+        big = self.paid("15000")
+        small = self.paid("5000")
+        waiting = self.collect(amount="2000", account="0755 000 111", description="Neema Juma school fees")
+        out = self.staff("payments.platform.search", {"sort": "amount", "order": "asc"})
+        self.assertEqual(([x["id"] for x in out["items"]], out["total"]), ([waiting["id"], small["id"], big["id"]], 3))
+        self.assertTrue(all(x["place_name"] for x in out["items"]))
+        by_name = self.staff("payments.platform.search", {"text": "neema"})["items"]
+        self.assertEqual([x["id"] for x in by_name], [waiting["id"]])
+        by_phone = self.staff("payments.platform.search", {"text": "0755000111"})["items"]
+        self.assertEqual([x["id"] for x in by_phone], [waiting["id"]])
+        by_place = self.staff("payments.platform.search", {"text": self.org["name"][:4]})
+        self.assertEqual(by_place["total"], 3)
+        paged = self.staff("payments.platform.search", {"sort": "amount", "order": "desc", "limit": 1, "offset": 1})
+        self.assertEqual(([x["id"] for x in paged["items"]], paged["total"]), ([small["id"]], 3))
+        self.assertEqual(self.staff("payments.platform.search", {"least": "4000", "most": "6000"})["total"], 1)
+        with self.assertRaises(Invalid):
+            self.staff("payments.platform.search", {"sort": "colour"})
+        sums = self.staff("payments.platform.insights", {})
+        self.assertEqual({(x["status"], x["count"]) for x in sums["by_status"]}, {("succeeded", 2), ("sent", 1)})
+        self.assertEqual(sums["top_places"][0]["amount"], "20000.00")
+        self.assertEqual(sums["top_places"][0]["place"], self.org["id"])
+        self.assertEqual(sum(x["count"] for x in sums["by_purpose"]), 2)
+
     def test_staff_give_money_back_for_a_place_and_ask_the_provider_again(self):
         charge = self.paid()
         r = self.staff("payments.platform.refund", {"id": charge["id"], "amount": "4000"})

@@ -28,6 +28,7 @@ MESSAGES = {
 }
 
 FIELD_MESSAGES = {
+    "before_since": _("The end date must come after the start date."),
     "invalid_amount": _("Give an amount above zero, with at most two decimals."),
     "invalid_currency": _("A currency is a three-letter code, such as TZS."),
     "invalid_method": _("Choose mobile money, bank or card."),

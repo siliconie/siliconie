@@ -4,7 +4,7 @@ and what needs a look, and a small test payment into the platform's own place.""
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -55,6 +55,114 @@ def listing(ctx: Context, data: Listing) -> dict[str, Any]:
 
 def _with_place(p) -> dict[str, Any]:
     return {**shapes.payment(p), "place": p.container_id}
+
+
+@dataclass
+class Search:
+    text: str = ""  # a payer's name, phone or email, a business's name, a reference, or a payment's id
+    place: UUID | None = None
+    kind: str = ""  # charge, payout or refund
+    status: str = ""
+    provider: str = ""
+    method: str = ""
+    network: str = ""
+    currency: str = ""
+    purposes: list[str] = field(default_factory=list)  # whole purposes or their first part: paylink, pos, gateway
+    since: datetime | None = None
+    until: datetime | None = None
+    least: Decimal | None = None
+    most: Decimal | None = None
+    test: bool | None = False  # None: real and test payments both
+    sort: str = "created"  # created, amount, name or status
+    order: str = "desc"  # asc or desc
+    offset: int = 0
+    limit: int = 50  # 1 to 200
+
+
+SORTS = ("created", "amount", "name", "status")
+
+
+def _phones(text: str) -> list[str]:
+    digits = "".join(ch for ch in text if ch.isdigit())
+    if len(digits) < 9:
+        return []
+    if digits.startswith("0"):
+        digits = "255" + digits[1:]
+    elif len(digits) == 9:
+        digits = "255" + digits
+    return [digits, "+" + digits]
+
+
+def _filters(data: Search) -> dict[str, Any]:
+    from siliconie.container.interface import api as containers
+    from siliconie.identity.interface import api as identity
+
+    if data.since and data.until and data.until <= data.since:
+        raise Invalid(fields={"until": "before_since"})
+    text = data.text.strip()
+    if len(text) > 100:
+        raise Invalid(fields={"text": "too_long"})
+    f: dict[str, Any] = {"kind": data.kind, "status": data.status, "provider": data.provider, "method": data.method,
+                         "network": data.network, "currency": data.currency.upper(), "purposes": data.purposes[:20],
+                         "since": data.since, "until": data.until, "least": data.least, "most": data.most,
+                         "test": data.test, "places": [data.place] if data.place else None, "text": text}
+    if text:
+        f["phones"] = _phones(text)
+        f["text_places"] = containers.places_named(text) if len(text) >= 2 else []
+        person = identity.person_with(text) if ("@" in text or text.startswith("+")) else None
+        f["text_people"] = [person] if person else []
+        try:
+            f["text_id"] = UUID(text)
+        except ValueError:
+            f["text_id"] = None
+    return f
+
+
+@query("payments.platform.search", permission=READ, audiences=PLATFORM)
+def search(ctx: Context, data: Search) -> dict[str, Any]:
+    """Every place's payments, found and sorted: by a payer's name, phone or email, a business's name, a reference
+    or an id (``text``), by kind, status, provider, method, network, currency, purpose (``paylink``, ``pos``,
+    ``commerce``, ``billing``, ``gateway``, ``wallet``...), date and amount; sorted by ``created``, ``amount``,
+    ``name`` or ``status``, ``asc`` or ``desc``. Each names its ``place`` and the place's name; ``total`` counts
+    every match."""
+    from siliconie.container.interface import api as containers
+
+    from ..application.ports import store
+
+    if data.sort not in SORTS:
+        raise Invalid(fields={"sort": "invalid"})
+    if data.order not in ("asc", "desc"):
+        raise Invalid(fields={"order": "invalid"})
+    if not 1 <= data.limit <= 200 or data.offset < 0:
+        raise Invalid(fields={"limit": "invalid"})
+    found, total = store().payments.search(_filters(data), data.sort, data.order == "desc", data.offset, data.limit)
+    names = containers.names(p.container_id for p in found)
+    items = [{**_with_place(p), "place_name": names.get(p.container_id, "")} for p in found]
+    return {"items": items, "total": total, "offset": data.offset, "limit": data.limit}
+
+
+@query("payments.platform.insights", permission=READ, audiences=PLATFORM)
+def insights(ctx: Context, data: Search) -> dict[str, Any]:
+    """What the payments a search finds add up to: how many by status, and what succeeded by purpose, method and
+    network, provider and day; the businesses that took the most and the payers who paid the most (``limit`` of
+    each, at most 50). Amounts are per currency."""
+    from siliconie.container.interface import api as containers
+
+    from ..application.ports import store
+
+    out = store().payments.insights(_filters(data), max(1, min(data.limit, 50)))
+    names = containers.names(r["container_id"] for r in out["top_places"])
+    for r in out["top_places"]:
+        r["place"] = r.pop("container_id")
+        r["place_name"] = names.get(r["place"], "")
+    for rows in out.values():
+        for r in rows:
+            for k in ("amount", "fees"):
+                if k in r:
+                    r[k] = str(r[k] or 0)
+            if "day" in r:
+                r["day"] = r["day"].isoformat()
+    return out
 
 
 @dataclass
@@ -244,4 +352,4 @@ def set_routes(ctx: Context, data: SetRules) -> dict[str, Any]:
     return routes(ctx, RulesOf(place=data.place))
 
 
-OPERATIONS = [providers, listing, show, check, refund, report, trial, routes, set_routes]
+OPERATIONS = [providers, listing, search, insights, show, check, refund, report, trial, routes, set_routes]

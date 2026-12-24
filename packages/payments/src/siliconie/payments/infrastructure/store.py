@@ -52,6 +52,79 @@ class Payments:
         rows = m.Payment.objects.filter(provider=provider, provider_ref=ref).order_by("id")
         return [self._record(r) for r in rows[:10]]
 
+    # Staff search and insights -----------------------------------------------------------------------------------
+
+    SORTS = {"created": "created_at", "amount": "amount", "name": "account_name", "status": "status"}
+
+    @staticmethod
+    def _filtered(f: dict[str, Any]):
+        rows = m.Payment.objects.all()
+        if f.get("test") is not None:
+            rows = rows.filter(test=f["test"])
+        for name in ("kind", "status", "provider", "method", "network", "currency"):
+            if f.get(name):
+                rows = rows.filter(**{name: f[name]})
+        if f.get("places") is not None:
+            rows = rows.filter(container_id__in=f["places"])
+        if f.get("purposes"):
+            q = Q()
+            for prefix in f["purposes"]:
+                q |= Q(purpose=prefix) | Q(purpose__startswith=f"{prefix}.")
+            rows = rows.filter(q)
+        if f.get("since"):
+            rows = rows.filter(created_at__gte=f["since"])
+        if f.get("until"):
+            rows = rows.filter(created_at__lt=f["until"])
+        if f.get("least") is not None:
+            rows = rows.filter(amount__gte=f["least"])
+        if f.get("most") is not None:
+            rows = rows.filter(amount__lte=f["most"])
+        text = (f.get("text") or "").strip()
+        if text:
+            q = (Q(account_name__icontains=text) | Q(account__startswith=text) | Q(reference__iexact=text)
+                 | Q(provider_ref__iexact=text) | Q(description__icontains=text))
+            for phone in f.get("phones") or ():
+                q |= Q(account=phone)
+            if f.get("text_places"):
+                q |= Q(container_id__in=f["text_places"])
+            if f.get("text_people"):
+                q |= Q(person__in=f["text_people"]) | Q(created_by__in=f["text_people"])
+            if f.get("text_id"):
+                q |= Q(id=f["text_id"])
+            rows = rows.filter(q)
+        return rows
+
+    def search(self, f: dict[str, Any], sort: str, descending: bool, offset: int,
+               limit: int) -> tuple[list[e.Payment], int]:
+        rows = self._filtered(f)
+        column = self.SORTS.get(sort, "created_at")
+        order = [f"-{column}" if descending else column, "-id" if descending else "id"]
+        found = [self._record(r) for r in rows.order_by(*order)[offset:offset + limit]]
+        return found, rows.count()
+
+    def insights(self, f: dict[str, Any], top: int) -> dict[str, Any]:
+        rows = self._filtered(f)
+        ok = rows.filter(status=e.SUCCEEDED)
+
+        def grouped(source, *keys):
+            return [dict(g) for g in source.values(*keys).annotate(count=Count("id"), amount=Sum("amount"),
+                                                                   fees=Sum("fee")).order_by(*keys)]
+
+        by_status = grouped(rows, "status", "currency")
+        return {
+            "by_status": by_status,
+            "by_purpose": grouped(ok, "purpose", "kind", "currency"),
+            "by_method": grouped(ok, "method", "network", "currency"),
+            "by_provider": grouped(ok, "provider", "currency"),
+            "by_day": [dict(g) for g in ok.annotate(day=TruncDate("created_at")).values("day", "kind", "currency")
+                       .annotate(count=Count("id"), amount=Sum("amount")).order_by("day")],
+            "top_places": [dict(g) for g in ok.filter(kind=e.CHARGE).values("container_id", "currency")
+                           .annotate(count=Count("id"), amount=Sum("amount")).order_by("-amount")[:top]],
+            "top_payers": [dict(g) for g in ok.filter(kind=e.CHARGE).exclude(account="")
+                           .values("account", "account_name", "currency")
+                           .annotate(count=Count("id"), amount=Sum("amount")).order_by("-amount")[:top]],
+        }
+
     def purposes(self, most: int) -> list[str]:
         return list(m.Payment.objects.exclude(purpose="").values_list("purpose", flat=True).distinct()[:most])
 

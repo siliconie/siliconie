@@ -165,6 +165,12 @@ def admit(ctx: Any, container_id: UUID, person_id: UUID) -> bool:
     return True
 
 
+def places_named(text: str, limit: int = 200) -> list[UUID]:
+    """The containers whose name or display name has ``text`` in it, or whose slug starts with it: for finding
+    a business's records by its name."""
+    return [c.id for c in store().containers.search(None, limit, text=text)]
+
+
 def member_ids(container_id: UUID, limit: int = 10000) -> list[UUID]:
     return store().memberships.member_ids(container_id, limit)
 
