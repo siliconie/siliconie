@@ -7,6 +7,7 @@ out through the providers routed for it (see ``routing``).
 """
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable, Sequence
 from datetime import datetime
 from uuid import UUID
@@ -187,3 +188,26 @@ def addresses_of(person_id: UUID, kind: str) -> list[str]:
     if kind == PHONE:
         return identity.verified_phones(person_id)
     return []
+
+
+def _id_at(when: datetime) -> UUID:
+    """A version 7 id for a moment in the past, so inboxes, which go by id, keep old notifications in order."""
+    ms = int(when.timestamp() * 1000) & ((1 << 48) - 1)
+    rand = int.from_bytes(os.urandom(10), "big")
+    value = ms << 80 | 0x7 << 76 | ((rand >> 68) & 0xFFF) << 64 | 0b10 << 62 | rand & ((1 << 62) - 1)
+    return UUID(int=value)
+
+
+def bring_in(items: Iterable[dict]) -> int:
+    """Notifications another system sent, kept in inboxes as they were (released, read or not), sent nowhere."""
+    made = []
+    for item in items:
+        at = item["created_at"]
+        made.append(Notification(
+            id=_id_at(at), recipient_id=item["recipient"], container_id=item["container"],
+            type=str(item.get("type") or "imported")[:100], title=str(item.get("title") or "")[:200],
+            body=str(item.get("body") or ""), link=str(item.get("link") or "")[:500], channels=[],
+            released_at=at, read_at=at if item.get("read") else None, delivery={}, created_at=at))
+    if made:
+        store().notifications.add_many(made)
+    return len(made)

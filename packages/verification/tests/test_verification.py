@@ -1,3 +1,4 @@
+from uuid import UUID
 from unittest import mock
 
 from django.utils import timezone
@@ -144,6 +145,13 @@ class BroughtIn(VerificationTestCase):
         self.assertFalse(api.is_verified(place, "tax_registration"))
         with self.assertRaises(ValueError):
             api.bring_in(place, "licence", "x", {}, "revoked", source="old:9")
+        paper = self.file(amina, shop)
+        api.attach(first, UUID(paper), "tin_docs")
+        self.assertEqual(api.evidence_labels(first), {"tin_docs"})
+        with self.assertRaises(ValueError):  # a file serves one claim once
+            api.attach(first, UUID(paper), "tin_docs")
+        shown = self.call("verification.claim.show", {"id": str(first)}, amina, shop)
+        self.assertEqual([x["label"] for x in shown["evidence"]], ["tin_docs"])
 
 
 class OwnClaimsTests(VerificationTestCase):

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-verification"
-version = "0.1.1"
+version = "0.1.2"
 description = "Places and people prove who they are: claims with evidence, decided by platform staff, with expiry."
 readme = "README.md"
 license = "Apache-2.0"

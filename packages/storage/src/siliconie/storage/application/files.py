@@ -8,6 +8,8 @@ which streams them on to the provider. Once the bytes are there the file is read
 """
 from __future__ import annotations
 
+import io
+
 import logging
 from datetime import timedelta
 from typing import Any
@@ -189,6 +191,33 @@ def copy(ctx: Context, f: File, there: Context, *, purpose: str = "", person: UU
         raise Conflict(code="storage_not_set_up")
     store().files.add(made)
     return _stored(there, made, stored.sha256)
+
+
+def keep(ctx: Context, name: str, content_type: str, data: bytes, *, purpose: str = "", person: UUID | None = None,
+         default: tuple[float, list[str]] | None = None) -> File:
+    """Bytes the platform already has (a file moved from another system, say) kept as a ready file of this place,
+    within the purpose's limits."""
+    with refusals():
+        name = rules.clean_name(name)
+        content_type = rules.clean_type(content_type)
+        purpose = rules.check_purpose(purpose)
+        largest, types = limits(ctx, purpose, default)
+        rules.check_size(len(data), largest)
+        rules.check_type(content_type, types)
+    try:
+        provider_name, provider = routing.writer(ctx)
+    except Exception:
+        raise Conflict(code="storage_not_set_up") from None
+    at, file_id = now(), new_id()
+    f = File(id=file_id, container_id=ctx.container.id, name=name, content_type=content_type, size=len(data),
+             provider=provider_name, key=rules.key_for(ctx.container.id, file_id, at), purpose=purpose,
+             created_by=person, created_at=at)
+    stored = provider.put(ctx, f.key, io.BytesIO(data), content_type, len(data))
+    if stored.size != len(data):
+        provider.delete(ctx, f.key)
+        raise Conflict(code="storage_not_set_up")
+    store().files.add(f)
+    return _stored(ctx, f, stored.sha256)
 
 
 def link(ctx: Context, f: File, *, download: bool = False) -> dict[str, Any]:

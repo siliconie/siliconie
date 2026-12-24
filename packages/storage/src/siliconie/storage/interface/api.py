@@ -29,6 +29,13 @@ def start(ctx: Context, name: str, content_type: str, size: int, purpose: str,
     return shapes.file(f), target
 
 
+def keep(ctx: Context, name: str, content_type: str, data: bytes, purpose: str, person: UUID | None = None,
+         default: tuple[float, list[str]] | None = None) -> dict[str, Any]:
+    """Bytes the platform already has, such as a file moved from another system, kept at once as a ready file of
+    this place for ``purpose``, within its limits."""
+    return shapes.file(files.keep(ctx, name, content_type, data, purpose=purpose, person=person, default=default))
+
+
 def limits(ctx: Context, purpose: str, default: tuple[float, list[str]] | None = None) -> dict[str, Any]:
     """What an upload for ``purpose`` may be here, to tell people before they upload: ``{"max_bytes", "types"}``
     (no types: any)."""

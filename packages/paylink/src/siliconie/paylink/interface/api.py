@@ -19,13 +19,14 @@ is refused with ``pay_for_me_off`` where they are off. Once funded, what it coll
 """
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 from siliconie.kernel import Context
 
-from ..application import pfm
+from ..application import links, pfm
 from . import shapes
 
 
@@ -35,6 +36,14 @@ def ask(there: Context, person: UUID, purpose: str, reference: str, *, title: st
     req = pfm.start_for(there, person, purpose, reference, title=title, amount=Decimal(str(amount)),
                         currency=currency, message=message)
     return shapes.request_summary(req, str(there.settings("paylink.pfm_public_url") or ""))
+
+
+def bring_in(there: Context, title: str, *, amount: Any, currency: str = "TZS", description: str = "",
+             active: bool = True, expires_at: datetime | None = None, created_at: datetime | None = None) -> str:
+    """Keep a payment link another system made for the place in ``there`` (fixed with an amount, open without),
+    dated as it was there. Answers its new slug."""
+    return links.bring_in(there, title, amount=amount, currency=currency, description=description, active=active,
+                          expires_at=expires_at, created_at=created_at).slug
 
 
 def call_off(there: Context, slug: str, reason: str = "owner") -> bool:

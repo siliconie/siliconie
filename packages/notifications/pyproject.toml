@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-notifications"
-version = "0.1.4"
+version = "0.1.5"
 description = "An inbox for every person, kept live, and sent on through the push, email and SMS providers installed."
 readme = "README.md"
 license = "Apache-2.0"

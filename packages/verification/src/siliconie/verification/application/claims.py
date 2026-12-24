@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, jobs, new_id
+from siliconie.kernel import Context, NotFound, jobs, new_id
 from siliconie.kernel.isolation import system_context
 
 from siliconie.container.interface import api as containers
@@ -136,6 +136,19 @@ def bring_in(place: UUID, kind: str, title: str, details: dict[str, Any], status
                     updated_at=at)
     store().claims.add(claim)
     return claim, True
+
+
+def attach_brought(claim_id: UUID, file_id: UUID, label: str) -> None:
+    """Evidence for a claim brought in from another system: a ready file of the claim's place, kept for FILE."""
+    claim = store().claims.get(claim_id)
+    if claim is None:
+        raise NotFound(code="no_such_verification")
+    with system_context(claim.container_id) as there:
+        found = storage.file(there, file_id)
+    if found is None or found["purpose"] != FILE or found["status"] != "ready" or store().evidence.uses_file(file_id):
+        raise ValueError("the file is not a ready evidence file of the claim's place")
+    store().evidence.add(e.Evidence(id=new_id(), claim_id=claim.id, file_id=file_id, label=label[:120],
+                                    added_by=None, added_at=now()))
 
 
 def resubmit(ctx: Context, claim_id: Any, given: dict[str, Any], *, own: bool) -> e.Claim:

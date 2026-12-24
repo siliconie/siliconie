@@ -67,6 +67,21 @@ class Links(Base):
         with self.assertRaises(Invalid):
             self.anyone("paylink.public.pay", {"slug": link["slug"], "phone": "0754000111", "amount": "100"})
 
+    def test_a_link_another_system_made_is_kept_dated_as_there(self):
+        from datetime import datetime, timezone as tz
+
+        from siliconie.kernel.isolation import system_context
+        from siliconie.paylink.interface import api
+
+        then = datetime(2025, 3, 1, 9, 0, tzinfo=tz.utc)
+        with system_context(self.org["id"]) as ctx:
+            fixed = api.bring_in(ctx, "Ada", amount="2500.00", description="Old link", created_at=then)
+            open_ = api.bring_in(ctx, "Tips", amount="0.00", active=False)
+        page = self.anyone("paylink.public.show", {"slug": fixed})
+        self.assertEqual((page["title"], page["amount"], page["payable"]), ("Ada", "2500.00", True))
+        shut = self.anyone("paylink.public.show", {"slug": open_})
+        self.assertEqual((shut["amount"], shut["payable"]), (None, False))
+
     def test_an_open_link_takes_what_the_payer_chooses_within_its_bounds(self):
         link = self.manage("paylink.link.create", {"title": "Donations", "amount_type": "open",
                                                    "min_amount": "1000", "max_amount": "50000"})

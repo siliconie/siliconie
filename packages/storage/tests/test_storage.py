@@ -121,6 +121,15 @@ class Uploads(Base):
         self.assertEqual(self.fetch(link["url"])[1], False)
         self.assertEqual([x["id"] for x in self.call("storage.file.list", {}, token=self.token)["items"]], [f["id"]])
 
+    def test_bytes_the_platform_already_has_are_kept_at_once(self):
+        with system_context(self.root.id) as ctx:
+            kept = storage.keep(ctx, "tin.png", "image/png", PNG, purpose="test.moved", default=(1, ["image/*"]))
+            self.assertEqual((kept["status"], kept["size"], kept["purpose"]), ("ready", len(PNG), "test.moved"))
+            self.assertEqual(self.memory.kept[File.objects.get(id=kept["id"]).key], PNG)
+            with self.assertRaises(Invalid):
+                storage.keep(ctx, "tin.pdf", "application/pdf", b"%PDF", purpose="test.moved",
+                             default=(1, ["image/*"]))
+
     def test_links_cannot_be_forged_reused_for_another_thing_or_kept(self):
         upload = self.start()["upload"]
         token = token_of(upload["url"])

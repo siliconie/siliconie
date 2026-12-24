@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from typing import Any
 from uuid import UUID
 
@@ -9,7 +10,7 @@ from siliconie.form.interface import api as forms
 from siliconie.kernel import Context, NotFound, new_id
 
 from ..domain import rules
-from ..domain.entities import FIXED, Link
+from ..domain.entities import FIXED, OPEN, Link
 from ..domain.errors import Rejected
 from .ports import now, refusals, store
 
@@ -53,6 +54,28 @@ def create(ctx: Context, title: str, *, amount_type: str = FIXED, amount: Any = 
                     expires_at=expires_at, sign_in=bool(sign_in), form_id=form_id, created_by=ctx.actor.id,
                     created_at=now(), updated_at=now())
     while store().links.by_slug(link.slug) is not None:  # one in a trillion, but never two links on one address
+        link.slug = rules.slug()
+    store().links.add(link)
+    return link
+
+
+def bring_in(ctx: Context, title: str, *, amount: Any, currency: str, description: str = "", active: bool = True,
+             expires_at: datetime | None = None, created_at: datetime | None = None) -> Link:
+    """A link as another system kept it, such as one being moved from: fixed when it has an amount, open when not,
+    dated as it was there. Its address is new; the caller keeps the old one if it must answer it."""
+    with refusals():
+        try:
+            given = Decimal(str(amount)) if amount not in (None, "") else Decimal("0")
+        except InvalidOperation:
+            given = Decimal("0")
+        fixed = rules.money(given, "amount") if given > 0 else None  # no amount, or 0: the payer chooses
+        kind = FIXED if fixed else OPEN
+        at = created_at or now()
+        link = Link(id=new_id(), container_id=ctx.container.id, slug=rules.slug(), title=rules.title(title or "Payment"),
+                    currency=rules.currency(currency or "TZS"), amount_type=kind, amount=fixed,
+                    description=rules.description(description or ""), active=bool(active), expires_at=expires_at,
+                    created_by=None, created_at=at, updated_at=at)
+    while store().links.by_slug(link.slug) is not None:
         link.slug = rules.slug()
     store().links.add(link)
     return link

@@ -132,6 +132,25 @@ class Inbox(Base):
         self.call("notifications.inbox.read", {"id": str(nid), "read": False}, token=self.token)
         self.assertEqual(self.inbox(self.token, unread=True)["unread"], 1)
 
+    def test_notifications_another_system_sent_are_kept_in_order_and_sent_nowhere(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from siliconie.notifications.interface import api
+
+        old, older = timezone.now() - timedelta(days=3), timezone.now() - timedelta(days=9)
+        made = api.bring_in([
+            {"recipient": self.p.id, "container": self.root.id, "type": "legacy.success", "title": "Paid",
+             "body": "Your payment of 5,000.00 TZS has been received.", "created_at": old, "read": False},
+            {"recipient": self.p.id, "container": self.root.id, "type": "legacy.info", "title": "Welcome",
+             "created_at": older, "read": True}])
+        self.assertEqual(made, 2)
+        out = self.inbox(self.token)
+        self.assertEqual([(n["title"], n["read"]) for n in out["items"]], [("Paid", False), ("Welcome", True)])
+        self.assertEqual(out["unread"], 1)
+        self.assertEqual((self.push.sent, self.mail.sent, self.sms.sent), ([], [], []))
+
     def test_newest_first_in_pages_and_read_all(self):
         for i in range(3):
             self.notify([self.p], title=f"Number {i}")
