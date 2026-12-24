@@ -83,7 +83,8 @@ def activate(ctx: Context, contract_id: Any) -> e.Contract:
     if c.end_on is not None:
         notice = int(ctx.settings("employment.contract_notice_days") or 0)
         jobs.schedule(EXPIRE, {"id": str(c.id), "end_on": c.end_on.isoformat()}, container=c.container_id,
-                      at=max(_at(c.end_on + timedelta(days=1)), now()), key=f"employment:expire:{c.id}:{c.end_on}")
+                      at=now() if c.end_on < today() else _at(c.end_on + timedelta(days=1)),
+                      key=f"employment:expire:{c.id}:{c.end_on}")
         if notice > 0 and c.end_on - timedelta(days=notice) > today():
             jobs.schedule(REMIND, {"id": str(c.id), "end_on": c.end_on.isoformat()}, container=c.container_id,
                           at=_at(c.end_on - timedelta(days=notice)), key=f"employment:remind:{c.id}:{c.end_on}")
