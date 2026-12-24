@@ -61,6 +61,7 @@ PACKAGES = {  # package -> its test settings
     "ballots": "testproject.ballots_settings",
     "passes": "testproject.passes_settings",
     "events": "testproject.events_settings",
+    "fundraising": "testproject.fundraising_settings",
     "search": "testproject.search_settings",
     "container": "testproject.container_settings",
     "authority": "testproject.authority_settings",
