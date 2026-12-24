@@ -9,11 +9,11 @@ the rest. Line counts are the old capability's Python, without migrations, to sh
 | | Old | Covered | Left |
 | --- | --- | --- | --- |
 | Platform domains (`domains/`) | 15 | 15 | 0 |
-| Core capabilities (`capabilities/core/`) | 50 | 37 | 12 (and 1 not needed) |
+| Core capabilities (`capabilities/core/`) | 50 | 38 | 11 (and 1 not needed) |
 | Sector packs (`capabilities/packs/`) | 10 | 1 | 7 (and 2 empty) |
 
 The platform itself is done, and so is everything for payments, selling, buying work, delivery, customers and staff.
-What is left is AI, learning and games, and the sector packs.
+What is left is learning and games, the idea canvases, and the sector packs.
 
 ## Covered
 
@@ -86,11 +86,11 @@ Split into smaller reusable packages: `content` is covered by `versions`, `dues`
 | `templates` (built) | `template_library` (4,064) | Templates to share and make things from, for any package that plugs in a kind; numbered versions, a gallery, what was made. Websites plug in first |
 | `media` (built) | `medialib` (1,670) | A place's media library on `storage`: folders, alt text, tags, and where each asset is used. Editing together is left |
 
-### Phase 3: AI
+### Phase 3: AI (built, 24 December 2026)
 
 | Package | From | What it does |
 | --- | --- | --- |
-| `ai` (+ provider packages) | `idea` (4,697) | AI providers as plug-ins, what each place allows (policies, consent), what was made with AI and kept; used by forms, content, support |
+| `ai` (built), `claude` (built), `gemini` (built), `openai` (built) | `idea` (4,697) | AI help any package can offer (write, summarise, translate, rewrite, classify): off until a place switches it on, nothing sent until the person agrees, answers kept as drafts labelled as made with AI that change nothing until applied, limits per person and place. Providers plug in like payment providers. The old problem and idea canvases are left for later |
 
 ### Phase 4: learning and games
 
