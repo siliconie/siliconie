@@ -45,7 +45,7 @@ CATEGORIES: dict[str, tuple[str, dict[str, str]]] = {
     "work": ("Work", {"tasks": "Tasks", "approvals": "Approvals", "workflow": "Workflow",
                       "scheduling": "Scheduling", "forms": "Forms"}),
     "data": ("Data", {"reporting": "Reporting", "analytics": "Analytics", "search": "Search",
-                      "exchange": "Import and export"}),
+                      "exchange": "Import and export", "ai": "AI"}),
     "compliance": ("Compliance", {"audit": "Audit", "consent": "Consent", "privacy": "Privacy", "legal": "Legal"}),
     "location": ("Location", {"maps": "Maps", "addresses": "Addresses"}),
     "sectors": ("Sectors", {"education": "Education", "health": "Health", "agriculture": "Agriculture",

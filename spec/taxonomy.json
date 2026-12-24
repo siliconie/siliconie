@@ -248,6 +248,10 @@
         {
           "code": "data.exchange",
           "label": "Import and export"
+        },
+        {
+          "code": "data.ai",
+          "label": "AI"
         }
       ]
     },
