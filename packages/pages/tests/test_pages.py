@@ -152,3 +152,24 @@ class SiteTests(PagesTestCase):
             self.manage("site.publish", who=writer)
         with self.assertRaises(Conflict):
             self.manage("site.create", {"title": "Another"})
+
+    def test_a_site_is_shared_as_a_template_and_starts_another_place_s_site(self):
+        home, about, team = self.built()
+        site = self.manage("site.show")
+        shared = self.call("templates.template.create", {"kind": "pages.site", "name": "Church website",
+                                                         "visibility": "everyone", "source": site["id"]},
+                           self.boss, self.church)
+        self.assertEqual(len(shared["draft"]["items"]), 4)
+        self.call("templates.template.publish", {"id": shared["id"]}, self.boss, self.church)
+
+        other, chapel = self.owner("Deacon")
+        made = self.call("templates.template.make", {"template": shared["id"], "name": "Hope Chapel"}, other, chapel)
+        self.assertEqual(made["label"], "Hope Chapel")
+        theirs = self.call("pages.site.show", None, other, chapel)
+        self.assertEqual(sorted(p["path"] for p in theirs["pages"] if p["type"] == "page"),
+                         ["about", "about/team", "home"])
+        self.assertIsNotNone(theirs["home"])
+        self.assertEqual(theirs["status"], "draft")  # they publish when ready
+        with self.assertRaises(Conflict) as twice:
+            self.call("templates.template.make", {"template": shared["id"]}, other, chapel)
+        self.assertEqual(twice.exception.code, "site_exists")

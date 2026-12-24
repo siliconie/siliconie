@@ -20,5 +20,6 @@ FIELD_MESSAGES = {
     "too_many_pages": _("A site has at most 500 pages and links."),
     "slug_taken": _("A page beside it has that address already."),
     "invalid_slug": _("Use lowercase letters, digits and dashes, such as about-us."),
+    "invalid_site_template": _("This isn't a website template."),
     "invalid_link_address": _("Give an address starting with https:// or /."),
 }

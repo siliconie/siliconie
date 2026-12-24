@@ -18,6 +18,8 @@ published.
   path; empty for home), signed in or not. They only ever see the published revision.
 - **Pictures** come from `media`, where it is installed: the public page gets a short-lived link and its alt text,
   and publishing notes in the library which pictures the site uses.
+- **Templates:** where `templates` is installed, a site's draft can be shared as a template (pages, links and the
+  home page, not its pictures), and a place without a site can start one from it, as a draft to publish when ready.
 - **Roles:** owners and managers write and publish; a `Website editor` writes drafts but doesn't publish.
 
 ## Errors
