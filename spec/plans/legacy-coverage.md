@@ -9,11 +9,11 @@ the rest. Line counts are the old capability's Python, without migrations, to sh
 | | Old | Covered | Left |
 | --- | --- | --- | --- |
 | Platform domains (`domains/`) | 15 | 15 | 0 |
-| Core capabilities (`capabilities/core/`) | 50 | 35 | 14 (and 1 not needed) |
+| Core capabilities (`capabilities/core/`) | 50 | 37 | 12 (and 1 not needed) |
 | Sector packs (`capabilities/packs/`) | 10 | 1 | 7 (and 2 empty) |
 
 The platform itself is done, and so is everything for payments, selling, buying work, delivery, customers and staff.
-What is left is content, pages and templates; AI; learning and games; and the sector packs.
+What is left is AI, learning and games, and the sector packs.
 
 ## Covered
 
@@ -72,7 +72,7 @@ was. Every phase ends with the packages pushed, tested and used in an app.
 | `search` (built) | `search` (902) | One search across packages for staff and members, each package adding what it shows | Console, apps |
 | (folded in, built) | `inquiries` (295) | A public contact form that opens a case: added to `cases` 0.1.1, not a package | Websites |
 
-### Phase 2: work, events and community (in progress: ballots, passes, events, fundraising, tasks, projects and media built, 24 December 2026; pages and templates left)
+### Phase 2: work, events and community (built, 24 December 2026)
 
 Split into smaller reusable packages: `content` is covered by `versions`, `dues` by `subscriptions`; check-in became `passes` (any package can issue them), tickets live in `events`, and tasks become their own package under `projects`.
 
@@ -80,11 +80,10 @@ Split into smaller reusable packages: `content` is covered by `versions`, `dues`
 | --- | --- | --- |
 | `tasks` (built), `projects` (built) | `projects` (10,998) | Tasks about anything (assignees, checklists, subtasks, dependencies, a board, time logged), which other packages hold through a `tasks.scope`; projects on top with a team (lead, member, viewer), milestones, risks and issues, and costs against a budget |
 | `events` (built), `passes` (built) | `events` (5,191) | Events with kinds of ticket, free or paid sign-up through `payments`, a pass per seat checked at the door by `passes` (codes any package can issue), reminders and who came |
-| `dues` | `community` (2,746) | Members' regular contributions, what each owes and paid, reminders (on `subscriptions` and `billing`) |
 | `ballots` (built) | `community` | Votes and elections: who may vote, secret or open, results; any group can use it |
 | `fundraising` (built) | `fundraising` (1,250) | Campaigns with a goal, gifts through `payments` or recorded by hand, a donor wall naming only those who agree, updates and milestones givers hear about |
-| `content`, `pages` | `content` (4,127) | Rich content in blocks (text, media, embeds, links), pages for a place's website, kept in `versions` |
-| `templates` | `template_library` (4,064) | Templates people share and apply to make a place, form or page from them |
+| `pages` (built) | `content` (4,127) | A place's website: pages and menu links written in `versions` (history, compare, restore, no overwrites), published when ready and read by anyone, pictures from `media` |
+| `templates` (built) | `template_library` (4,064) | Templates to share and make things from, for any package that plugs in a kind; numbered versions, a gallery, what was made. Websites plug in first |
 | `media` (built) | `medialib` (1,670) | A place's media library on `storage`: folders, alt text, tags, and where each asset is used. Editing together is left |
 
 ### Phase 3: AI
