@@ -4,6 +4,7 @@
 
     academics.period(id)                    # a year or term, or none
     academics.current(place, day)           # {"year", "term"}: the open ones that hold the day
+    academics.programme(id)                 # a programme, or none
     academics.class_of(id)                  # a class, or none
     academics.classes(place, period=..., programme=..., stage=...)
     academics.subjects_of(class_id)         # its subjects with their teachers
@@ -22,7 +23,7 @@ from ..application import periods
 from ..application.ports import Uses, store
 from ..interface import shapes
 
-__all__ = ["Uses", "class_of", "classes", "current", "curriculum", "period", "subjects_of", "teaches"]
+__all__ = ["Uses", "class_of", "programme", "classes", "current", "curriculum", "period", "subjects_of", "teaches"]
 
 
 def period(key: UUID) -> dict[str, Any] | None:
@@ -33,6 +34,11 @@ def period(key: UUID) -> dict[str, Any] | None:
 def current(place: UUID, day: date) -> dict[str, dict[str, Any] | None]:
     found = periods.current(place, day)
     return {k: shapes.period(v) if v else None for k, v in found.items()}
+
+
+def programme(key: UUID) -> dict[str, Any] | None:
+    p = store().programmes.get(UUID(str(key)))
+    return {**shapes.programme(p), "container": p.container_id} if p else None
 
 
 def class_of(key: UUID) -> dict[str, Any] | None:
