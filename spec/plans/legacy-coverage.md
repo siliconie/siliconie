@@ -10,7 +10,7 @@ the rest. Line counts are the old capability's Python, without migrations, to sh
 | --- | --- | --- | --- |
 | Platform domains (`domains/`) | 15 | 15 | 0 |
 | Core capabilities (`capabilities/core/`) | 50 | 44 | 5 (and 1 not needed) |
-| Sector packs (`capabilities/packs/`) | 10 | 6 | 2 (and 2 empty) |
+| Sector packs (`capabilities/packs/`) | 10 | 7 | 1 (and 2 empty) |
 
 The platform itself is done, and so is everything for payments, selling, buying work, delivery, customers and staff.
 What is left is 3D worlds and publishing, the CAS bridge, the idea canvases, and the sector packs.
@@ -49,9 +49,9 @@ What is left is 3D worlds and publishing, the CAS bridge, the idea canvases, and
 
 Not needed: `legacy_halaapp` (5,070) moved the old Hala app's users; SonicPesa has its own bridge for its old API.
 
-**Sector packs, 6:** `retail` (its till and finance) is `pos` and `finance`; `makazi` is `rentals`; `faith` is
+**Sector packs, 7:** `retail` (its till and finance) is `pos` and `finance`; `makazi` is `rentals`; `faith` is
 `giving`, `cashcount`, `remittances` and `groups`, with `events` and `fundraising`; `tourism` is `tours`; `chakula` is `recipes` and `kitchen`; `sector` (trade) is `quotes` and `lots`, with `commerce`
-and `inventory` for listings and orders. `construction` and `health` are empty.
+and `inventory` for listings and orders; `minerals` is `assays` and `trades` on `lots`. `construction` and `health` are empty.
 
 **New in the framework, with no old capability:** `actor`, `service`, `assets`, `schedules`, `documents`,
 `affiliates`, `wallet`, `storage` and its stores, `spacemail`, `nextsms`, `smtp_mail`, `firebase_push`,
@@ -127,8 +127,10 @@ itinerary, departures with seats, bookings with a deposit and balance through bi
 covers `tourism`. `recipes` (ingredients and costs, margins, the price for a margin, a public menu) and `kitchen`
 (orders from new to served, paid, and the day's takings and margin) cover `chakula`. `quotes` (requests for a price, priced quotes, accepting billed through billing) and `lots`
 (batches with a sealed history, split, combined and processed, recalled downstream, traced back) cover `sector`;
-`minerals` can build its assays on `lots`. Payroll now pays out through `payments`, and `sonicpesa` makes SonicPesa one provider among others.
+`assays` (results said honestly as declared or a lab's report, checked by someone else, kept in the
+lot's history) and `trades` (a deal from agreed through ordered, confirmed and billed, dispatched out of its
+lot, to delivered and settled only once paid) cover `minerals`. Payroll now pays out through `payments`, and `sonicpesa` makes SonicPesa one provider among others.
 
 ## Next
 
-Phases 1 to 3 and phase 4's schools, learning and games are built; SonicPesa uses `verification`. Next: the rest of the sector packs (`bookings`, `rentals`, `giving`, `cashcount`, `remittances`, `groups`, `tours`, `recipes`, `kitchen`, `quotes` and `lots` are built), when an app for a sector starts; 3D worlds, publishing and the CAS bridge only when an app needs them.
+Phases 1 to 3 and phase 4's schools, learning and games are built; SonicPesa uses `verification`. Next: the rest of the sector packs (`bookings`, `rentals`, `giving`, `cashcount`, `remittances`, `groups`, `tours`, `recipes`, `kitchen`, `quotes`, `lots`, `assays` and `trades` are built), when an app for a sector starts; 3D worlds, publishing and the CAS bridge only when an app needs them.
