@@ -55,7 +55,7 @@ def saved_list(ctx: Context) -> dict[str, Any]:
 class Keep:
     kind: str  # mobile_money or card
     account: str  # the number; for a card, your email or phone
-    agree: bool = False  # you agree to SonicPesa keeping it for you
+    agree: bool = False  # you agree to the platform keeping it for you
     network: str = ""
     label: str = ""
 

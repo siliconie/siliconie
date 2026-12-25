@@ -82,7 +82,7 @@ def _x(value: Any) -> str:
 def _split(name: str) -> tuple[str, str]:
     parts = (name or "").strip().split()
     if not parts:
-        return "Customer", "SonicPesa"
+        return "Customer", "Payer"
     return parts[0][:50], (" ".join(parts[1:]) or parts[0])[:50]
 
 

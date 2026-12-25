@@ -127,7 +127,7 @@ class FeeRule(models.Model):
 
 class SavedMethod(models.Model):
     """A way a person chose to keep for paying next time: a mobile money number, or a card the provider keeps
-    (``token`` is the provider's own handle to it; SonicPesa never sees the card number)."""
+    (``token`` is the provider's own handle to it; the platform never sees the card number)."""
 
     id = models.UUIDField(primary_key=True, default=new_id, editable=False)
     person_id = models.UUIDField(db_index=True)
