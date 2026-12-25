@@ -79,6 +79,8 @@ PACKAGES = {  # package -> its test settings
     "tours": "testproject.tours_settings",
     "recipes": "testproject.recipes_settings",
     "kitchen": "testproject.kitchen_settings",
+    "quotes": "testproject.quotes_settings",
+    "lots": "testproject.lots_settings",
     "passes": "testproject.passes_settings",
     "events": "testproject.events_settings",
     "fundraising": "testproject.fundraising_settings",
