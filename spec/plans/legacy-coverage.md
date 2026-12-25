@@ -113,6 +113,10 @@ Each pack becomes a small set of packages on top of the ones above, made when an
 quotes, orders for a trade), `minerals` (4,252: lots, assays, trades), `tourism` (2,874: tours, departures,
 bookings), `makazi` (1,385: housing), `chakula` (1,038: food).
 
+Built so far for them: `bookings` (appointments and reservations of people, rooms or things, with open slots,
+deposits through payments, approval, reminders and no-shows), which tourism, health, hospitality and housing
+viewings share. Payroll now pays out through `payments`, and `sonicpesa` makes SonicPesa one provider among others.
+
 ## Next
 
-Phases 1 to 3 and phase 4's schools, learning and games are built; SonicPesa uses `verification`. Next: the sector packs, when an app for a sector starts; 3D worlds, publishing and the CAS bridge only when an app needs them.
+Phases 1 to 3 and phase 4's schools, learning and games are built; SonicPesa uses `verification`. Next: the rest of the sector packs (`bookings` is built), when an app for a sector starts; 3D worlds, publishing and the CAS bridge only when an app needs them.
