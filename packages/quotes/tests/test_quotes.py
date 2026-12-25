@@ -1,4 +1,5 @@
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 from django.utils import timezone
 
@@ -47,7 +48,7 @@ class Quoting(QuotesTestCase):
                          ("Q-", "1200000.00", "360000.00", "draft"))
         self.assertEqual(self.mine("mine")["items"], [])  # drafts aren't shown to the buyer
         sent = self.firm_does("quote.send", {"id": q["id"]})
-        self.assertEqual(sent["valid_until"], str(timezone.localdate() + timedelta(days=14)))
+        self.assertEqual(sent["valid_until"], str(timezone.localdate(timezone=ZoneInfo("Africa/Dar_es_Salaam")) + timedelta(days=14)))
         with self.assertRaises(Conflict):  # sent quotes don't change
             self.firm_does("quote.set", {"id": q["id"], "deposit_percent": 0})
         self.assertTrue(Notification.objects.filter(recipient_id=self.buyer.id,
@@ -73,7 +74,7 @@ class Quoting(QuotesTestCase):
             self.mine("accept", {"id": q["id"]})
 
         late = self.firm_does("quote.set", {"person": str(self.buyer.id), "title": "Sand", "lines": self.lines[:1],
-                                            "valid_until": str(timezone.localdate())})
+                                            "valid_until": str(timezone.localdate(timezone=ZoneInfo("Africa/Dar_es_Salaam")))})
         self.firm_does("quote.send", {"id": late["id"]})
         Job.objects.filter(operation="quotes.quote.expire").update(run_at=timezone.now())
         self.settle()
