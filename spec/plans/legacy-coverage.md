@@ -10,7 +10,7 @@ the rest. Line counts are the old capability's Python, without migrations, to sh
 | --- | --- | --- | --- |
 | Platform domains (`domains/`) | 15 | 15 | 0 |
 | Core capabilities (`capabilities/core/`) | 50 | 44 | 5 (and 1 not needed) |
-| Sector packs (`capabilities/packs/`) | 10 | 7 | 1 (and 2 empty) |
+| Sector packs (`capabilities/packs/`) | 10 | 8 | 0 (and 2 empty) |
 
 The platform itself is done, and so is everything for payments, selling, buying work, delivery, customers and staff.
 What is left is 3D worlds and publishing, the CAS bridge, the idea canvases, and the sector packs.
@@ -49,9 +49,10 @@ What is left is 3D worlds and publishing, the CAS bridge, the idea canvases, and
 
 Not needed: `legacy_halaapp` (5,070) moved the old Hala app's users; SonicPesa has its own bridge for its old API.
 
-**Sector packs, 7:** `retail` (its till and finance) is `pos` and `finance`; `makazi` is `rentals`; `faith` is
+**Sector packs, 8 (all with code):** `retail` (its till and finance) is `pos` and `finance`; `makazi` is `rentals`; `faith` is
 `giving`, `cashcount`, `remittances` and `groups`, with `events` and `fundraising`; `tourism` is `tours`; `chakula` is `recipes` and `kitchen`; `sector` (trade) is `quotes` and `lots`, with `commerce`
-and `inventory` for listings and orders; `minerals` is `assays` and `trades` on `lots`. `construction` and `health` are empty.
+and `inventory` for listings and orders; `minerals` is `assays` and `trades` on `lots`; `education` (`elimumark`) is `marking`, with the school
+and learning packages and `subscriptions` for its usage. `construction` and `health` are empty.
 
 **New in the framework, with no old capability:** `actor`, `service`, `assets`, `schedules`, `documents`,
 `affiliates`, `wallet`, `storage` and its stores, `spacemail`, `nextsms`, `smtp_mail`, `firebase_push`,
@@ -129,8 +130,10 @@ covers `tourism`. `recipes` (ingredients and costs, margins, the price for a mar
 (batches with a sealed history, split, combined and processed, recalled downstream, traced back) cover `sector`;
 `assays` (results said honestly as declared or a lab's report, checked by someone else, kept in the
 lot's history) and `trades` (a deal from agreed through ordered, confirmed and billed, dispatched out of its
-lot, to delivered and settled only once paid) cover `minerals`. Payroll now pays out through `payments`, and `sonicpesa` makes SonicPesa one provider among others.
+lot, to delivered and settled only once paid) cover `minerals`. `marking` (paper exams marked question by
+question, by hand or by a plugged-in reader, anything doubtful reviewed before marks are final, exams private to
+their examiner) covers `elimumark`; its scan allowance is `subscriptions` usage. Payroll now pays out through `payments`, and `sonicpesa` makes SonicPesa one provider among others.
 
 ## Next
 
-Phases 1 to 3 and phase 4's schools, learning and games are built; SonicPesa uses `verification`. Next: the rest of the sector packs (`bookings`, `rentals`, `giving`, `cashcount`, `remittances`, `groups`, `tours`, `recipes`, `kitchen`, `quotes`, `lots`, `assays` and `trades` are built), when an app for a sector starts; 3D worlds, publishing and the CAS bridge only when an app needs them.
+Phases 1 to 3 and phase 4's schools, learning and games are built; SonicPesa uses `verification`. Next: the rest of the sector packs (`bookings`, `rentals`, `giving`, `cashcount`, `remittances`, `groups`, `tours`, `recipes`, `kitchen`, `quotes`, `lots`, `assays`, `trades` and `marking` are built), when an app for a sector starts; 3D worlds, publishing and the CAS bridge only when an app needs them.
