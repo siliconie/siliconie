@@ -44,6 +44,7 @@ class Trade:
     currency: str
     total: Decimal
     lot_id: UUID | None = None
+    quote_id: UUID | None = None  # carried on from an accepted quote, whose invoices it uses
     deposit_percent: int = 0
     deposit: Decimal = Decimal("0")
     incoterm: str = "EXW"

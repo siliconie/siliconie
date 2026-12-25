@@ -98,3 +98,58 @@ class Dealing(TradesTestCase):
         with self.assertRaises(Invalid):
             self.call("trades.trade.create", {"person": str(self.buyer.id), "title": "X", "quantity": "1",
                                               "unit_price": "1", "lot": self.lot["id"]}, boss, other)
+
+
+class FromAQuote(Dealing):
+    def quote(self, lines):
+        q = self.call("quotes.quote.set", {"person": str(self.buyer.id), "title": "Copper concentrate", "lines": lines,
+                                           "deposit_percent": 20}, self.boss, self.mine)
+        self.call("quotes.quote.send", {"id": q["id"]}, self.boss, self.mine)
+        return q
+
+    def test_an_accepted_quote_becomes_a_trade_billed_once(self):
+        q = self.quote([{"description": "Copper concentrate 25%", "quantity": "10", "unit": "t", "unit_price": "4000"}])
+        with self.assertRaises(Invalid):  # not accepted yet
+            self.seller("from_quote", {"quote": q["id"], "lot": self.lot["id"]})
+        got = self.call("quotes.accept", {"id": q["id"]}, self.buyer, self.mine, audience="member")
+        t = self.seller("from_quote", {"quote": q["id"], "lot": self.lot["id"], "incoterm": "cif"})
+        self.assertEqual((t["stage"], t["total"], t["quantity"], t["unit"], t["unit_price"], t["incoterm"]),
+                         ("confirmed", "40000.00", "10.0000", "t", "4000.00", "CIF"))
+        self.assertEqual((t["deposit_invoice"], t["balance_invoice"], t["quote"]),
+                         (got["deposit_invoice"], got["balance_invoice"], q["id"]))
+        with self.assertRaises(Conflict):  # one trade per quote
+            self.seller("from_quote", {"quote": q["id"]})
+        self.pay(t["deposit_invoice"], "8000")
+        self.seller("dispatch", {"id": t["id"]})
+        self.buyer_does("receive", {"id": t["id"], "received": {}})
+        self.pay(t["balance_invoice"], "32000")  # the quote's invoice: the trade settles from it
+        self.assertEqual(self.seller("show", {"id": t["id"]})["stage"], "settled")
+
+    def test_quotes_with_several_lines_need_a_quantity(self):
+        q = self.quote([{"description": "Copper", "quantity": "5", "unit": "t", "unit_price": "4000"},
+                        {"description": "Trucking", "quantity": "1", "unit_price": "50000"}])
+        self.call("quotes.accept", {"id": q["id"]}, self.buyer, self.mine, audience="member")
+        with self.assertRaises(Invalid):
+            self.seller("from_quote", {"quote": q["id"]})
+        t = self.seller("from_quote", {"quote": q["id"], "quantity": "5", "unit": "t"})
+        self.assertEqual((t["total"], t["unit_price"]), ("70000.00", "14000.00"))
+        t = self.seller("cancel", {"id": t["id"], "reason": "Buyer changed plans"})
+        self.assertEqual(t["stage"], "cancelled")
+        self.assertIn("withdraw the quote", t["note"])
+
+
+class Recalls(Dealing):
+    def test_a_recalled_lot_is_noted_on_its_trades_and_their_buyers_told(self):
+        t = self.agree(quantity="5")
+        done = self.agree(quantity="5")
+        self.seller("cancel", {"id": done["id"], "reason": "Wrong grade"})
+        split = self.call("lots.lot.split", {"id": self.lot["id"], "parts": [{"quantity": "10"}]}, self.boss, self.mine)
+        child = self.agree(quantity="5", lot=split["items"][0]["id"])
+        self.call("lots.lot.recall", {"id": self.lot["id"], "reason": "Assay showed arsenic"}, self.boss, self.mine)
+        for x in (t, child):
+            got = self.seller("show", {"id": x["id"]})
+            self.assertIn("Assay showed arsenic", got["timeline"][-1]["note"])
+            self.assertEqual(got["stage"], "agreed")  # nothing else changes
+        self.assertEqual(Notification.objects.filter(recipient_id=self.buyer.id, type="trades.trade.recalled").count(),
+                         2)
+        self.assertNotIn("Recalled", self.seller("show", {"id": done["id"]})["timeline"][-1]["note"])

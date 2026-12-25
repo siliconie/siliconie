@@ -15,6 +15,7 @@ class Trade(models.Model):
     currency = models.CharField(max_length=3, default="USD")
     total = models.DecimalField(max_digits=18, decimal_places=2)
     lot_id = models.UUIDField(null=True, blank=True)
+    quote_id = models.UUIDField(null=True, blank=True, unique=True)
     deposit_percent = models.PositiveSmallIntegerField(default=0)
     deposit = models.DecimalField(max_digits=18, decimal_places=2, default=0)
     incoterm = models.CharField(max_length=3, default="EXW")

@@ -38,5 +38,16 @@ def moved(ctx: Context, event: Any) -> None:
                                  link=f"/trades/{event.trade}", container=event.container)
 
 
+
+@on("trades.trade.recalled")
+def recalled(ctx: Context, event: Any) -> None:
+    title = str(lazy("%(reference)s: the goods were recalled")) % {"reference": event.reference}
+    body = str(lazy("Lot %(code)s was recalled: %(reason)s")) % {"code": event.code, "reason": event.reason}
+    with system_context(event.container) as there:
+        notifications.notify(there, list({event.person, *([event.made_by] if event.made_by else [])}),
+                             "trades.trade.recalled", title, body=body, link=f"/trades/{event.trade}",
+                             container=event.container)
+
+
 PLUGINS: list[Any] = []
-LISTENERS = [moved]
+LISTENERS = [moved, recalled]

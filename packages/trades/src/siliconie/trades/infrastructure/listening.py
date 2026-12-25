@@ -13,6 +13,8 @@ from ..domain import entities as e
 def invoice_paid(ctx: Context, event: Any) -> None:
     if event.source_type == e.SOURCE:
         dealing.invoice_paid(ctx, str(event.source_id))
+    elif event.source_type == "quotes.quote":  # a trade carried on from a quote uses the quote's invoices
+        dealing.quote_invoice_paid(ctx, event.invoice)
 
 
 LISTENERS = [invoice_paid]

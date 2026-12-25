@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-quotes"
-version = "0.1.0"
+version = "0.1.1"
 description = "Requests for a price, priced quotes valid until a day, and accepting them billed through billing."
 readme = "README.md"
 license = "Apache-2.0"

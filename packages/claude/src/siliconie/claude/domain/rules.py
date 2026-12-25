@@ -1,6 +1,7 @@
 """Claude's Messages API, free of the network: what to send and how to read what comes back."""
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass
 from typing import Any
 
@@ -25,10 +26,20 @@ class Account:
 def call(account: Account, ask: Any) -> tuple[str, dict[str, str], dict[str, Any]]:
     headers = {"x-api-key": account.key, "anthropic-version": VERSION, "anthropic-beta": FALLBACKS}
     body = {"model": account.model, "max_tokens": ask.max_tokens, "system": ask.system,
-            "messages": [{"role": "user", "content": ask.prompt}],
+            "messages": [{"role": "user", "content": content(ask)}],
             "output_config": {"effort": account.effort if account.effort in EFFORTS else "medium"},
             "fallbacks": "default"}  # when Claude declines, the API may answer with a model that can help
     return f"{account.base_url or LIVE}/v1/messages", headers, body
+
+
+def content(ask: Any) -> Any:
+    """The prompt, with any images first as base64 image blocks."""
+    images = getattr(ask, "images", ()) or ()
+    if not images:
+        return ask.prompt
+    return [*({"type": "image", "source": {"type": "base64", "media_type": kind,
+                                         "data": base64.b64encode(data).decode("ascii")}} for kind, data in images),
+            {"type": "text", "text": ask.prompt}]
 
 
 def read(data: dict[str, Any]) -> tuple[str, str, int, int, str]:

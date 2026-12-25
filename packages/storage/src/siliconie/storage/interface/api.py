@@ -61,6 +61,13 @@ def copy(ctx: Context, file_id: UUID, there: Context, *, purpose: str, person: U
     return shapes.file(files.copy(ctx, files.get(ctx, file_id), there, purpose=purpose, person=person))
 
 
+def read(ctx: Context, file_id: UUID, *, most: int = 10 * 1024 * 1024) -> tuple[str, bytes]:
+    """A ready file's type and bytes, at most ``most`` bytes, for work done on the server. Check first that the
+    person may read it."""
+    f = files.get(ctx, file_id)
+    return f.content_type, files.read(ctx, f, most)
+
+
 def link(ctx: Context, file_id: UUID, *, download: bool = False) -> dict[str, Any]:
     """A short-lived link to a ready file's bytes: ``{"url", "expires_at"}``."""
     return files.link(ctx, files.get(ctx, file_id), download=download)

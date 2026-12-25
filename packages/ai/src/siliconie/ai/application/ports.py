@@ -32,6 +32,7 @@ class Ask:
     system: str
     prompt: str
     max_tokens: int = 4000
+    images: tuple[tuple[str, bytes], ...] = ()  # [(content type, bytes)] to read, sent before the prompt
 
 
 @dataclass(frozen=True)

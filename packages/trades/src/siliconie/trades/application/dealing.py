@@ -13,8 +13,8 @@ from siliconie.kernel import Context, new_id
 from ..domain import entities as e
 from ..domain import rules
 from ..domain.errors import Refused, Rejected
-from .events import Moved
-from .ports import as_uuid, goods, now, store, today
+from .events import Moved, Recalled
+from .ports import as_uuid, goods, now, offers, store, today
 
 ZERO = Decimal("0.00")
 
@@ -83,6 +83,60 @@ def create(ctx: Context, given: dict[str, Any]) -> e.Trade:
     store().trades.save(x)
     ctx.emit(Moved(trade=x.id, container=x.container_id, reference=x.reference, title=x.title, person=x.person_id,
                    made_by=x.made_by, stage=e.AGREED, note=""))
+    ctx.changed("trades.trade", resource=x.id)
+    return x
+
+
+def from_quote(ctx: Context, given: dict[str, Any]) -> e.Trade:
+    """Carry an accepted quote on as a trade, already confirmed: the quote's buyer, price and terms, and its invoices,
+    so nothing is billed twice. Each quote becomes one trade at most."""
+    source = offers()
+    key = as_uuid(given.get("quote"), "quote")
+    q = source.describe(ctx.container.id, key) if source and key else None
+    if q is None:
+        raise Rejected("quote", "no_such_trade_quote")
+    if q["status"] not in ("accepted", "paid"):
+        raise Rejected("quote", "quote_not_accepted")
+    if store().trades.by_quote(key) is not None:
+        raise Refused("quote_already_a_trade")
+    lines = q["lines"]
+    if given.get("quantity") not in (None, ""):
+        quantity = rules.number(given["quantity"], "quantity", "0.0001")
+    elif len(lines) == 1:
+        quantity = rules.number(lines[0]["quantity"], "quantity", "0.0001")
+    else:
+        raise Rejected("quantity", "required")
+    if quantity <= 0:
+        raise Rejected("quantity", "out_of_range")
+    unit = rules.text(given.get("unit") or (lines[0].get("unit") if len(lines) == 1 else ""), "unit", 20)
+    total = Decimal(str(q["total"]))
+    lot = as_uuid(given.get("lot"), "lot")
+    if lot is not None:
+        found = goods().describe(ctx.container.id, lot) if goods() else None
+        if found is None:
+            raise Rejected("lot", "no_such_trade_goods")
+        if not found["active"] or Decimal(found["quantity"]) < quantity:
+            raise Rejected("quantity", "more_than_the_goods_hold")
+        unit = unit or found["unit"]
+    incoterm = (given.get("incoterm") or "EXW").upper()
+    if incoterm not in e.INCOTERMS:
+        raise Rejected("incoterm", "invalid_incoterm")
+    year, at = now().year, now().isoformat()
+    x = e.Trade(id=new_id(), container_id=ctx.container.id,
+                reference=f"T-{year}-{store().trades.count(ctx.container.id, year) + 1:04d}",
+                person_id=as_uuid(q["person"], "quote"), title=q["title"], quantity=quantity, unit=unit or "kg",
+                unit_price=(total / quantity).quantize(rules.CENT), currency=q["currency"], total=total, lot_id=lot,
+                quote_id=key, deposit_percent=int(q["deposit_percent"]), deposit=Decimal(str(q["deposit"])),
+                incoterm=incoterm, delivery_place=rules.text(given.get("delivery_place"), "delivery_place", 200),
+                delivery_by=rules.day(given.get("delivery_by"), "delivery_by"), terms=q["terms"],
+                deposit_invoice=as_uuid(q["deposit_invoice"], "quote"), deposit_token=q["deposit_token"] or "",
+                balance_invoice=as_uuid(q["balance_invoice"], "quote"), balance_token=q["balance_token"] or "",
+                made_by=ctx.actor.id, created_at=now(), stage=e.CONFIRMED,
+                timeline=[{"stage": e.AGREED, "at": at, "by": str(ctx.actor.id), "note": f"From {q['number']}"},
+                          {"stage": e.CONFIRMED, "at": at, "by": str(ctx.actor.id), "note": ""}])
+    store().trades.add(x)
+    ctx.emit(Moved(trade=x.id, container=x.container_id, reference=x.reference, title=x.title, person=x.person_id,
+                   made_by=x.made_by, stage=e.CONFIRMED, note=f"From {q['number']}"))
     ctx.changed("trades.trade", resource=x.id)
     return x
 
@@ -201,6 +255,10 @@ def cancel(ctx: Context, key: Any, reason: str, *, buyer: bool = False) -> e.Tra
     if x.stage not in e.CANCELLABLE or (buyer and x.stage not in (e.AGREED, e.ORDERED)):
         raise Refused("trade_not_cancellable")
     reason = rules.text(reason, "reason", 300, needed=True)
+    if x.quote_id is not None:  # its money is the quote's: the place withdraws the quote to call it off
+        x.note = reason + " Its invoices belong to the quote: withdraw the quote to call them off."
+        _step(ctx, x, e.CANCELLED, x.note)
+        return x
     by_hand = ZERO
     for invoice in (x.deposit_invoice, x.balance_invoice):
         if not invoice:
@@ -219,6 +277,15 @@ def cancel(ctx: Context, key: Any, reason: str, *, buyer: bool = False) -> e.Tra
     return x
 
 
+def quote_invoice_paid(ctx: Context, invoice: UUID) -> None:
+    x = store().trades.by_invoice(invoice)
+    if x is not None and x.quote_id is not None:
+        if x.stage == e.DELIVERED and paid_so_far(x) >= x.total:
+            _step(ctx, x, e.SETTLED)
+        else:
+            ctx.changed("trades.trade", resource=x.id)
+
+
 def invoice_paid(ctx: Context, source: str) -> None:
     raw, _, _part = source.partition(":")
     x = store().trades.locked(as_uuid(raw, "trade") or UUID(int=0))
@@ -228,3 +295,18 @@ def invoice_paid(ctx: Context, source: str) -> None:
         _step(ctx, x, e.SETTLED)
     else:
         ctx.changed("trades.trade", resource=x.id)
+
+
+def lot_recalled(ctx: Context, place: UUID, lots: list[UUID], code: str, reason: str) -> list[e.Trade]:
+    """A lot was recalled: every trade for goods from it, or from a lot made from it, notes it and tells its people.
+    Nothing else changes; what to do (hold, take back, refund) is the seller's call."""
+    hit = store().trades.from_lots(place, lots)
+    note = f"Recalled: lot {code}. {reason}"[:500]
+    for x in hit:
+        x.timeline.append({"stage": x.stage, "at": now().isoformat(), "by": str(ctx.actor.id) if ctx.actor else "",
+                           "note": note})
+        store().trades.save(x)
+        ctx.emit(Recalled(trade=x.id, container=x.container_id, reference=x.reference, title=x.title,
+                          person=x.person_id, made_by=x.made_by, code=code, reason=reason))
+        ctx.changed("trades.trade", resource=x.id)
+    return hit

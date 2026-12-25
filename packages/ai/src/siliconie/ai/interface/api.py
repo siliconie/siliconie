@@ -15,10 +15,12 @@ __all__ = ["Answer", "Ask", "NotSetUp", "Provider", "Unavailable", "allowed", "a
 
 
 def ask(ctx: Context, task: str, text: str = "", *, instruction: str = "", language: str = "",
-        labels: list[str] | None = None, subject_kind: str = "", subject_id: str = "") -> dict[str, Any]:
+        labels: list[str] | None = None, subject_kind: str = "", subject_id: str = "",
+        images: list[tuple[str, bytes]] | None = None) -> dict[str, Any]:
+    """``images`` go with the task ``read``: [(content type, bytes)], at most five of 5 MB each."""
     with refusals():
         return shapes.draft(helping.ask(ctx, {"task": task, "text": text, "instruction": instruction,
-                                              "language": language, "labels": labels or [],
+                                              "language": language, "labels": labels or [], "images": images or [],
                                               "subject_kind": subject_kind, "subject_id": subject_id}))
 
 

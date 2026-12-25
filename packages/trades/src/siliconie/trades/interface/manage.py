@@ -40,6 +40,24 @@ def create(ctx: Context, data: Agree) -> dict[str, Any]:
 
 
 @dataclass
+class FromQuote:
+    quote: UUID  # an accepted quote
+    quantity: str | None = None  # from the quote's one line, if it has one
+    unit: str = ""
+    lot: UUID | None = None
+    incoterm: str = "EXW"
+    delivery_place: str = ""
+    delivery_by: str | None = None
+
+
+@command("trades.trade.from_quote", permission=WRITE, audiences=MANAGE)
+def from_quote(ctx: Context, data: FromQuote) -> dict[str, Any]:
+    """Carry an accepted quote on as a trade, already confirmed, using the quote's invoices."""
+    with refusals():
+        return shapes.trade(dealing.from_quote(ctx, vars(data)))
+
+
+@dataclass
 class Filter:
     stage: str = ""
 
@@ -132,4 +150,4 @@ def cancel(ctx: Context, data: Reason) -> dict[str, Any]:
         return shapes.trade(dealing.cancel(ctx, data.id, data.reason))
 
 
-OPERATIONS = [create, trade_list, show, confirm, prepare, inspect, dispatch, resolve, close, cancel]
+OPERATIONS = [create, from_quote, trade_list, show, confirm, prepare, inspect, dispatch, resolve, close, cancel]

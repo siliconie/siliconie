@@ -41,6 +41,31 @@ class Reader(Contract):
         raise NotImplementedError
 
 
+@contract
+class Destination(Contract):
+    """Where final marks can be sent, plugged in by the package that keeps marks (gradebook: an assessment)."""
+
+    name = "marking.destination"
+    mode = Mode.ALL
+    key: str = ""
+    label: Any = ""
+
+    def describe(self, place: UUID, key: UUID) -> dict[str, Any] | None:
+        """{"label", "out_of", "students": [{"id", "number", "name"}]}, or None if the place has no such thing."""
+        raise NotImplementedError
+
+    def send(self, ctx: Any, key: UUID, rows: list[dict[str, Any]]) -> None:
+        """Set these marks: [{"student", "marks", "absent"}]. Refusing stops the sending."""
+        raise NotImplementedError
+
+
+def destination(key: str) -> Destination | None:
+    for found in registry.active("marking.destination"):
+        if found.key == key:
+            return found
+    return None
+
+
 def store() -> Store:
     return registry.one("marking.store")
 

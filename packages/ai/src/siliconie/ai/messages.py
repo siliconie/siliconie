@@ -14,6 +14,9 @@ MESSAGES = {
 }
 
 FIELD_MESSAGES = {
-    "invalid_task": _("Choose write, summarise, translate, rewrite or classify."),
+    "invalid_task": _("Choose write, summarise, translate, rewrite, classify or read."),
     "invalid_labels": _("Give between 2 and 30 labels."),
+    "invalid_image": _("Give JPEG, PNG, WebP or GIF pictures."),
+    "image_too_large": _("Each picture can be at most 5 MB."),
+    "too_many_images": _("Give at most five pictures."),
 }

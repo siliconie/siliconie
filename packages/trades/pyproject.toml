@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-trades"
-version = "0.1.0"
+version = "0.1.1"
 description = "Deals for goods followed stage by stage, from agreed to delivered and paid, billed and taken from a lot."
 readme = "README.md"
 license = "Apache-2.0"

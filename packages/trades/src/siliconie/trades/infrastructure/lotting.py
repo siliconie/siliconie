@@ -5,9 +5,10 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import plugin
+from siliconie.kernel import Context, on, plugin
 from siliconie.lots.interface import api as lots
 
+from ..application import dealing
 from ..application.ports import Goods
 from ..domain.errors import Refused
 
@@ -30,5 +31,10 @@ class Lots(Goods):
             raise Refused("trade_goods_unavailable") from None
 
 
+@on("lots.recalled")
+def recalled(ctx: Context, event: Any) -> None:
+    dealing.lot_recalled(ctx, event.container, list(event.lots), event.code, event.reason)
+
+
 PLUGINS = [Lots]
-LISTENERS: list[Any] = []
+LISTENERS = [recalled]

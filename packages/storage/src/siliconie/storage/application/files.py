@@ -296,3 +296,28 @@ def forget(ctx: Context, file_id: UUID) -> bool:
 def page(ctx: Context, before: str | None, limit_: int, *, created_by: UUID | None = None,
          purpose: str | None = None) -> list[File]:
     return store().files.page(ctx.container.id, before, limit_, created_by=created_by, purpose=purpose)
+
+
+def read(ctx: Context, f: File, most: int) -> bytes:
+    """A ready file's bytes, for a package that works on them on the server (reading a scan). At most ``most``
+    bytes: a larger file is refused rather than cut."""
+    if not f.ready:
+        raise Invalid(fields={"file": "not_ready"})
+    if f.size > most:
+        raise Invalid(fields={"file": "too_large"})
+    source = providers().get(f.provider)
+    try:
+        if source is None:
+            raise NotSetUp()
+        stream = source.open(ctx, f.key)
+    except Missing:
+        raise NotFound(code="file_not_found") from None
+    except Exception:
+        raise Conflict(code="storage_not_set_up") from None
+    try:
+        data = stream.read(most + 1)
+    finally:
+        stream.close()
+    if len(data) > most:
+        raise Invalid(fields={"file": "too_large"})
+    return data

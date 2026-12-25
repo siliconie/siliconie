@@ -1,6 +1,7 @@
 """The Gemini API, free of the network: what to send and how to read what comes back."""
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
@@ -21,7 +22,10 @@ class Account:
 
 def call(account: Account, ask: Any) -> tuple[str, dict[str, str], dict[str, Any]]:
     body = {"systemInstruction": {"parts": [{"text": ask.system}]},
-            "contents": [{"role": "user", "parts": [{"text": ask.prompt}]}],
+            "contents": [{"role": "user", "parts": [*({"inlineData": {"mimeType": kind,
+                                                                      "data": base64.b64encode(data).decode("ascii")}}
+                                                       for kind, data in getattr(ask, "images", ()) or ()),
+                                                     {"text": ask.prompt}]}],
             "generationConfig": {"maxOutputTokens": ask.max_tokens}}
     url = f"{account.base_url or LIVE}/v1beta/models/{quote(account.model, safe='.-_')}:generateContent"
     return url, {"x-goog-api-key": account.key}, body

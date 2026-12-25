@@ -210,5 +210,20 @@ def activity(ctx: Context, data: Since) -> dict[str, Any]:
     return {"items": store().scripts.counts(ctx.container.id, now() - timedelta(days=days))}
 
 
+@dataclass
+class Send:
+    exam: UUID
+    target: UUID  # such as a gradebook assessment
+    to: str = "gradebook.assessment"
+    match: str = "reg_number"  # candidates' registration numbers are students' numbers; or exam_number
+
+
+@command("marking.send", permission=MARK, audiences=MANAGE)
+def send(ctx: Context, data: Send) -> dict[str, Any]:
+    """Send final marks on, scaled to what it's out of; candidates who match no student are listed."""
+    with refusals():
+        return marking.send(ctx, data.exam, data.to, data.target, data.match)
+
+
 OPERATIONS = [exam_list, exam_set, exam_show, candidate_add, candidate_remove, reader_list, script_add,
-              script_list, review, correct, finalise, remove, restore, results, activity]
+              script_list, review, correct, finalise, remove, restore, results, activity, send]

@@ -87,7 +87,9 @@ def ask(ctx: Context, given: dict[str, Any]) -> e.Draft:
     instruction = rules.text(given.get("instruction"), "instruction", e.MOST_INSTRUCTION)
     language = rules.text(given.get("language"), "language", 40)
     choices = rules.labels(given.get("labels")) if task == e.CLASSIFY else None
-    system, prompt = rules.build(task, text, instruction, language=language, choices=choices)
+    pictures = rules.images(given.get("images")) if task == e.READ else ()
+    system, prompt = rules.build(task, text, instruction, language=language, choices=choices,
+                                 pictures=len(pictures))
 
     at = now()
     hourly = int(ctx.settings("ai.person_hourly") or 20)
@@ -101,7 +103,8 @@ def ask(ctx: Context, given: dict[str, Any]) -> e.Draft:
                 subject_kind=rules.text(given.get("subject_kind"), "subject_kind", 60),
                 subject_id=rules.text(given.get("subject_id"), "subject_id", 100), input_chars=len(text),
                 created_at=at)
-    question = Ask(system=system, prompt=prompt, max_tokens=int(ctx.settings("ai.max_tokens") or 4000))
+    question = Ask(system=system, prompt=prompt, max_tokens=int(ctx.settings("ai.max_tokens") or 4000),
+                   images=pictures)
     found, tried = providers(), []
     for name in order(ctx):
         p = found[name]

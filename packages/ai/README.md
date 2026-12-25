@@ -18,6 +18,10 @@ it on, reads nothing until the person agrees, and changes nothing until the pers
 - **Personal data:** export lists agreements and drafts; erasing takes back agreements and blanks what was asked
   and written, keeping counts.
 
+- **Reading pictures** (task `read`, from another package): up to five JPEG, PNG, WebP or GIF pictures of 5 MB each
+  go to the provider with the instruction, such as reading the marks on a scanned script. Only the answer is kept,
+  never the pictures.
+
 Packages give `api.ask` only text the person may read; ai does not check what it is given.
 
 ## Errors

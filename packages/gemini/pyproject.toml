@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-gemini"
-version = "0.1.0"
+version = "0.1.1"
 description = "Gemini, by Google, as an AI provider through the Gemini API, with a place's own key or the platform's."
 readme = "README.md"
 license = "Apache-2.0"

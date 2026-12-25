@@ -15,5 +15,10 @@ One deal for a quantity of goods, followed stage by stage: for minerals, coffee,
 - **Cancelling:** the buyer before the seller confirms, the seller before dispatch; unpaid invoices are called off
   and what was paid is sent back where the provider can, else noted to give back by hand.
 - Every step is kept on the trade's timeline, and the buyer and whoever set it up are told.
+- **From a quote** (`trades.trade.from_quote`): where `quotes` is installed, an accepted quote becomes a trade,
+  already confirmed, with the quote's buyer, price and terms and its own invoices, so nothing is billed twice. A
+  quote becomes one trade at most; cancelling such a trade leaves its money to the quote.
+- **Recalls:** when `lots` recalls a lot, every trade for goods from it, or from a lot made from it, notes the
+  recall on its timeline, and its buyer and whoever set it up are told. Nothing else changes.
 
 Roles: **Runs trades**, with owners and managers; everyone signed in can buy.

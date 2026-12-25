@@ -11,7 +11,7 @@ from siliconie.kernel import Context, jobs, new_id
 from ..domain import entities as e
 from ..domain import rules
 from ..domain.errors import Refused, Rejected
-from .ports import as_uuid, now, reader, store
+from .ports import as_uuid, destination, now, reader, store
 
 PURGE = "marking.purge"
 
@@ -288,3 +288,35 @@ def purge(kind: str, key: UUID) -> str:
         return "kept"
     store().scripts.delete(s.id)
     return "purged"
+
+
+def send(ctx: Context, key: Any, to: str, target: Any, match: str) -> dict[str, Any]:
+    """Send each final script's total, scaled to what the destination is out of, to the student whose number matches
+    the candidate's registration number (or exam number). Candidates who match nobody are listed, not guessed."""
+    x = exam(ctx, key)
+    found = destination(to)
+    if found is None:
+        raise Rejected("to", "no_such_marks_destination")
+    target_id = as_uuid(target, "target")
+    there = found.describe(ctx.container.id, target_id) if target_id else None
+    if there is None:
+        raise Rejected("target", "no_such_marks_destination")
+    if match not in ("reg_number", "exam_number"):
+        raise Rejected("match", "invalid_candidate_match")
+    by_number = {str(s["number"]).strip(): s["id"] for s in there["students"]}
+    people = {c.id: c for c in store().candidates.of(x.id)}
+    most = sum((Decimal(q["most"]) for q in x.questions), Decimal("0"))
+    out_of = Decimal(str(there["out_of"]))
+    rows, unmatched = [], []
+    for s in store().scripts.of(x.id):
+        if s.status != e.FINAL or s.candidate_id not in people:
+            continue
+        c = people[s.candidate_id]
+        student = by_number.get((c.reg_number if match == "reg_number" else c.exam_number).strip())
+        if student is None:
+            unmatched.append(c.exam_number)
+            continue
+        rows.append({"student": str(student), "marks": str((total(s) * out_of / most).quantize(Decimal("0.01")))})
+    if rows:
+        found.send(ctx, target_id, rows)
+    return {"sent": len(rows), "unmatched": sorted(unmatched), "to": there["label"]}

@@ -5,7 +5,7 @@ from siliconie.kernel import CONTAINER, Integration, Manifest, Number, Role, Set
 
 from . import __version__
 from .application.events import EVENTS
-from .application.ports import Goods, Store
+from .application.ports import Goods, Offers, Store
 from .infrastructure import listening
 from .infrastructure.store import DjangoStore
 from .interface import manage, member
@@ -31,12 +31,13 @@ manifest = Manifest(
     requires={"kernel": ">=0.3.6,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.8,<0.2",
               "billing": ">=0.1.8,<0.2"},
     integrations=[Integration("lots", "siliconie.trades.infrastructure.lotting", ">=0.1,<0.2"),
+                  Integration("quotes", "siliconie.trades.infrastructure.quoting", ">=0.1,<0.2"),
                   Integration("notifications", "siliconie.trades.infrastructure.notices", ">=0.1,<0.2")],
     settings=settings,
     commands=[*manage.OPERATIONS, *member.OPERATIONS],
     permissions=[*manage.PERMISSIONS, *member.PERMISSIONS],
     events=EVENTS,
-    contracts=[Store, Goods],
+    contracts=[Store, Goods, Offers],
     plugins=[DjangoStore],
     listeners=[*listening.LISTENERS],
     roles=[

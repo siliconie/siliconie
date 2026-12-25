@@ -1,6 +1,7 @@
 """OpenAI's Chat Completions API, free of the network: what to send and how to read what comes back."""
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,8 +21,17 @@ class Account:
 
 def call(account: Account, ask: Any) -> tuple[str, dict[str, str], dict[str, Any]]:
     body = {"model": account.model, "max_completion_tokens": ask.max_tokens,
-            "messages": [{"role": "system", "content": ask.system}, {"role": "user", "content": ask.prompt}]}
+            "messages": [{"role": "system", "content": ask.system}, {"role": "user", "content": content(ask)}]}
     return f"{account.base_url or LIVE}/v1/chat/completions", {"Authorization": f"Bearer {account.key}"}, body
+
+
+def content(ask: Any) -> Any:
+    """The prompt, with any images first as data URLs."""
+    images = getattr(ask, "images", ()) or ()
+    if not images:
+        return ask.prompt
+    return [*({"type": "image_url", "image_url": {"url": f"data:{kind};base64,{base64.b64encode(data).decode('ascii')}"}}
+              for kind, data in images), {"type": "text", "text": ask.prompt}]
 
 
 def read(data: dict[str, Any]) -> tuple[str, str, int, int, str]:

@@ -20,4 +20,19 @@ class Moved:
     note: str
 
 
-EVENTS = [Moved]
+
+@event("trades.trade.recalled")
+class Recalled:
+    """The lot a trade's goods come from was recalled: its buyer and whoever set it up need to know."""
+
+    trade: UUID
+    container: UUID
+    reference: str
+    title: str
+    person: UUID
+    made_by: UUID | None
+    code: str
+    reason: str
+
+
+EVENTS = [Moved, Recalled]

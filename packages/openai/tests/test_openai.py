@@ -74,3 +74,18 @@ class ProviderTests(OpenAITestCase):
         self.reply = (401, {"error": {"message": "bad key"}})
         with self.assertRaises(NotSetUp):
             self.answer()
+
+
+
+class Pictures(ProviderTests):
+    def test_pictures_go_first_as_base64(self):
+        import base64
+        self.keyed()
+        self.ask = Ask(system="SYS", prompt="Read it", max_tokens=500, images=(("image/png", b"PNGDATA"),))
+        self.answer()
+        _, body, _ = self.sent[0]
+        sent = str(body)
+        self.assertIn(base64.b64encode(b"PNGDATA").decode("ascii"), sent)
+        self.assertIn("image/png", sent)
+        self.assertIn("Read it", sent)
+        self.assertLess(sent.index(base64.b64encode(b"PNGDATA").decode("ascii")), sent.index("Read it"))

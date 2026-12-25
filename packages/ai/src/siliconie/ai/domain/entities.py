@@ -10,7 +10,11 @@ from uuid import UUID
 LABEL = "Made with AI"
 
 WRITE, SUMMARISE, TRANSLATE, REWRITE, CLASSIFY = "write", "summarise", "translate", "rewrite", "classify"
-TASKS = (WRITE, SUMMARISE, TRANSLATE, REWRITE, CLASSIFY)
+READ = "read"  # read what's written in images (a scan, a photo) and answer as asked
+TASKS = (WRITE, SUMMARISE, TRANSLATE, REWRITE, CLASSIFY, READ)
+IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
+MOST_IMAGES = 5
+MOST_IMAGE_BYTES = 5 * 1024 * 1024  # each, as the providers take them
 
 READY, FAILED, APPLIED, DISCARDED = "ready", "failed", "applied", "discarded"
 STATUSES = (READY, FAILED, APPLIED, DISCARDED)

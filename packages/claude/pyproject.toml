@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-claude"
-version = "0.1.0"
+version = "0.1.1"
 description = "Claude, by Anthropic, as an AI provider: a place's own key or the platform's, Claude Opus 5.6 by default."
 readme = "README.md"
 license = "Apache-2.0"

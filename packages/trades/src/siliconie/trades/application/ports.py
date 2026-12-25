@@ -42,6 +42,27 @@ class Goods(Contract):
         raise NotImplementedError
 
 
+@contract
+class Offers(Contract):
+    """Accepted offers a trade can carry on, plugged in by the package that keeps them (quotes)."""
+
+    name = "trades.offers"
+    mode = Mode.ALL
+    key: str = ""
+
+    def describe(self, place: UUID, key: UUID) -> dict[str, Any] | None:
+        """{"number", "person", "title", "status", "lines", "currency", "total", "deposit", "deposit_percent",
+        "terms", "deposit_invoice", "deposit_token", "balance_invoice", "balance_token"}, or None."""
+        raise NotImplementedError
+
+
+def offers() -> Offers | None:
+    for found in registry.active("trades.offers"):
+        if found.key == "quotes.quote":
+            return found
+    return None
+
+
 def store() -> Store:
     return registry.one("trades.store")
 

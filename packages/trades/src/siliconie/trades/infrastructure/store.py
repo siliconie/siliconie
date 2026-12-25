@@ -44,6 +44,19 @@ class Trades:
     def to(self, person: UUID) -> list[e.Trade]:
         return [_out(x) for x in m.Trade.objects.filter(person_id=person).order_by("-created_at", "id")[:200]]
 
+    def from_lots(self, place: UUID, lots: list[UUID]) -> list[e.Trade]:
+        return [_out(x) for x in m.Trade.objects.select_for_update().filter(container_id=place, lot_id__in=lots)
+                .exclude(stage=e.CANCELLED).order_by("created_at", "id")]
+
+    def by_quote(self, quote: UUID) -> e.Trade | None:
+        return _out(m.Trade.objects.filter(quote_id=quote).first())
+
+    def by_invoice(self, invoice: UUID) -> e.Trade | None:
+        from django.db.models import Q
+
+        return _out(m.Trade.objects.select_for_update().filter(Q(deposit_invoice=invoice) | Q(balance_invoice=invoice))
+                    .first())
+
     def count(self, place: UUID, year: int) -> int:
         return m.Trade.objects.filter(container_id=place, reference__startswith=f"T-{year}-").count()
 

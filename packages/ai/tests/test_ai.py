@@ -1,4 +1,5 @@
 from contextlib import ExitStack
+from unittest import mock
 
 from siliconie.ai.interface.api import Answer, NotSetUp, Provider, Unavailable
 from siliconie.kernel import Conflict, Forbidden, Invalid, plugin, registry
@@ -148,3 +149,29 @@ class HelpTests(AiTestCase):
         self.join(member, self.shop)
         with self.assertRaises(Forbidden):
             self.call("kernel.settings.set", {"key": "ai.enabled", "value": True}, member, self.shop)
+
+
+
+class ReadingTests(HelpTests):
+    PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 50
+
+    def test_read_sends_pictures_and_needs_them(self):
+        from siliconie.ai.application import helping
+        from siliconie.kernel.isolation import system_context
+
+        self.switch_on()
+        self.at("ai.consent.give")
+        with self.assertRaises(Invalid) as none:
+            self.at("ai.ask", {"task": "read", "instruction": "Read the total"})
+        self.assertEqual(none.exception.fields, {"images": "required"})
+        self.one.reply = '{"total": 42}'
+        with system_context(self.shop["id"]) as ctx, mock.patch.object(helping, "_person", lambda c: self.boss.id):
+            got = helping.ask(ctx, {"task": "read", "instruction": "Read the total", "images": [("image/png", self.PNG)]})
+            self.assertEqual((got.status, got.output), ("ready", '{"total": 42}'))
+            self.assertEqual(self.one.asked[-1].images, (("image/png", self.PNG),))
+            for bad, code in (([("application/pdf", b"%PDF")], "invalid_image"),
+                              ([("image/png", self.PNG)] * 6, "too_many_images"),
+                              ([("image/png", b"x" * (5 * 1024 * 1024 + 1))], "image_too_large")):
+                with self.assertRaises(Exception) as err:
+                    helping.ask(ctx, {"task": "read", "instruction": "Read", "images": bad})
+                self.assertEqual(err.exception.code, code)
