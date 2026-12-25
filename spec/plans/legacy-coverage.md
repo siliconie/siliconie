@@ -10,7 +10,7 @@ the rest. Line counts are the old capability's Python, without migrations, to sh
 | --- | --- | --- | --- |
 | Platform domains (`domains/`) | 15 | 15 | 0 |
 | Core capabilities (`capabilities/core/`) | 50 | 44 | 5 (and 1 not needed) |
-| Sector packs (`capabilities/packs/`) | 10 | 3 | 5 (and 2 empty) |
+| Sector packs (`capabilities/packs/`) | 10 | 4 | 4 (and 2 empty) |
 
 The platform itself is done, and so is everything for payments, selling, buying work, delivery, customers and staff.
 What is left is 3D worlds and publishing, the CAS bridge, the idea canvases, and the sector packs.
@@ -49,8 +49,8 @@ What is left is 3D worlds and publishing, the CAS bridge, the idea canvases, and
 
 Not needed: `legacy_halaapp` (5,070) moved the old Hala app's users; SonicPesa has its own bridge for its old API.
 
-**Sector packs, 3:** `retail` (its till and finance) is `pos` and `finance`; `makazi` is `rentals`; `faith` is
-`giving`, `cashcount`, `remittances` and `groups`, with `events` and `fundraising`. `construction` and `health` are empty.
+**Sector packs, 4:** `retail` (its till and finance) is `pos` and `finance`; `makazi` is `rentals`; `faith` is
+`giving`, `cashcount`, `remittances` and `groups`, with `events` and `fundraising`; `tourism` is `tours`. `construction` and `health` are empty.
 
 **New in the framework, with no old capability:** `actor`, `service`, `assets`, `schedules`, `documents`,
 `affiliates`, `wallet`, `storage` and its stores, `spacemail`, `nextsms`, `smtp_mail`, `firebase_push`,
@@ -121,8 +121,10 @@ which covers `makazi`; and `giving` (funds, gifts recorded or given online with 
 statements), the first part of `faith`; and `cashcount` (count sheets signed off by people other than the counter before
 they post, a line to a giving fund becoming a gift); and `remittances` (a place's share of its income sent up
 its hierarchy, from rules set above, confirmed or disputed); and `groups` (small groups with leaders, joining,
-meetings, attendance and who keeps missing). With these the faith pack is covered. Payroll now pays out through `payments`, and `sonicpesa` makes SonicPesa one provider among others.
+meetings, attendance and who keeps missing). With these the faith pack is covered. `tours` (tours with an
+itinerary, departures with seats, bookings with a deposit and balance through billing and a cancellation policy)
+covers `tourism`. Payroll now pays out through `payments`, and `sonicpesa` makes SonicPesa one provider among others.
 
 ## Next
 
-Phases 1 to 3 and phase 4's schools, learning and games are built; SonicPesa uses `verification`. Next: the rest of the sector packs (`bookings`, `rentals`, `giving`, `cashcount`, `remittances` and `groups` are built), when an app for a sector starts; 3D worlds, publishing and the CAS bridge only when an app needs them.
+Phases 1 to 3 and phase 4's schools, learning and games are built; SonicPesa uses `verification`. Next: the rest of the sector packs (`bookings`, `rentals`, `giving`, `cashcount`, `remittances`, `groups` and `tours` are built), when an app for a sector starts; 3D worlds, publishing and the CAS bridge only when an app needs them.
