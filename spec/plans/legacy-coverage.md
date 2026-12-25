@@ -116,8 +116,9 @@ bookings), `makazi` (1,385: housing), `chakula` (1,038: food).
 Built so far for them: `bookings` (appointments and reservations of people, rooms or things, with open slots,
 deposits through payments, approval, reminders and no-shows), which tourism, health, hospitality and housing
 viewings share; and `rentals` (properties, units, leases and tenants, monthly rent and deposits billed through billing),
-which covers `makazi`. Payroll now pays out through `payments`, and `sonicpesa` makes SonicPesa one provider among others.
+which covers `makazi`; and `giving` (funds, gifts recorded or given online with receipts, pledges and yearly
+statements), the first part of `faith`, whose count sheets and remittances up a hierarchy are still to come. Payroll now pays out through `payments`, and `sonicpesa` makes SonicPesa one provider among others.
 
 ## Next
 
-Phases 1 to 3 and phase 4's schools, learning and games are built; SonicPesa uses `verification`. Next: the rest of the sector packs (`bookings` and `rentals` are built), when an app for a sector starts; 3D worlds, publishing and the CAS bridge only when an app needs them.
+Phases 1 to 3 and phase 4's schools, learning and games are built; SonicPesa uses `verification`. Next: the rest of the sector packs (`bookings`, `rentals` and `giving` are built), when an app for a sector starts; 3D worlds, publishing and the CAS bridge only when an app needs them.
