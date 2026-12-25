@@ -28,6 +28,11 @@ def person_of(place: UUID, key: UUID) -> UUID | None:
     return p.person_id if p is not None else None
 
 
+def of_person(place: UUID, person: UUID) -> list[UUID]:
+    """The patient records at this place linked to a person's account."""
+    return [p.id for p in records.of_person(place, person)]
+
+
 def looked(ctx: Context, key: UUID, what: str = "viewed", note: str = "") -> None:
     """Log that another package showed part of this patient's record (such as a visit)."""
     p = records.patient_for(ctx.container.id, key)

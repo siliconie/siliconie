@@ -52,7 +52,8 @@ Not needed: `legacy_halaapp` (5,070) moved the old Hala app's users; SonicPesa h
 **Sector packs, 8 (all with code):** `retail` (its till and finance) is `pos` and `finance`; `makazi` is `rentals`; `faith` is
 `giving`, `cashcount`, `remittances` and `groups`, with `events` and `fundraising`; `tourism` is `tours`; `chakula` is `recipes` and `kitchen`; `sector` (trade) is `quotes` and `lots`, with `commerce`
 and `inventory` for listings and orders; `minerals` is `assays` and `trades` on `lots`; `education` (`elimumark`) is `marking`, with the school
-and learning packages and `subscriptions` for its usage. `construction` and `health` are empty.
+and learning packages and `subscriptions` for its usage. `construction` and `health` were empty; health is being built new: `patients` and `visits` so far, with
+`prescribing`, `labs` and `insurance` to come.
 
 **New in the framework, with no old capability:** `actor`, `service`, `assets`, `schedules`, `documents`,
 `affiliates`, `wallet`, `storage` and its stores, `spacemail`, `nextsms`, `smtp_mail`, `firebase_push`,

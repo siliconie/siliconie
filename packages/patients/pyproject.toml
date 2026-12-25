@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-patients"
-version = "0.1.0"
+version = "0.1.1"
 description = "A health place's patients and their records, seen only by clinical staff and the patient, every look logged."
 readme = "README.md"
 license = "Apache-2.0"

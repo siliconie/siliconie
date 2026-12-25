@@ -157,6 +157,10 @@ def my_record(ctx: Context, key: Any) -> e.Patient:
     return p
 
 
+def of_person(place: UUID, person: UUID) -> list[e.Patient]:
+    return [p for p in store().patients.of_person(person) if p.container_id == place]
+
+
 def patient_for(place: UUID, key: UUID) -> e.Patient | None:
     p = store().patients.get(key)
     return p if p is not None and p.container_id == place else None
