@@ -35,7 +35,9 @@ class FakeSonicPesa:
             ref = body["reference"]
             return 200, {"data": {"reference": ref, "status": self.status, "amount": self.amounts.get(ref)}}
         self.amounts[body["reference"]] = body.get("amount")
-        return 200, {"data": {"reference": body["reference"], "status": "sent", "amount": body.get("amount")}}
+        page = "https://sonicpesa.com/checkout/abc" if body.get("method") == "card" else ""
+        return 200, {"data": {"reference": body["reference"], "status": "sent", "amount": body.get("amount"),
+                              "next_url": page}}
 
 
 class Base(PaymentsTestCase):
@@ -109,3 +111,20 @@ class Payments(Base):
         self.assertEqual((back["provider"], back["amount"]), ("sonicpesa", "5000.00"))
         operation, body, _ = self.api.calls[-1]
         self.assertEqual((operation, body["payment"], body["amount"]), ("gateway.payment.refund", ours, "5000.00"))
+
+
+class Cards(Base):
+    def test_a_card_goes_to_sonicpesas_checkout_page(self):
+        from siliconie.payments.interface import api as payments
+
+        self.set_up()
+        with system_context(self.org["id"]) as ctx:
+            p = payments.collect(ctx, "30000", "Juma@Example.com", purpose="test.cards", method="card",
+                                 payer={"name": "Juma K", "city": "Mwanza"}, return_url="https://shop.example/back")
+        self.assertEqual((p["status"], p["provider"], p["next_url"]),
+                         ("sent", "sonicpesa", "https://sonicpesa.com/checkout/abc"))
+        operation, body, _ = self.api.calls[-1]
+        self.assertEqual((operation, body["method"], body["email"], body["return_url"], body["payer"]["name"]),
+                         ("gateway.payment.collect", "card", "juma@example.com", "https://shop.example/back",
+                          "Juma K"))
+        self.assertNotIn("phone", body)

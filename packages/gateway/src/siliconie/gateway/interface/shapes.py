@@ -12,7 +12,8 @@ def transaction(t: Transaction, payment: dict[str, Any] | None, *, client: bool 
     if payment:
         out.update({"payment": payment["id"], "status": payment["status"], "amount": payment["amount"],
                     "currency": payment["currency"], "account": payment["account"], "network": payment["network"],
-                    "detail": payment["detail"], "settled_at": payment["settled_at"]})
+                    "method": payment["method"], "next_url": payment["next_url"], "detail": payment["detail"],
+                    "settled_at": payment["settled_at"]})
         if t.kind == "collect":
             out["refunded"] = payment["refunded"]
     else:

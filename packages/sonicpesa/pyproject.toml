@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-sonicpesa"
-version = "0.1.0"
+version = "0.1.1"
 description = "Takes mobile money, pays out and refunds through SonicPesa, which routes to its own providers."
 readme = "README.md"
 license = "Apache-2.0"

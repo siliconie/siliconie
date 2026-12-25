@@ -52,14 +52,33 @@ def _started(ctx: Context, t: Transaction, payment: dict[str, Any]):
 
 
 def collect(ctx: Context, reference: str, amount: Any, phone: str, *, network: str = "", currency: str = "",
-            description: str = ""):
+            description: str = "", method: str = "mobile_money", email: str = "",
+            payer: dict[str, Any] | None = None, return_url: str = ""):
+    """By mobile money, a prompt on ``phone``. By card, the answer's ``next_url`` is the checkout page to send the
+    payer to; ``email`` (or ``phone``) says who pays, ``payer`` what the page may need (name, address...), and
+    ``return_url`` where it sends them back."""
     found = _existing(ctx, COLLECT, reference)
     if found is not None:
         return view(ctx, found)
+    with refusals():
+        method = rules.method(method)
+        back = rules.return_url(return_url) if method == "card" else ""
+    account = (email or phone) if method == "card" else phone
+    who = {k: str(v) for k, v in (payer or {}).items() if v not in (None, "")}
+    if method == "card":
+        for key, value in (("email", email), ("phone", phone)):
+            if value:
+                who.setdefault(key, value)
     t = _new(ctx, COLLECT, reference)
-    return _started(ctx, t, payments.collect(ctx, amount, phone, purpose=PURPOSE, reference=str(t.id),
-                                             network=network, currency=currency, description=description,
-                                             test=t.test))
+    return _started(ctx, t, payments.collect(ctx, amount, account, purpose=PURPOSE, reference=str(t.id),
+                                             network=network if method == "mobile_money" else "", method=method,
+                                             currency=currency, description=description, payer=who or None,
+                                             return_url=back, test=t.test))
+
+
+def methods(ctx: Context, currency: str = "") -> list[str]:
+    """How a payer can pay the place now, as the caller is set up (test or live)."""
+    return payments.methods(ctx, currency or str(ctx.settings("payments.currency") or "TZS"), testing(ctx))
 
 
 def pay_out(ctx: Context, reference: str, amount: Any, phone: str, *, name: str = "", network: str = "",

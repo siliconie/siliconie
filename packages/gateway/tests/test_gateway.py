@@ -222,3 +222,51 @@ class Access(Base):
 
 class Layers(LayerTests):
     package = "siliconie.gateway"
+
+
+@plugin("cardpage")
+class CardPage(Till):
+    label = "Card page"
+    methods = ("mobile_money", "card")
+
+    def __init__(self):
+        super().__init__()
+        self.charges = []
+
+    def collect(self, ctx, charge):
+        self.charges.append(charge)
+        if charge.method == "card":
+            return Started(provider_ref=f"c-{charge.id[:8]}", status="sent", next_url="https://pay.example/c/1")
+        return super().collect(ctx, charge)
+
+
+class Cards(Base):
+    def setUp(self):
+        super().setUp()
+        self.page = CardPage()
+        stack = ExitStack()
+        stack.enter_context(registry.use("payments.provider", self.page))
+        self.addCleanup(stack.close)
+
+    def test_a_card_collection_hands_back_the_checkout_page(self):
+        self.assertEqual(self.api("gateway.payment.methods")["methods"], ["mobile_money", "card"])
+        got = self.api("gateway.payment.collect", {
+            "reference": "card-1", "amount": "25000", "method": "card", "email": "Asha@Example.com",
+            "payer": {"name": "Asha M", "city": "Arusha"}, "return_url": "https://shop.example/thanks"})
+        self.assertEqual((got["status"], got["method"], got["next_url"]), ("sent", "card", "https://pay.example/c/1"))
+        charge = self.page.charges[-1]
+        self.assertEqual((charge.method, charge.account, charge.return_url), ("card", "asha@example.com",
+                                                                              "https://shop.example/thanks"))
+        self.assertEqual((charge.payer["name"], charge.payer["email"]), ("Asha M", "Asha@Example.com"))
+        again = self.api("gateway.payment.show", {"reference": "card-1"})
+        self.assertEqual(again["next_url"], "https://pay.example/c/1")  # still open: the payer can go back to it
+        for bad, field in (({"method": "bank"}, "method"), ({"method": "card", "return_url": "http://x.example"},
+                                                            "return_url")):
+            with self.assertRaises(Invalid) as err:
+                self.api("gateway.payment.collect", {"reference": f"bad-{field}", "amount": "1",
+                                                     "email": "a@b.co", "phone": "0712345678", **bad})
+            self.assertIn(field, err.exception.fields)
+
+    def test_mobile_money_is_still_the_default(self):
+        got = self.api("gateway.payment.collect", {"reference": "mm-1", "amount": "500", "phone": "0712345678"})
+        self.assertEqual((got["method"], got["next_url"]), ("mobile_money", ""))

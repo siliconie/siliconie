@@ -4,7 +4,7 @@ the client's own ``reference``: asking again with it answers the first transacti
 safely."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from siliconie.kernel import Context, Page, command, page_of, query
@@ -28,17 +28,34 @@ def _answer(found) -> dict[str, Any]:
 class Collect:
     reference: str  # yours, such as an order number: up to 100 letters, digits, dots, colons, dashes
     amount: str
-    phone: str  # the payer's mobile money number
+    phone: str = ""  # the payer's mobile money number; for a card, their phone if there's no email
     network: str = ""
     currency: str = ""  # empty: the place's
     description: str = ""
+    method: str = "mobile_money"  # or card
+    email: str = ""  # for a card: the payer's email
+    payer: dict[str, Any] = field(default_factory=dict)  # for a card: name, address, city, region, postcode, country
+    return_url: str = ""  # for a card: https address the checkout sends the payer back to
 
 
 @command("gateway.payment.collect", permission=COLLECT, audiences=GATEWAY)
 def collect(ctx: Context, data: Collect) -> dict[str, Any]:
-    """Ask someone to pay. The answer says ``sent`` while they confirm; a callback says how it ended."""
+    """Ask someone to pay. By mobile money the answer says ``sent`` while they confirm on their phone. By card it
+    carries ``next_url``: send the payer there to pay. A callback says how it ended either way."""
     return _answer(transactions.collect(ctx, data.reference, data.amount, data.phone, network=data.network,
-                                        currency=data.currency, description=data.description))
+                                        currency=data.currency, description=data.description, method=data.method,
+                                        email=data.email, payer=data.payer, return_url=data.return_url))
+
+
+@dataclass
+class Methods:
+    currency: str = ""
+
+
+@query("gateway.payment.methods", permission=COLLECT, audiences=GATEWAY)
+def methods(ctx: Context, data: Methods) -> dict[str, Any]:
+    """How payers can pay now, such as ["mobile_money", "card"]."""
+    return {"methods": transactions.methods(ctx, data.currency)}
 
 
 @dataclass
@@ -97,4 +114,4 @@ def listing(ctx: Context, data: Page) -> dict[str, Any]:
                    lambda t: _answer(transactions.view(ctx, t)))
 
 
-OPERATIONS = [collect, pay_out, refund, show, check, listing]
+OPERATIONS = [collect, methods, pay_out, refund, show, check, listing]

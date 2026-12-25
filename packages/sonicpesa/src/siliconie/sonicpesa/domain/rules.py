@@ -44,6 +44,18 @@ def body(**values: Any) -> dict[str, Any]:
     return {k: v for k, v in values.items() if v not in (None, "")}
 
 
+def payer(values: Any) -> dict[str, str]:
+    """What a card checkout may need about the payer, passed on as given."""
+    keys = ("name", "email", "phone", "address", "city", "region", "postcode", "country")
+    return {k: str(values[k])[:200] for k in keys if isinstance(values, dict) and values.get(k)}
+
+
+def page(url: Any) -> str:
+    """SonicPesa's checkout page, if it gave one: only an https address is passed on to the payer."""
+    text = str(url or "").strip()
+    return text if text.startswith("https://") and len(text) <= 1000 else ""
+
+
 def data(answer: Any) -> dict[str, Any]:
     """The ``data`` of an answer, or nothing."""
     if isinstance(answer, dict) and isinstance(answer.get("data"), dict):

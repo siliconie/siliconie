@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from siliconie.kernel import Incoming, plugin
-from siliconie.payments.interface.providers import (MOBILE_MONEY, Charge, Check, Declined, NotSetUp, Outcome,
+from siliconie.payments.interface.providers import (CARD, MOBILE_MONEY, Charge, Check, Declined, NotSetUp, Outcome,
                                                     Payout, Provider, Refund, Started)
 
 from ..application import callbacks
@@ -28,8 +28,10 @@ def _started(status: int, answer: Any, what: str) -> Started:
         state = rules.status(answer)
         if state == rules.FAILED:
             raise Declined(str(rules.data(answer).get("detail") or f"SonicPesa could not make the {what}."))
-        return Started(provider_ref=str(rules.data(answer).get("reference") or ""),
-                       status=rules.SUCCEEDED if state == rules.SUCCEEDED else "sent")
+        found = rules.data(answer)
+        return Started(provider_ref=str(found.get("reference") or ""),
+                       status=rules.SUCCEEDED if state == rules.SUCCEEDED else "sent",
+                       next_url=rules.page(found.get("next_url")))
     if status in (401, 403):
         raise NotSetUp()
     if 400 <= status < 500:
@@ -40,7 +42,7 @@ def _started(status: int, answer: Any, what: str) -> Started:
 @plugin("sonicpesa")
 class SonicPesa(Provider):
     label = "SonicPesa"
-    methods = (MOBILE_MONEY,)
+    methods = (MOBILE_MONEY, CARD)  # a card: SonicPesa's checkout page, which the payer is sent to
     payout_methods = (MOBILE_MONEY,)
     currencies = ("TZS",)
     payouts = True
@@ -58,9 +60,16 @@ class SonicPesa(Provider):
 
     def collect(self, ctx: Any, charge: Charge) -> Started:
         account = self._account(ctx)
-        payload = rules.body(reference=charge.id, amount=rules.amount(charge.amount), phone=charge.account,
-                             network=charge.network, currency=charge.currency,
-                             description=charge.description[:100])
+        if charge.method == CARD:
+            email = charge.account if "@" in charge.account else ""
+            payload = rules.body(reference=charge.id, amount=rules.amount(charge.amount), method="card", email=email,
+                                 phone="" if email else charge.account, currency=charge.currency,
+                                 description=charge.description[:100], payer=rules.payer(charge.payer),
+                                 return_url=charge.return_url)
+        else:
+            payload = rules.body(reference=charge.id, amount=rules.amount(charge.amount), phone=charge.account,
+                                 network=charge.network, currency=charge.currency,
+                                 description=charge.description[:100])
         return _started(*client.call(account, rules.COLLECT, payload, charge.id), "payment")
 
     def pay_out(self, ctx: Any, payout: Payout) -> Started:

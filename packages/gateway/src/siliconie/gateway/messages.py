@@ -13,6 +13,8 @@ MESSAGES = {
 
 FIELD_MESSAGES = {
     "invalid_reference": _("A reference is up to 100 letters, digits, dots, colons or dashes."),
+    "invalid_gateway_method": _("Choose mobile_money or card."),
+    "invalid_return_url": _("Give an https address to come back to."),
     "unknown_gateway_permission": _("Choose among gateway.read, gateway.collect, gateway.pay_out and gateway.refund."),
     "invalid_callback_url": _("Give an https address."),
 }

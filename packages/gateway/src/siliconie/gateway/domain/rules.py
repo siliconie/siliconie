@@ -31,6 +31,25 @@ def callback_url(value: str, *, allow_http: bool = False) -> str:
     return url
 
 
+def return_url(value: str) -> str:
+    """Where a card checkout sends the payer back: an https address of the client's, or nothing."""
+    url = (value or "").strip()
+    if not url:
+        return ""
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname or len(url) > 500:
+        raise Rejected("return_url", "invalid_return_url")
+    return url
+
+
+def method(value: str) -> str:
+    """How the payer pays: mobile money (the default) or a card."""
+    chosen = (value or "mobile_money").strip().lower()
+    if chosen not in ("mobile_money", "card"):
+        raise Rejected("method", "invalid_gateway_method")
+    return chosen
+
+
 def signature(secret: str, timestamp: int, body: bytes) -> str:
     """``t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">``. The client recomputes it with the same secret,
     and refuses an old timestamp."""
