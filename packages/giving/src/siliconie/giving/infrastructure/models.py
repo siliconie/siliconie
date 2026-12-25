@@ -37,6 +37,7 @@ class Gift(models.Model):
     status = models.CharField(max_length=10, db_index=True)
     receipt_number = models.CharField(max_length=30, blank=True, default="")
     payment_id = models.UUIDField(null=True, blank=True)
+    sheet_id = models.UUIDField(null=True, blank=True, db_index=True)
     recorded_by = models.UUIDField(null=True, blank=True)
     recorded_at = models.DateTimeField(null=True, blank=True)
     voided_by = models.UUIDField(null=True, blank=True)

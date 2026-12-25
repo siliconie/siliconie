@@ -180,3 +180,26 @@ def totals(ctx: Context, since: date | None, until: date | None) -> dict[str, An
 
 def is_member(ctx: Context) -> bool:
     return containers.is_member(ctx.actor.id, ctx.container.id, through_ancestors=True)
+
+
+def post_count(ctx: Context, sheet: dict[str, Any], lines: list[dict[str, Any]]) -> None:
+    """A signed-off cash count sheet: one anonymous gift for each line, to its fund."""
+    sheet_id = as_uuid(sheet["id"], "sheet")
+    for x in lines:
+        f = fund(ctx, x["target_id"])
+        method = x["method"] if x["method"] in e.METHODS else "other"
+        g = e.Gift(id=new_id(), container_id=ctx.container.id, fund_id=f.id, amount=Decimal(str(x["amount"])),
+                   currency=str(sheet.get("currency") or _currency(ctx)), given_on=sheet["counted_on"],
+                   method=method, anonymous=True, reference=str(sheet["number"]),
+                   note=str(x.get("label") or "")[:500], status=e.PENDING, sheet_id=sheet_id,
+                   recorded_by=ctx.actor.id, created_at=now())
+        if g.amount <= 0:
+            continue
+        store().gifts.add(g)
+        _record(ctx, g)
+
+
+def unpost_count(ctx: Context, sheet: dict[str, Any]) -> None:
+    """A signed-off sheet was voided: its gifts are voided too."""
+    for g in store().gifts.of(ctx.container.id, sheet=as_uuid(sheet["id"], "sheet"), status=e.RECORDED):
+        void(ctx, g.id, f"Count sheet {sheet['number']} was voided")

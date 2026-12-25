@@ -54,13 +54,14 @@ class Funds(_Rows):
 
 class Gifts(_Rows):
     def of(self, place: UUID, *, since: date | None = None, until: date | None = None, fund: UUID | None = None,
-           person: UUID | None = None, status: str = "", pledge: UUID | None = None) -> list[e.Gift]:
+           person: UUID | None = None, status: str = "", pledge: UUID | None = None,
+           sheet: UUID | None = None) -> list[e.Gift]:
         rows = m.Gift.objects.filter(container_id=place)
         if since is not None:
             rows = rows.filter(given_on__gte=since)
         if until is not None:
             rows = rows.filter(given_on__lte=until)
-        for name, value in (("fund_id", fund), ("person_id", person), ("pledge_id", pledge)):
+        for name, value in (("fund_id", fund), ("person_id", person), ("pledge_id", pledge), ("sheet_id", sheet)):
             if value is not None:
                 rows = rows.filter(**{name: value})
         if status:

@@ -21,7 +21,7 @@ def gift(g: e.Gift, *, treasury: bool = False) -> dict[str, Any]:
            "receipt_number": g.receipt_number, "pledge": g.pledge_id, "anonymous": g.anonymous}
     if treasury:
         out.update({"person": g.person_id, "donor_name": g.donor_name, "reference": g.reference, "note": g.note,
-                    "payment": g.payment_id, "recorded_by": g.recorded_by, "recorded_at": g.recorded_at,
+                    "payment": g.payment_id, "sheet": g.sheet_id, "recorded_by": g.recorded_by, "recorded_at": g.recorded_at,
                     "voided_by": g.voided_by, "voided_at": g.voided_at, "void_reason": g.void_reason})
     return out
 

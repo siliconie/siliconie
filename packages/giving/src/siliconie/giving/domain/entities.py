@@ -57,6 +57,7 @@ class Gift:
     status: str = RECORDED
     receipt_number: str = ""
     payment_id: UUID | None = None
+    sheet_id: UUID | None = None  # the cash count sheet it was posted from
     recorded_by: UUID | None = None
     recorded_at: datetime | None = None
     voided_by: UUID | None = None
