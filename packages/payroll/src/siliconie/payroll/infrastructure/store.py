@@ -66,6 +66,9 @@ class Runs(_Rows):
 
 
 class Payslips(_Rows):
+    def locked(self, key: UUID) -> e.Payslip | None:
+        return self.out(m.Payslip.objects.select_for_update().filter(id=key).first())
+
     def of_run(self, run: UUID) -> list[e.Payslip]:
         return self.all(m.Payslip.objects.filter(run_id=run).order_by("id"))
 
@@ -87,6 +90,20 @@ class Payslips(_Rows):
                     .values_list("id", flat=True))
 
 
+class PayTos(_Rows):
+    def find(self, place: UUID, person: UUID) -> e.PayTo | None:
+        return self.out(m.PayTo.objects.filter(container_id=place, person_id=person).first())
+
+    def of(self, place: UUID) -> list[e.PayTo]:
+        return self.all(m.PayTo.objects.filter(container_id=place).order_by("id"))
+
+    def everywhere(self, person: UUID) -> list[e.PayTo]:
+        return self.all(m.PayTo.objects.filter(person_id=person).order_by("id"))
+
+    def remove_all(self, person: UUID) -> int:
+        return m.PayTo.objects.filter(person_id=person).delete()[0]
+
+
 @plugin("django", default=True)
 class DjangoStore(Store):
     label = "Django"
@@ -95,3 +112,4 @@ class DjangoStore(Store):
         self.deductions = Deductions(m.Deduction, e.Deduction)
         self.runs = Runs(m.Run, e.Run)
         self.payslips = Payslips(m.Payslip, e.Payslip)
+        self.pay_to = PayTos(m.PayTo, e.PayTo)

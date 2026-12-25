@@ -9,7 +9,7 @@ from uuid import UUID
 
 from siliconie.kernel import Context, Page, command, page_of, query
 
-from ..application import running
+from ..application import payouts, running
 from ..application.ports import refusals, store
 
 from . import shapes
@@ -148,6 +148,63 @@ def run_pay(ctx: Context, data: Pay) -> dict[str, Any]:
         return shapes.run(running.pay(ctx, data.id, data.reference, data.paid_on))
 
 
+@command("payroll.run.pay_out", permission=APPROVE, audiences=MANAGE)
+def run_pay_out(ctx: Context, data: One) -> dict[str, Any]:
+    """Send every payslip's net pay through payments, with whichever provider the place's rules choose for payroll.
+    Someone other than whoever approved the run sends it. People with nowhere to be paid are listed."""
+    with refusals():
+        r, told = payouts.pay_out(ctx, data.id)
+    return {**shapes.run(r), "payouts": told,
+            "payslips": [shapes.payslip(p) for p in store().payslips.of_run(r.id)]}
+
+
+@command("payroll.payslip.pay_out", permission=APPROVE, audiences=MANAGE)
+def payslip_pay_out(ctx: Context, data: One) -> dict[str, Any]:
+    """Send one payslip's pay again, after it failed."""
+    with refusals():
+        return shapes.payslip(payouts.pay_slip_out(ctx, data.id))
+
+
+@dataclass
+class ByHand:
+    id: UUID
+    reference: str  # the bank or mobile money reference
+
+
+@command("payroll.payslip.paid_by_hand", permission=APPROVE, audiences=MANAGE)
+def payslip_paid_by_hand(ctx: Context, data: ByHand) -> dict[str, Any]:
+    """Record that one payslip's pay went out another way."""
+    with refusals():
+        return shapes.payslip(payouts.by_hand(ctx, data.id, data.reference))
+
+
+@dataclass
+class Nothing:
+    pass
+
+
+@query("payroll.pay_to.list", permission=READ, audiences=MANAGE)
+def pay_to_list(ctx: Context, data: Nothing) -> dict[str, Any]:
+    """Where each person's pay goes here."""
+    return {"items": [shapes.pay_to(x) for x in store().pay_to.of(ctx.container.id)]}
+
+
+@dataclass
+class PayToSet:
+    person: UUID
+    account: str  # the mobile money number or bank account
+    method: str = "mobile_money"  # mobile_money or bank
+    network: str = ""  # such as vodacom, or the bank's name
+    name: str = ""  # the name on the account
+
+
+@command("payroll.pay_to.set", permission=RUN, audiences=MANAGE)
+def pay_to_set(ctx: Context, data: PayToSet) -> dict[str, Any]:
+    with refusals():
+        return shapes.pay_to(payouts.set_pay_to(ctx, data.person, {
+            "method": data.method, "account": data.account, "network": data.network, "name": data.name}))
+
+
 @command("payroll.run.cancel", permission=RUN, audiences=MANAGE)
 def run_cancel(ctx: Context, data: One) -> dict[str, Any]:
     with refusals():
@@ -155,4 +212,5 @@ def run_cancel(ctx: Context, data: One) -> dict[str, Any]:
 
 
 OPERATIONS = [deduction_list, deduction_create, deduction_update, deduction_template, run_list, run_show,
-              run_create, run_recalculate, run_approve, run_reopen, run_pay, run_cancel]
+              run_create, run_recalculate, run_approve, run_reopen, run_pay, run_pay_out, payslip_pay_out,
+              payslip_paid_by_hand, pay_to_list, pay_to_set, run_cancel]

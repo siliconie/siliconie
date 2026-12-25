@@ -62,6 +62,25 @@ class Payslip(models.Model):
     employer = models.DecimalField(max_digits=16, decimal_places=2, default=0)
     net = models.DecimalField(max_digits=16, decimal_places=2, default=0)
     left_out = models.JSONField(default=list)
+    payout = models.CharField(max_length=10, blank=True, default="")
+    payment_id = models.UUIDField(null=True, blank=True)
+    payout_reference = models.CharField(max_length=200, blank=True, default="")
 
     class Meta:
         db_table = "payroll_payslip"
+
+
+class PayTo(models.Model):
+    id = models.UUIDField(primary_key=True, default=new_id, editable=False)
+    container_id = models.UUIDField(db_index=True)
+    person_id = models.UUIDField(db_index=True)
+    method = models.CharField(max_length=20)
+    account = models.CharField(max_length=100)
+    network = models.CharField(max_length=40, blank=True, default="")
+    name = models.CharField(max_length=120, blank=True, default="")
+    updated_by = models.UUIDField(null=True, blank=True)
+    updated_at = models.DateTimeField(null=True)
+
+    class Meta:
+        db_table = "payroll_pay_to"
+        constraints = [models.UniqueConstraint(fields=["container_id", "person_id"], name="payroll_pay_to_once")]

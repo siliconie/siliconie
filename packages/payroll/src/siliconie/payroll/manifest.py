@@ -6,7 +6,7 @@ from siliconie.kernel import CONTAINER, Bool, Integration, Manifest, PersonalDat
 from . import __version__
 from .application import personal
 from .application.events import EVENTS
-from .application.ports import Store
+from .application.ports import Payouts, Store
 from .infrastructure.store import DjangoStore
 from .interface import manage, member
 from .messages import FIELD_MESSAGES, MESSAGES
@@ -27,12 +27,13 @@ manifest = Manifest(
     version=__version__,
     requires={"kernel": ">=0.3.6,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.8,<0.2",
               "employment": ">=0.1,<0.2", "compensation": ">=0.1.1,<0.2"},
-    integrations=[Integration("notifications", "siliconie.payroll.infrastructure.notices", ">=0.1,<0.2")],
+    integrations=[Integration("notifications", "siliconie.payroll.infrastructure.notices", ">=0.1,<0.2"),
+                  Integration("payments", "siliconie.payroll.infrastructure.paying", ">=0.1.17,<0.2")],
     commands=[*manage.OPERATIONS, *member.OPERATIONS],
     permissions=[*manage.PERMISSIONS, *member.PERMISSIONS],
     settings=settings,
     events=EVENTS,
-    contracts=[Store],
+    contracts=[Store, Payouts],
     plugins=[DjangoStore],
     roles=[
         Role("owner", "manage", manage.PERMISSIONS, label="Owner"),
@@ -40,11 +41,11 @@ manifest = Manifest(
         Role("everyone", "member", member.PERMISSIONS, label="Everyone signed in"),
     ],
     personal_data=[PersonalData("payroll.payslips", personal.export, personal.erase,
-                                description="Payslips: what a person was paid and what came off")],
+                                description="Payslips, and where a person's pay goes")],
     messages=MESSAGES,
     field_messages=FIELD_MESSAGES,
     permission_labels={manage.READ: _("See pay runs and payslips"),
                        manage.RUN: _("Prepare pay runs and set deductions"),
-                       manage.APPROVE: _("Approve pay runs and record that they were paid"),
+                       manage.APPROVE: _("Approve pay runs and pay them out"),
                        member.OWN: _("See your own payslips")},
 )

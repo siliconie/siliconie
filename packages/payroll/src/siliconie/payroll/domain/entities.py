@@ -16,6 +16,9 @@ RUN_STATUSES = (DRAFT, APPROVED, PAID, CANCELLED)
 EARNING, DEDUCTION, EMPLOYER = "earning", "deduction", "employer"
 CENT = Decimal("0.01")
 MOST_DAYS = 31
+SENT, PAID_OUT, FAILED, BY_HAND = "sent", "paid", "failed", "by_hand"  # a payslip's payout, through payments
+MOBILE_MONEY, BANK = "mobile_money", "bank"
+PAY_TO_METHODS = (MOBILE_MONEY, BANK)
 
 
 @dataclass
@@ -76,3 +79,21 @@ class Payslip:
     employer: Decimal = Decimal("0.00")
     net: Decimal = Decimal("0.00")
     left_out: list[str] = field(default_factory=list)  # what could not be counted, such as pay in another currency
+    payout: str = ""  # how the net pay went out: sent, paid, failed or by_hand; empty: not yet
+    payment_id: UUID | None = None
+    payout_reference: str = ""
+
+
+@dataclass
+class PayTo:
+    """Where a person's pay goes at a place: a mobile money number or a bank account."""
+
+    id: UUID
+    container_id: UUID
+    person_id: UUID
+    method: str = MOBILE_MONEY
+    account: str = ""
+    network: str = ""  # such as vodacom or airtel, or the bank's name
+    name: str = ""  # the name on the account
+    updated_by: UUID | None = None
+    updated_at: datetime | None = None

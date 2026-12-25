@@ -23,4 +23,10 @@ def run(r: e.Run) -> dict[str, Any]:
 def payslip(p: e.Payslip) -> dict[str, Any]:
     return {"id": str(p.id), "run": str(p.run_id), "place": str(p.container_id), "person": str(p.person_id),
             "currency": p.currency, "lines": p.lines, "gross": p.gross, "taxable": p.taxable,
-            "deductions": p.deductions, "employer": p.employer, "net": p.net, "left_out": p.left_out}
+            "deductions": p.deductions, "employer": p.employer, "net": p.net, "left_out": p.left_out,
+            "payout": p.payout, "payout_reference": p.payout_reference}
+
+
+def pay_to(x: e.PayTo) -> dict[str, Any]:
+    return {"person": str(x.person_id), "method": x.method, "account": x.account, "network": x.network,
+            "name": x.name, "updated_at": x.updated_at}

@@ -177,10 +177,16 @@ def approve(ctx: Context, key: Any) -> e.Run:
     return r
 
 
+def _started(r: e.Run) -> bool:
+    return any(s.payout for s in store().payslips.of_run(r.id))
+
+
 def reopen(ctx: Context, key: Any) -> e.Run:
     r = run(ctx, key, lock=True)
     if r.status != e.APPROVED:
         raise Refused(f"run_{r.status}")
+    if _started(r):
+        raise Refused("payouts_started")
     r.status, r.approved_by, r.approved_at = e.DRAFT, None, None
     store().runs.save(r)
     ctx.changed("payroll.run", resource=r.id)
@@ -192,6 +198,8 @@ def pay(ctx: Context, key: Any, reference: str, paid_on: date | None) -> e.Run:
     r = run(ctx, key, lock=True)
     if r.status != e.APPROVED:
         raise Refused(f"run_{r.status}")
+    if _started(r):
+        raise Refused("payouts_started")
     reference = str(reference or "").strip()
     if not reference:
         raise Rejected("reference", "required")
@@ -206,6 +214,8 @@ def cancel(ctx: Context, key: Any) -> e.Run:
     r = run(ctx, key, lock=True)
     if r.status not in (e.DRAFT, e.APPROVED):
         raise Refused(f"run_{r.status}")
+    if _started(r):
+        raise Refused("payouts_started")
     r.status = e.CANCELLED
     store().runs.save(r)
     ctx.changed("payroll.run", resource=r.id)

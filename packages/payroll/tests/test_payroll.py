@@ -136,3 +136,97 @@ class Runs(PayrollTestCase):
     def test_staff_who_are_not_owners_cannot_run_payroll(self):
         with self.assertRaises(Forbidden):
             self.call("payroll.run.list", {}, self.juma, self.shop)
+
+
+from contextlib import ExitStack  # noqa: E402
+
+from siliconie.kernel import plugin, registry  # noqa: E402
+from siliconie.kernel.isolation import system_context  # noqa: E402
+from siliconie.payments.interface.providers import Outcome, Provider, Started  # noqa: E402
+
+
+@plugin("payday")
+class Payday(Provider):
+    """Sends mobile money; each number answers as it is told."""
+
+    label = "Payday"
+    methods = ("mobile_money",)
+    currencies = ("TZS",)
+    payouts = True
+
+    def __init__(self):
+        self.answers, self.sent = {}, []
+
+    def ready(self, ctx):
+        return True
+
+    def collect(self, ctx, charge):
+        return Started(provider_ref="c", status="sent")
+
+    def pay_out(self, ctx, payout):
+        self.sent.append(payout)
+        return Started(provider_ref=f"p-{len(self.sent)}", status=self.answers.get(payout.account, "succeeded"))
+
+
+class Payouts(Runs):
+    def setUp(self):
+        super().setUp()
+        self.payday = Payday()
+        stack = ExitStack()
+        stack.enter_context(registry.use("payments.provider", self.payday))
+        self.addCleanup(stack.close)
+
+    def approved(self):
+        made = self.new_run()
+        self.act("run.approve", {"id": made["id"]}, self.rehema)
+        return made
+
+    def test_pay_goes_out_through_payments_and_the_run_is_paid_when_all_is(self):
+        self.act("pay_to.set", {"person": str(self.juma.id), "account": "0754000111", "name": "Juma"})
+        self.call("payroll.mine.pay_to.set", {"account": "0754000222"}, self.neema, self.shop, audience="member")
+        self.assertEqual(self.call("payroll.mine.pay_to", {}, self.neema, self.shop,
+                                   audience="member")["pay_to"]["account"], "0754000222")
+        self.payday.answers["0754000222"] = "sent"
+        made = self.approved()
+        with self.assertRaises(Conflict) as own:
+            self.act("run.pay_out", {"id": made["id"]}, self.rehema)
+        self.assertEqual(own.exception.code, "approved_it_yourself")
+        out = self.act("run.pay_out", {"id": made["id"]})
+        self.assertEqual((out["payouts"]["paid"], out["payouts"]["sent"], out["status"]), (1, 1, "approved"))
+        self.assertEqual(sorted(str(p.amount) for p in self.payday.sent), ["225000.00", "516000.00"])
+        with self.assertRaises(Conflict):
+            self.act("run.cancel", {"id": made["id"]})
+        neema = next(s for s in out["payslips"] if s["person"] == str(self.neema.id))
+        from siliconie.payroll.infrastructure import models as pm
+        from siliconie.payments.application import payments as pay
+
+        payment = pm.Payslip.objects.get(id=neema["id"]).payment_id
+        with system_context(self.id_of(self.shop)) as there:
+            pay.settle(there, payment, Outcome(succeeded=True, id=payment.hex))
+        self.settle()
+        self.assertEqual(self.act("run.show", {"id": made["id"]})["status"], "paid")
+
+    def test_a_failed_or_missing_payout_is_sent_again_or_paid_by_hand(self):
+        self.act("pay_to.set", {"person": str(self.juma.id), "account": "0754000111"})
+        self.payday.answers["0754000111"] = "failed"
+        made = self.approved()
+        out = self.act("run.pay_out", {"id": made["id"]})
+        self.assertEqual((out["payouts"]["failed"], out["payouts"]["no_pay_to"]), (1, [str(self.neema.id)]))
+        slips = {s["person"]: s["id"] for s in out["payslips"]}
+        with self.assertRaises(Conflict) as none:
+            self.act("payslip.pay_out", {"id": slips[str(self.neema.id)]})
+        self.assertEqual(none.exception.code, "no_pay_to")
+        self.payday.answers["0754000111"] = "succeeded"
+        self.assertEqual(self.act("payslip.pay_out", {"id": slips[str(self.juma.id)]})["payout"], "paid")
+        with self.assertRaises(Conflict):
+            self.act("payslip.pay_out", {"id": slips[str(self.juma.id)]})
+        slip = self.act("payslip.paid_by_hand", {"id": slips[str(self.neema.id)], "reference": "CRDB-1"})
+        self.assertEqual((slip["payout"], slip["payout_reference"]), ("by_hand", "CRDB-1"))
+        self.assertEqual(self.act("run.show", {"id": made["id"]})["status"], "paid")
+
+    def test_only_staff_are_paid_and_only_staff_say_where(self):
+        with self.assertRaises(Invalid):
+            self.act("pay_to.set", {"person": str(self.rehema.id), "account": "0754000333"})
+        with self.assertRaises(NotFound):
+            self.call("payroll.mine.pay_to.set", {"account": "0754000333"}, self.rehema, self.shop,
+                      audience="member")

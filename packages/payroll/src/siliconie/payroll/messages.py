@@ -12,6 +12,12 @@ MESSAGES = {
     "run_cancelled": _("That pay run was cancelled."),
     "prepared_it_yourself": _("Someone other than whoever prepared it approves a pay run."),
     "own_pay_in_run": _("Nobody approves a pay run with their own pay in it."),
+    "approved_it_yourself": _("Someone other than whoever approved it sends a pay run's pay."),
+    "payouts_unavailable": _("Paying out isn't available here. Record the payment by hand."),
+    "payouts_started": _("Pay has started going out for that run."),
+    "payslip_already_paid": _("That payslip's pay has gone out or is on its way."),
+    "no_pay_to": _("Say where this person's pay goes first."),
+    "not_on_the_staff_here": _("You are not on the staff here."),
 }
 
 FIELD_MESSAGES = {
@@ -27,4 +33,5 @@ FIELD_MESSAGES = {
     "paid_before_period": _("It is paid before the period starts."),
     "invalid_currency": _("A currency is a three-letter code, such as TZS."),
     "not_on_the_staff": _("Everyone in a pay run is on the staff here."),
+    "invalid_pay_to_method": _("Choose mobile_money or bank."),
 }
