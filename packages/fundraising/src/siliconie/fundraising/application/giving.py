@@ -99,8 +99,33 @@ def received(ctx: Context, gift_id: UUID) -> None:
         return
     g.status, g.received_at = e.RECEIVED, now()
     store().gifts.save(g)
+    c = store().campaigns.get(g.campaign_id)
+    if c is not None and c.status == e.CANCELLED:  # it arrived after the campaign was called off: give it back
+        give_back(ctx, g.id)
+        _recount(ctx, g.campaign_id)
+        return
     _recount(ctx, g.campaign_id)
     ctx.emit(Received(gift=g.id, campaign=g.campaign_id, container=g.container_id, person=g.person_id))
+
+
+def recount(ctx: Context, campaign_id: UUID) -> None:
+    _recount(ctx, campaign_id)
+
+
+def give_back(ctx: Context, gift_id: UUID) -> bool:
+    """Refund an online gift through the checkout, for a campaign called off. False when it can't be."""
+    g = store().gifts.locked(gift_id)
+    if g is None or g.status != e.RECEIVED or g.way != e.ONLINE or g.payment_id is None:
+        return False
+    how = checkout()
+    try:
+        done = bool(how and how.refund(ctx, g.payment_id))
+    except Exception:  # noqa: BLE001 - a provider that can't refund leaves the gift for staff
+        done = False
+    if done:
+        g.status = e.REFUNDED
+        store().gifts.save(g)
+    return done
 
 
 def failed(ctx: Context, gift_id: UUID) -> None:

@@ -40,4 +40,14 @@ class Closed:
     container: UUID
 
 
-EVENTS = [Received, GoalReached, Posted, Spent, Closed]
+
+@event("fundraising.cancelled")
+class Cancelled:
+    """A campaign was called off; ``givers`` gave to it and get their gifts back."""
+
+    campaign: UUID
+    container: UUID
+    givers: list[UUID]
+
+
+EVENTS = [Received, GoalReached, Posted, Spent, Closed, Cancelled]

@@ -2,6 +2,8 @@
 end date or by hand."""
 from __future__ import annotations
 
+from decimal import Decimal
+
 from datetime import timedelta
 from typing import Any
 
@@ -10,7 +12,8 @@ from siliconie.kernel import Context, jobs, new_id
 from ..domain import entities as e
 from ..domain import rules
 from ..domain.errors import Refused, Rejected
-from .events import Closed, Posted, Spent
+from . import giving
+from .events import Closed, Posted, Spent, Cancelled
 from .ports import as_uuid, now, store
 
 CLOSE_DUE = "fundraising.campaign.close_due"
@@ -121,18 +124,52 @@ def close_due(ctx: Context, campaign_id: Any, ends_at: str) -> str:
     return "closed"
 
 
-def cancel(ctx: Context, campaign_id: Any, reason: Any) -> e.Campaign:
-    """Call off a draft, or a live campaign nobody has given to yet. Once money came in, close it instead."""
+def _gifts(campaign_id: UUID, statuses: list[str]) -> list[e.Gift]:
+    out: list[e.Gift] = []
+    after = None
+    while True:
+        found = store().gifts.page(campaign_id, after, 500, statuses=statuses)
+        out.extend(found)
+        if len(found) < 500:
+            return out
+        after = str(found[-1].id)
+
+
+def cancel(ctx: Context, campaign_id: Any, reason: Any, *, refund: bool = False) -> tuple[e.Campaign, dict[str, Any]]:
+    """Call off a draft or a live campaign. Once money came in, it is called off only with ``refund``: gifts paid
+    online go back through the checkout now, gifts still coming in go back when they arrive, and gifts recorded by
+    hand are listed for staff to give back the way they came (then marked with ``fundraising.gift.refund``)."""
     c = get(ctx, campaign_id, lock=True)
     if c.status not in (e.DRAFT, e.LIVE):
         raise Refused(f"campaign_{c.status}")
-    if c.givers or store().gifts.page(c.id, None, 1, statuses=[e.PENDING]):
+    pending = store().gifts.page(c.id, None, 1, statuses=[e.PENDING])
+    if (c.givers or pending) and not refund:
         raise Refused("campaign_has_gifts")
     c.reason = rules.text(reason, "reason", 500, needed=True)
     c.status, c.closed_at = e.CANCELLED, now()
     store().campaigns.save(c)
+    report: dict[str, Any] = {"refunded": 0, "refunded_amount": "0.00", "by_hand": [], "not_refunded": []}
+    total = Decimal("0.00")
+    givers: list[UUID] = []
+    for g in _gifts(c.id, [e.RECEIVED]):
+        if g.person_id is not None:
+            givers.append(g.person_id)
+        if g.way != e.ONLINE:
+            report["by_hand"].append({"gift": g.id, "name": g.name, "amount": str(g.amount), "way": g.way,
+                                      "reference": g.reference})
+            continue
+        if giving.give_back(ctx, g.id):
+            report["refunded"] += 1
+            total += g.amount
+        else:
+            report["not_refunded"].append({"gift": g.id, "name": g.name, "amount": str(g.amount)})
+    report["refunded_amount"] = str(total.quantize(Decimal("0.01")))
+    report["still_coming"] = len(_gifts(c.id, [e.PENDING]))
+    giving.recount(ctx, c.id)
+    if givers:
+        ctx.emit(Cancelled(campaign=c.id, container=c.container_id, givers=list(dict.fromkeys(givers))))
     ctx.changed("fundraising.campaign", resource=c.id)
-    return c
+    return store().campaigns.get(c.id), report
 
 
 def post(ctx: Context, campaign_id: Any, title: Any, body: Any) -> e.Update:

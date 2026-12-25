@@ -108,13 +108,16 @@ def campaign_close(ctx: Context, data: One) -> dict[str, Any]:
 class Cancel:
     id: UUID
     reason: str
+    refund: bool = False  # needed once anyone has given: their gifts are given back
 
 
 @command("fundraising.campaign.cancel", permission=WRITE, audiences=MANAGE)
 def campaign_cancel(ctx: Context, data: Cancel) -> dict[str, Any]:
-    """Call off a campaign nobody has given to yet."""
+    """Call off a campaign. Once anyone has given, say ``refund``: online gifts go back now, gifts still coming in
+    go back when they arrive, and gifts recorded by hand are listed to give back the way they came."""
     with refusals():
-        return shapes.campaign(campaigns.cancel(ctx, data.id, data.reason), staff=True)
+        c, report = campaigns.cancel(ctx, data.id, data.reason, refund=data.refund)
+        return {**shapes.campaign(c, staff=True), "refunds": report}
 
 
 @dataclass

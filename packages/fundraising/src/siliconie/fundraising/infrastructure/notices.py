@@ -65,5 +65,14 @@ def reached(ctx: Context, event: Any) -> None:
               f"/fundraising/{c.id}")
 
 
+
+@on("fundraising.cancelled")
+def cancelled(ctx: Context, event: Any) -> None:
+    c = store().campaigns.get(event.campaign)
+    if c is not None:
+        _tell(c.container_id, list(event.givers), _("%(title)s was called off") % {"title": c.title},
+              f"/fundraising/{c.id}", _("Your gift is being given back. %(reason)s") % {"reason": c.reason})
+
+
 PLUGINS: list[Any] = []
-LISTENERS = [received, posted, spent, closed, reached]
+LISTENERS = [received, posted, spent, closed, reached, cancelled]

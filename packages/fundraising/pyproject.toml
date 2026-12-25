@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-fundraising"
-version = "0.1.0"
+version = "0.1.1"
 description = "Fundraising campaigns with a goal, gifts online or by hand, a donor wall, updates and milestones."
 readme = "README.md"
 license = "Apache-2.0"

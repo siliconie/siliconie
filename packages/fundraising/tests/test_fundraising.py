@@ -146,3 +146,59 @@ class CampaignTests(FundraisingTestCase):
         self.assertEqual(self.manage("campaign.show", {"id": c["id"]})["wall"][0], {
             "name": "", "message": "", "amount": None,
             "at": self.manage("campaign.show", {"id": c["id"]})["wall"][0]["at"]})
+
+
+@plugin("givesback")
+class GivesBack(Till):
+    label = "Gives back"
+    refunds = True
+
+    def refund(self, ctx, refund):
+        return Started(provider_ref=f"r-{str(refund.id)[:8]}", status="succeeded")
+
+    def check(self, ctx, payment):
+        from siliconie.payments.interface.providers import Outcome
+        return Outcome(succeeded=True, id=payment.id)
+
+
+class CallingOff(CampaignTests):
+    def setUp(self):
+        super().setUp()
+        self.till = GivesBack()  # the same tests, with a provider that can give money back
+        stack = ExitStack()
+        stack.enter_context(registry.use("payments.provider", self.till))
+        self.addCleanup(stack.close)
+
+    def test_a_campaign_with_gifts_is_called_off_only_by_giving_them_back(self):
+        c = self.live()
+        online = self.give(c, "20000")
+        cash = self.manage("gift.record", {"campaign": c["id"], "amount": "5000", "way": "cash", "name": "Mzee Juma"})
+        with self.assertRaises(Conflict) as has:
+            self.manage("campaign.cancel", {"id": c["id"], "reason": "The council said no"})
+        self.assertEqual(has.exception.code, "campaign_has_gifts")
+        off = self.manage("campaign.cancel", {"id": c["id"], "reason": "The council said no", "refund": True})
+        self.assertEqual(off["status"], "cancelled")
+        self.assertEqual((off["refunds"]["refunded"], off["refunds"]["refunded_amount"]), (1, "20000.00"))
+        self.assertEqual([g["name"] for g in off["refunds"]["by_hand"]], ["Mzee Juma"])
+        self.assertEqual(off["raised"], "5000.00")  # the cash still counts until it's handed back
+        gifts = {g["id"]: g["status"] for g in self.manage("gift.list", {"campaign": c["id"]})["items"]}
+        self.assertEqual((gifts[online["id"]], gifts[cash["id"]]), ("refunded", "received"))
+        self.manage("gift.refund", {"id": cash["id"]})
+        self.assertEqual(self.manage("campaign.show", {"id": c["id"]})["raised"], "0.00")
+        self.assertTrue(Notification.objects.filter(recipient_id=self.amina.id,
+                                                    title__endswith="was called off").exists())
+
+    def test_a_gift_that_arrives_after_the_call_off_goes_back(self):
+        c = self.live()
+        self.till.answer = "sent"
+        late = self.give(c, "8000")
+        self.manage("campaign.cancel", {"id": c["id"], "reason": "Postponed", "refund": True})
+        gift = m.Gift.objects.get(id=late["id"])
+        from siliconie.kernel.isolation import system_context
+        from siliconie.payments.interface import api as payments
+        with self.captureOnCommitCallbacks(execute=True), system_context(self.church["id"]) as ctx:
+            payments.check(ctx, gift.payment_id)  # the payer confirms after all
+        self.settle()
+        self.assertEqual(m.Gift.objects.get(id=late["id"]).status, "refunded")
+        self.assertFalse(Notification.objects.filter(recipient_id=self.amina.id,
+                                                     title__startswith="Thank you").exists())
