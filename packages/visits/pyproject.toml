@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-visits"
-version = "0.1.0"
+version = "0.1.1"
 description = "A patient's visit: the queue, triage with vital signs, the clinician's notes and ICD-10 diagnoses, discharge."
 readme = "README.md"
 license = "Apache-2.0"
