@@ -4,7 +4,7 @@ from django.utils.translation import gettext_lazy as _
 MESSAGES = {
     "no_such_prescription": _("There is no such prescription here."),
     "no_such_visit": _("There is no such visit here."),
-    "not_your_visit": _("Prescribe at a visit you are seeing."),
+    "not_your_visit": _("Do that at a visit you are seeing."),
     "allergy_on_record": _("A medicine matches an allergy on the patient's record. Change it, or say why to go "
                            "ahead."),
     "prescription_dispensed": _("That prescription has all been handed out."),
