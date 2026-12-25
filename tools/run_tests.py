@@ -75,6 +75,7 @@ PACKAGES = {  # package -> its test settings
     "giving": "testproject.giving_settings",
     "cashcount": "testproject.cashcount_settings",
     "remittances": "testproject.remittances_settings",
+    "groups": "testproject.groups_settings",
     "passes": "testproject.passes_settings",
     "events": "testproject.events_settings",
     "fundraising": "testproject.fundraising_settings",
