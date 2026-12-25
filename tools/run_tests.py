@@ -99,6 +99,7 @@ PACKAGES = {  # package -> its test settings
     "finance": "testproject.finance_settings",
     "gateway": "testproject.gateway_settings",
     "selcom": "testproject.selcom_settings",
+    "sonicpesa": "testproject.sonicpesa_settings",
     "dpo": "testproject.dpo_settings",
     "vodacom": "testproject.vodacom_settings",
     "testpay": "testproject.testpay_settings",
