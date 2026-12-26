@@ -19,7 +19,7 @@ PERMISSIONS = [RECEPTION, TRIAGE, CLINICAL]
 
 @dataclass
 class Start:
-    patient: UUID
+    patient: UUID | None = None  # none: the patient record of whoever made the booking
     kind: str = "outpatient"  # outpatient, emergency, admission or follow_up
     priority: str = "standard"  # emergency, urgent or standard
     complaint: str = ""

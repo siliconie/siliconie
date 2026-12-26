@@ -11,7 +11,7 @@ from ..domain import entities as e
 from ..domain import rules
 from ..domain.errors import Refused, Rejected
 from .events import Closed, Started
-from .ports import as_uuid, now, patients, store
+from .ports import as_uuid, bookings, now, patients, store
 
 
 def get(ctx: Context, key: Any, *, lock: bool = False) -> e.Visit:
@@ -29,9 +29,31 @@ def _open(ctx: Context, key: Any) -> e.Visit:
     return v
 
 
+def _booked(ctx: Context, pid: Any, key: Any) -> tuple[Any, Any]:
+    """The booking a visit starts from, and the patient it is for when none was given."""
+    bid = as_uuid(key, "booking")
+    if bid is None:
+        return pid, None
+    diary = bookings()
+    if diary is None:  # no bookings package: the id is only noted
+        return pid, bid
+    b = diary.booking(ctx.container.id, bid)
+    if b is None:
+        raise Rejected("booking", "unknown_booking")
+    person = b["person"]
+    if pid is None:
+        found = patients().of_person(ctx.container.id, person) if person else []
+        if len(found) != 1:
+            raise Rejected("patient", "patient_needed")
+        pid = found[0]
+    elif person and patients().person_of(ctx.container.id, pid) not in (None, person):
+        raise Rejected("booking", "booking_for_someone_else")
+    return pid, bid
+
+
 def start(ctx: Context, patient: Any, given: dict[str, Any]) -> e.Visit:
     place = ctx.container.id
-    pid = as_uuid(patient, "patient")
+    pid, booked = _booked(ctx, as_uuid(patient, "patient"), given.get("booking"))
     if pid is None or not patients().exists(place, pid):
         raise Refused("no_such_patient")
     if any(x.status in e.OPEN for x in store().visits.of_patient(pid)):
@@ -42,11 +64,13 @@ def start(ctx: Context, patient: Any, given: dict[str, Any]) -> e.Visit:
                 priority=rules.choice(given.get("priority"), "priority", e.PRIORITIES, "invalid_visit_priority",
                                       "standard"),
                 complaint=rules.text(given.get("complaint"), "complaint", 500),
-                booking_id=as_uuid(given.get("booking"), "booking"), arrived_at=at, started_by=ctx.actor.id)
+                booking_id=booked, arrived_at=at, started_by=ctx.actor.id)
     if v.kind == "emergency":
         v.priority = "emergency"
     v.number = f"V-{at.year}-{store().visits.next_number(place, at.year):05d}"
     store().visits.add(v)
+    if booked is not None and (diary := bookings()) is not None:
+        diary.arrive(ctx, booked)  # refuses a booking not confirmed or not today, and nothing is kept
     ctx.emit(Started(visit=v.id, container=place, patient=pid))
     ctx.changed("visits.visit", resource=v.id)
     return v

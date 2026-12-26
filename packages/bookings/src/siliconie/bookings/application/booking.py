@@ -301,6 +301,21 @@ def mark(ctx: Context, key: Any, *, no_show: bool) -> e.Booking:
     return b
 
 
+def arrive(ctx: Context, key: Any) -> e.Booking:
+    """Someone came for their booking, up to half a day early: it is done. Another package calls this when it
+    starts what the booking was for, a clinic visit say."""
+    b = get(ctx, key, lock=True)
+    if b.status != e.CONFIRMED:
+        raise Refused("booking_not_confirmed")
+    if b.starts_at - now() > timedelta(hours=12):
+        raise Refused("booking_not_today")
+    b.status = e.DONE
+    store().bookings.save(b)
+    ctx.emit(Done(booking=b.id, container=b.container_id, person=b.person_id, no_show=False))
+    ctx.changed("bookings.booking", resource=b.id)
+    return b
+
+
 def paid(ctx: Context, key: UUID) -> None:
     b = store().bookings.locked(key)
     if b is None:

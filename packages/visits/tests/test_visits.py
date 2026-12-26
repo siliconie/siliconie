@@ -111,3 +111,47 @@ class Visiting(VisitsTestCase):
             self.call("visits.visit.show", {"id": v["id"]}, other, there)
         with self.assertRaises(NotFound):
             self.call("visits.visit.start", {"patient": self.amina["id"]}, other, there)
+
+    def test_a_visit_starts_from_a_booking_and_the_booking_is_done(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        person = self.person("Amina")
+        self.call("patients.patient.link", {"id": self.amina["id"], "person": str(person.id)}, self.staff["Rehema"],
+                  self.clinic)
+        doctor = self.call("bookings.resource.set", {"name": "Dr Ali", "kind": "person", "hours": [
+            {"day": d, "start": "00:00", "end": "23:59"} for d in range(7)]}, self.boss, self.clinic)
+        consult = self.call("bookings.service.set", {"name": "Consultation", "minutes": 30,
+                                                     "resources": [doctor["id"]]}, self.boss, self.clinic)
+
+        def book(hours, who=person):
+            at = (timezone.now() + timedelta(hours=hours)).replace(minute=0, second=0, microsecond=0)
+            return self.call("bookings.booking.make", {"service": consult["id"], "starts_at": at.isoformat(),
+                                                       "person": str(who.id)}, self.boss, self.clinic)
+
+        booked = book(1)
+        v = self.do("visit.start", {"booking": booked["id"], "complaint": "Cough"}, "Rehema")
+        self.assertEqual((v["patient"], v["booking"]), (self.amina["id"], booked["id"]))
+        shown = self.call("bookings.booking.show", {"id": booked["id"]}, self.boss, self.clinic)
+        self.assertEqual(shown["status"], "done")
+        self.do("visit.call", {"id": v["id"]}, "Dr Ali")
+        self.do("visit.close", {"id": v["id"], "outcome": "left"}, "Dr Ali")
+        later = book(48)
+        with self.assertRaises(Conflict) as far:
+            self.call("visits.visit.start", {"booking": later["id"]}, self.staff["Rehema"], self.clinic)
+        self.assertEqual(far.exception.code, "booking_not_today")
+        self.assertEqual(self.call("visits.history", {"patient": self.amina["id"]}, self.staff["Dr Ali"],
+                                   self.clinic)["items"][0]["id"], v["id"])  # the refused visit was not kept
+        stranger = self.person("Someone")
+        theirs = book(2, stranger)
+        with self.assertRaises(Invalid) as nobody:
+            self.do("visit.start", {"booking": theirs["id"]}, "Rehema")
+        self.assertEqual(nobody.exception.fields, {"patient": "patient_needed"})
+        with self.assertRaises(Invalid) as wrong:
+            self.do("visit.start", {"booking": theirs["id"], "patient": self.amina["id"]}, "Rehema")
+        self.assertEqual(wrong.exception.fields, {"booking": "booking_for_someone_else"})
+        other, there = self.owner("Other")
+        with self.assertRaises(Invalid) as elsewhere:
+            self.call("visits.visit.start", {"booking": theirs["id"]}, other, there)
+        self.assertEqual(elsewhere.exception.fields, {"booking": "unknown_booking"})

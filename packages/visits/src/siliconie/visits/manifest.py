@@ -1,11 +1,11 @@
 """Visits' manifest: the root wiring that brings its four layers together."""
 from django.utils.translation import gettext_lazy as _
 
-from siliconie.kernel import Manifest, Role
+from siliconie.kernel import Integration, Manifest, Role
 
 from . import __version__
 from .application.events import EVENTS
-from .application.ports import Patients, Store
+from .application.ports import Bookings, Patients, Store
 from .infrastructure.store import DjangoStore, FromPatients
 from .interface import manage, member
 from .messages import FIELD_MESSAGES, MESSAGES
@@ -25,7 +25,8 @@ manifest = Manifest(
     commands=[*manage.OPERATIONS, *member.OPERATIONS],
     permissions=[*manage.PERMISSIONS, *member.PERMISSIONS],
     events=EVENTS,
-    contracts=[Store, Patients],
+    integrations=[Integration("bookings", "siliconie.visits.infrastructure.booking", ">=0.1.1,<0.2")],
+    contracts=[Store, Patients, Bookings],
     plugins=[DjangoStore, FromPatients],
     roles=[
         Role("owner", "manage", manage.PERMISSIONS, label="Owner"),

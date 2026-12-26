@@ -21,3 +21,6 @@ seats, a car for hire.
 Staff use `bookings.service.*`, `bookings.resource.*`, `bookings.block.*`, `bookings.slots` and
 `bookings.booking.*`; the **Front desk** role runs the diary without changing the set-up. People use
 `bookings.services`, `bookings.slots.find`, `bookings.book`, `bookings.mine`, `bookings.cancel` and `bookings.move`.
+
+- **For other packages,** `siliconie.bookings.interface.api` gives a booking at a place, and `arrive` marks a
+  confirmed booking done when its person comes, up to half a day early (a clinic visit starts from one this way).

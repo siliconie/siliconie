@@ -80,3 +80,23 @@ class Patients(Contract):
 
 def patients() -> Patients:
     return registry.one("visits.patients")
+
+
+@contract
+class Bookings(Contract):
+    """Appointments, where bookings is installed: a visit can start from one, and the booking is then done."""
+
+    name = "visits.bookings"
+    mode = Mode.ALL
+
+    def booking(self, place: UUID, booking: UUID) -> dict | None:
+        """{"id", "status", "person", "name", "starts_at", "service"}, or None if the place has no such booking."""
+        raise NotImplementedError
+
+    def arrive(self, ctx: Any, booking: UUID) -> None:
+        raise NotImplementedError
+
+
+def bookings() -> Bookings | None:
+    found = registry.active("visits.bookings")
+    return found[0] if found else None

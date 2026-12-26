@@ -14,6 +14,9 @@ MESSAGES = {
 }
 
 FIELD_MESSAGES = {
+    "unknown_booking": _("This place has no such booking."),
+    "patient_needed": _("Choose the patient: whoever booked has no single patient record here."),
+    "booking_for_someone_else": _("That booking is for someone else."),
     "invalid_visit_kind": _("Choose outpatient, emergency, admission or follow_up."),
     "invalid_visit_priority": _("Choose emergency, urgent or standard."),
     "invalid_vitals": _("Give vital signs as numbers: temperature, pulse, systolic, diastolic, respiration, spo2, "

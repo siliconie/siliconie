@@ -16,6 +16,7 @@ MESSAGES = {
     "too_late_to_move": _("It's too late to move that booking. Ask the place."),
     "booking_not_confirmed": _("Only a confirmed booking can be marked done or a no-show."),
     "booking_not_started": _("That booking hasn't started yet."),
+    "booking_not_today": _("That booking is more than half a day away."),
 }
 
 FIELD_MESSAGES = {

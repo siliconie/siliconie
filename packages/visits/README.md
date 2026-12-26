@@ -20,6 +20,10 @@ discharge.
 - **Patients see their own** finished visits (diagnoses, plan, vital signs) once their record is linked to them.
 - **Roles:** Receptionist (start, queue, cancel), Nurse (also triage), Clinician, Owner and Manager (everything).
 
+- **From a booking.** Where `bookings` is installed, reception starts a visit from a confirmed appointment, up to
+  half a day early. The patient can be left out when whoever booked has one patient record here. Starting the visit
+  marks the booking done; a booking for someone else, or one that is far off, is refused.
+
 ## Errors
 
 `no_such_visit`, `no_such_patient`, `visit_already_open`, `visit_closed`, `visit_cancelled`, `visit_not_called`,
