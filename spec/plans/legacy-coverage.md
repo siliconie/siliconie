@@ -52,8 +52,8 @@ Not needed: `legacy_halaapp` (5,070) moved the old Hala app's users; SonicPesa h
 **Sector packs, 8 (all with code):** `retail` (its till and finance) is `pos` and `finance`; `makazi` is `rentals`; `faith` is
 `giving`, `cashcount`, `remittances` and `groups`, with `events` and `fundraising`; `tourism` is `tours`; `chakula` is `recipes` and `kitchen`; `sector` (trade) is `quotes` and `lots`, with `commerce`
 and `inventory` for listings and orders; `minerals` is `assays` and `trades` on `lots`; `education` (`elimumark`) is `marking`, with the school
-and learning packages and `subscriptions` for its usage. `construction` and `health` were empty, so both are built new. Health is `patients`, `visits`, `prescribing`, `labs`
-and `insurance`; wards and beds, theatre, maternity and immunisations come later. Construction is `sitelogs`,
+and learning packages and `subscriptions` for its usage. `construction` and `health` were empty, so both are built new. Health is `patients`, `visits`, `prescribing`, `labs`,
+`insurance`, `wards`, `theatre`, `maternity` and `immunisations`. Construction is `sitelogs`,
 `inspections`, `incidents` and `defects`, with `contracts` (variations, payment certificates, retention), `boq`,
 `projects`, `tasks` and `assets` already in place.
 
@@ -139,4 +139,4 @@ their examiner) covers `elimumark`; its scan allowance is `subscriptions` usage.
 
 ## Next
 
-Phases 1 to 3 and phase 4's schools, learning and games are built; SonicPesa uses `verification`. Next: the rest of the sector packs (`bookings`, `rentals`, `giving`, `cashcount`, `remittances`, `groups`, `tours`, `recipes`, `kitchen`, `quotes`, `lots`, `assays`, `trades`, `marking`, the five health packages and the four construction packages are built), when an app for a sector starts; 3D worlds, publishing and the CAS bridge only when an app needs them.
+Phases 1 to 3 and phase 4's schools, learning and games are built; SonicPesa uses `verification`. Next: the rest of the sector packs (`bookings`, `rentals`, `giving`, `cashcount`, `remittances`, `groups`, `tours`, `recipes`, `kitchen`, `quotes`, `lots`, `assays`, `trades`, `marking`, the nine health packages and the four construction packages are built), when an app for a sector starts; 3D worlds, publishing and the CAS bridge only when an app needs them.

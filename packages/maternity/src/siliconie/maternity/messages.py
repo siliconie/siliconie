@@ -11,7 +11,7 @@ MESSAGES = {
 
 FIELD_MESSAGES = {
     "give_lmp_or_edd": _("Give the first day of the last period, or the expected day of delivery."),
-    "not_a_likely_date": _("That date can't be right for this pregnancy."),
+    "not_a_likely_date": _("That date can't be right: check it was typed correctly."),
     "para_beyond_gravida": _("Births before can't be as many as the pregnancies, this one included."),
     "not_a_likely_value": _("That value can't be right: check it was typed correctly."),
     "invalid_presentation": _("Choose cephalic, breech, transverse or unknown."),
