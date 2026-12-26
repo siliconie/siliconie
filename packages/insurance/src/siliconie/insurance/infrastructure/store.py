@@ -79,9 +79,18 @@ class Claims(_Rows):
         return m.Counter.objects.get(container_id=place, year=year).last
 
 
+class Bills:
+    def of_visit(self, visit: UUID) -> e.Bill | None:
+        return _out(e.Bill, m.Bill.objects.filter(visit_id=visit).first())
+
+    def add(self, x: e.Bill) -> None:
+        m.Bill.objects.create(**_values(x))
+
+
 @plugin("django", default=True)
 class DjangoStore(Store):
     def __init__(self) -> None:
+        self.bills = Bills()
         self.schemes = Schemes()
         self.covers = Covers()
         self.claims = Claims()
@@ -89,8 +98,8 @@ class DjangoStore(Store):
 
 @plugin("health", default=True)
 class FromHealth(Health):
-    def patient(self, place: UUID, patient: UUID) -> bool:
-        return patients.patient(place, patient) is not None
+    def patient(self, place: UUID, patient: UUID) -> dict[str, Any] | None:
+        return patients.patient(place, patient)
 
     def visit(self, place: UUID, visit: UUID) -> dict[str, Any] | None:
         return visits.visit(place, visit)

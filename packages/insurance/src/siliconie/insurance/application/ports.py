@@ -10,7 +10,7 @@ from uuid import UUID
 from siliconie.kernel import Conflict, Contract, Forbidden, Invalid, Mode, NotFound, contract, registry
 
 from ..domain.errors import Refused, Rejected
-from ..domain.repositories import Claims, Covers, Schemes
+from ..domain.repositories import Bills, Claims, Covers, Schemes
 
 
 @contract
@@ -23,6 +23,7 @@ class Store(Contract):
     schemes: Schemes
     covers: Covers
     claims: Claims
+    bills: Bills
 
 
 def store() -> Store:
@@ -67,7 +68,8 @@ class Health(Contract):
     name = "insurance.health"
     mode = Mode.ONE
 
-    def patient(self, place: UUID, patient: UUID) -> bool:
+    def patient(self, place: UUID, patient: UUID) -> dict[str, Any] | None:
+        """The patient's details ({"name", "person", ...}), or None when they aren't this place's."""
         raise NotImplementedError
 
     def visit(self, place: UUID, visit: UUID) -> dict[str, Any] | None:
@@ -82,3 +84,20 @@ class Health(Contract):
 
 def health() -> Health:
     return registry.one("insurance.health")
+
+
+@contract
+class Billing(Contract):
+    """Invoicing the patient's share, where billing is installed. Without it the share is only recorded."""
+
+    name = "insurance.billing"
+    mode = Mode.ALL
+
+    def bill(self, ctx: Any, given: dict[str, Any]) -> dict[str, Any]:
+        """Issue an invoice in the place: answers {"id", "token"}."""
+        raise NotImplementedError
+
+
+def billing() -> Billing | None:
+    found = registry.active("insurance.billing")
+    return found[0] if found else None

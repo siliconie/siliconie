@@ -67,3 +67,26 @@ def items(given: Any) -> tuple[list[dict], Decimal]:
 
 def covers(valid_from: date | None, valid_to: date | None, on: date) -> bool:
     return (valid_from is None or valid_from <= on) and (valid_to is None or on <= valid_to)
+
+
+def percent(value: Any, name: str) -> int:
+    try:
+        n = int(Decimal(str(value)))
+    except (InvalidOperation, ValueError, TypeError):
+        raise Rejected(name, "invalid_copay") from None
+    if not 0 <= n <= 100:
+        raise Rejected(name, "invalid_copay")
+    return n
+
+
+def split(lines: list[dict], copay: int) -> tuple[Decimal, Decimal, Decimal]:
+    """The total, the scheme's share and the patient's share of a visit's lines: the scheme pays covered lines
+    less the co-payment, the patient the rest."""
+    total = covered = Decimal("0.00")
+    for x in lines:
+        amount = Decimal(x["amount"]) * x["quantity"]
+        total += amount
+        if x["covered"]:
+            covered += amount
+    scheme = (covered * (100 - copay) / 100).quantize(CENT)
+    return total.quantize(CENT), scheme, (total - scheme).quantize(CENT)

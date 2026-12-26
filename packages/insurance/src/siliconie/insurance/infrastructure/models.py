@@ -12,6 +12,7 @@ class Scheme(models.Model):
     contact = models.CharField(max_length=200, blank=True, default="")
     currency = models.CharField(max_length=3, default="TZS")
     active = models.BooleanField(default=True)
+    copay_percent = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
         db_table = "insurance_scheme"
@@ -27,6 +28,7 @@ class Cover(models.Model):
     valid_from = models.DateField(null=True, blank=True)
     valid_to = models.DateField(null=True, blank=True)
     active = models.BooleanField(default=True)
+    copay_percent = models.PositiveSmallIntegerField(null=True, blank=True)
 
     class Meta:
         db_table = "insurance_cover"
@@ -68,3 +70,25 @@ class Counter(models.Model):
     class Meta:
         db_table = "insurance_counter"
         constraints = [models.UniqueConstraint(fields=["container_id", "year"], name="insurance_counter_once")]
+
+
+class Bill(models.Model):
+    id = models.UUIDField(primary_key=True, default=new_id, editable=False)
+    container_id = models.UUIDField(db_index=True)
+    visit_id = models.UUIDField(unique=True)
+    patient_id = models.UUIDField(db_index=True)
+    currency = models.CharField(max_length=3)
+    lines = models.JSONField(default=list)
+    total = models.DecimalField(max_digits=16, decimal_places=2)
+    scheme_share = models.DecimalField(max_digits=16, decimal_places=2)
+    patient_share = models.DecimalField(max_digits=16, decimal_places=2)
+    copay_percent = models.PositiveSmallIntegerField(default=0)
+    cover_id = models.UUIDField(null=True, blank=True)
+    claim_id = models.UUIDField(null=True, blank=True)
+    invoice_id = models.UUIDField(null=True, blank=True)
+    invoice_token = models.CharField(max_length=80, blank=True, default="")
+    created_by = models.UUIDField(null=True, blank=True)
+    created_at = models.DateTimeField(null=True)
+
+    class Meta:
+        db_table = "insurance_bill"

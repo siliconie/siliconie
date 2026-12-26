@@ -123,3 +123,62 @@ class Claiming(InsuranceTestCase):
             self.call("insurance.claim.submit", {"id": c["id"]}, other, there)
         with self.assertRaises(NotFound):
             self.call("insurance.cover.list", {"patient": self.amina["id"]}, other, there)
+
+
+class Billing(InsuranceTestCase):
+    def setUp(self):
+        super().setUp()
+        self.boss, self.clinic = self.owner("Daktari")
+        self.clerk = self.person("Kassim")
+        self.join(self.clerk, self.clinic)
+        self.grant(self.clerk, "claims_clerk", self.clinic)
+        self.grant(self.clerk, "receptionist", self.clinic)
+        self.scheme = self.call("insurance.scheme.set", {"name": "Jubilee", "copay_percent": 10}, self.boss,
+                                self.clinic)
+        self.amina = self.call("patients.patient.register", {"name": "Amina Juma"}, self.clerk, self.clinic)
+        self.cover = self.do("cover.add", {"patient": self.amina["id"], "scheme": self.scheme["id"],
+                                           "member_number": "J-77"})
+        self.visit = self.call("visits.visit.start", {"patient": self.amina["id"]}, self.clerk, self.clinic)
+        self.lines = [{"description": "Consultation", "amount": "20000"},
+                      {"description": "Malaria test", "amount": "5000"},
+                      {"description": "Private room", "amount": "15000", "covered": False}]
+
+    def do(self, op, data):
+        return self.call(f"insurance.{op}", data, self.clerk, self.clinic)
+
+    def test_a_visit_is_split_between_the_scheme_and_the_patient(self):
+        from siliconie.billing.interface import api as billing
+
+        out = self.do("visit.bill", {"visit": self.visit["id"], "cover": self.cover["id"], "lines": self.lines})
+        self.assertEqual((out["total"], out["scheme_share"], out["patient_share"], out["copay_percent"]),
+                         ("40000.00", "22500.00", "17500.00", 10))
+        claim = out["claim"]
+        self.assertEqual((claim["status"], claim["total"]), ("draft", "22500.00"))
+        self.assertEqual([i["amount"] for i in claim["items"]], ["18000.00", "4500.00"])
+        invoice = billing.invoice(out["invoice"])
+        self.assertEqual(str(invoice["total"]), "17500.00")
+        self.assertEqual((invoice["source_type"], invoice["source_id"]), ("insurance.visit", self.visit["id"]))
+        self.assertTrue(out["invoice_token"])
+        with self.assertRaises(Conflict) as twice:
+            self.do("visit.bill", {"visit": self.visit["id"], "lines": self.lines})
+        self.assertEqual(twice.exception.code, "visit_billed")
+        shown = self.do("visit.bill_show", {"visit": self.visit["id"]})["bill"]
+        self.assertEqual(shown["claim"], claim["id"])
+
+    def test_without_cover_the_patient_pays_it_all_and_a_cover_can_waive_the_copayment(self):
+        out = self.do("visit.bill", {"visit": self.visit["id"], "lines": self.lines})
+        self.assertEqual((out["scheme_share"], out["patient_share"], out["claim"]), ("0.00", "40000.00", None))
+        self.assertTrue(all(not x["covered"] for x in out["lines"]))
+        bibi = self.call("patients.patient.register", {"name": "Bibi"}, self.clerk, self.clinic)
+        full = self.do("cover.add", {"patient": bibi["id"], "scheme": self.scheme["id"], "member_number": "J-78",
+                                     "copay_percent": 0})
+        v = self.call("visits.visit.start", {"patient": bibi["id"]}, self.clerk, self.clinic)
+        covered = self.do("visit.bill", {"visit": v["id"], "cover": full["id"], "lines": self.lines[:2]})
+        self.assertEqual((covered["scheme_share"], covered["patient_share"], covered["invoice"]),
+                         ("25000.00", "0.00", None))
+        with self.assertRaises(Invalid) as bad:
+            self.call("insurance.scheme.set", {"name": "X", "copay_percent": 120}, self.boss, self.clinic)
+        self.assertEqual(bad.exception.fields, {"copay_percent": "invalid_copay"})
+        other, there = self.owner("Other")
+        with self.assertRaises(NotFound):
+            self.call("insurance.visit.bill", {"visit": self.visit["id"], "lines": self.lines}, other, there)

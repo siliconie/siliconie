@@ -20,6 +20,12 @@ Health insurance at a clinic or hospital, built on `patients` and `visits`.
 
 What the patient pays themselves is billed with `billing`; tying claims to a visit's invoice comes later.
 
+- **Billing a visit.** `insurance.visit.bill` splits a visit's charges once. With cover, each line is covered
+  unless it says not; the scheme pays covered lines less the co-payment (the cover's percent, else the scheme's,
+  0 by default) and that becomes a draft claim. The patient's share (uncovered lines and the co-payment) is
+  invoiced through `billing` where it is installed, to the patient's account or name, with the visit as its
+  source; without billing it is only recorded. A claim the scheme later cuts doesn't change the patient's invoice.
+
 ## Errors
 
 `no_such_scheme`, `no_such_cover`, `no_such_insurance_claim`, `no_such_visit`, `no_such_patient`, `scheme_not_taken`,

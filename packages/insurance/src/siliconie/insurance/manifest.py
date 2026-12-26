@@ -1,11 +1,11 @@
 """Insurance's manifest: the root wiring that brings its four layers together."""
 from django.utils.translation import gettext_lazy as _
 
-from siliconie.kernel import CONTAINER, Manifest, Role, Settings, Text
+from siliconie.kernel import CONTAINER, Integration, Manifest, Role, Settings, Text
 
 from . import __version__
 from .application.events import EVENTS
-from .application.ports import Health, Store
+from .application.ports import Billing, Health, Store
 from .infrastructure.store import DjangoStore, FromHealth
 from .interface import manage
 from .messages import FIELD_MESSAGES, MESSAGES
@@ -30,7 +30,8 @@ manifest = Manifest(
     commands=[*manage.OPERATIONS],
     permissions=[*manage.PERMISSIONS],
     events=EVENTS,
-    contracts=[Store, Health],
+    integrations=[Integration("billing", "siliconie.insurance.infrastructure.invoicing", ">=0.1.8,<0.2")],
+    contracts=[Store, Health, Billing],
     plugins=[DjangoStore, FromHealth],
     roles=[
         Role("owner", "manage", manage.PERMISSIONS, label="Owner"),

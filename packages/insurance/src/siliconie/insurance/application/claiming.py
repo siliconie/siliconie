@@ -15,7 +15,7 @@ from ..domain import entities as e
 from ..domain import rules
 from ..domain.errors import Refused, Rejected
 from .events import Decided, Paid
-from .ports import as_uuid, health, now, store
+from .ports import as_uuid, billing, health, now, store
 
 
 def set_scheme(ctx: Context, key: Any, given: dict[str, Any]) -> e.Scheme:
@@ -39,6 +39,8 @@ def set_scheme(ctx: Context, key: Any, given: dict[str, Any]) -> e.Scheme:
         s.currency = rules.text(given["currency"], "currency", 3, needed=True).upper()
     if "active" in given:
         s.active = bool(given["active"])
+    if "copay_percent" in given:
+        s.copay_percent = rules.percent(given["copay_percent"], "copay_percent")
     (store().schemes.add if sid is None else store().schemes.save)(s)
     ctx.changed("insurance.scheme", resource=s.id)
     return s
@@ -64,7 +66,9 @@ def add_cover(ctx: Context, patient: Any, given: dict[str, Any]) -> e.Cover:
     c = e.Cover(id=new_id(), container_id=ctx.container.id, patient_id=pid, scheme_id=s.id, member_number=member,
                 holder=rules.text(given.get("holder"), "holder", 160),
                 valid_from=rules.day(given.get("valid_from"), "valid_from"),
-                valid_to=rules.day(given.get("valid_to"), "valid_to"))
+                valid_to=rules.day(given.get("valid_to"), "valid_to"),
+                copay_percent=rules.percent(given["copay_percent"], "copay_percent")
+                if given.get("copay_percent") is not None else None)
     if c.valid_from and c.valid_to and c.valid_to < c.valid_from:
         raise Rejected("valid_to", "ends_before_it_starts")
     store().covers.add(c)
@@ -98,14 +102,19 @@ def get(ctx: Context, key: Any, *, lock: bool = False) -> e.Claim:
     return c
 
 
-def draft(ctx: Context, visit: Any, cover: Any, items: Any) -> e.Claim:
-    place = ctx.container.id
+def _visit(ctx: Context, visit: Any) -> dict[str, Any]:
     vid = as_uuid(visit, "visit")
-    v = health().visit(place, vid) if vid else None
+    v = health().visit(ctx.container.id, vid) if vid else None
     if v is None:
         raise Refused("no_such_visit")
     if v["status"] == "cancelled":
         raise Refused("visit_cancelled")
+    return v
+
+
+def draft(ctx: Context, visit: Any, cover: Any, items: Any) -> e.Claim:
+    place = ctx.container.id
+    v = _visit(ctx, visit)
     c = store().covers.get(as_uuid(cover, "cover")) if cover else None
     if c is None or c.container_id != place or c.patient_id != v["patient"]:
         raise Refused("no_such_cover")
@@ -201,3 +210,55 @@ def owed(ctx: Context) -> list[dict[str, Any]]:
             row["to_be_paid"] += 1
             row["to_be_paid_amount"] += c.approved or Decimal("0.00")
     return list(out.values())
+
+
+def bill_visit(ctx: Context, visit: Any, cover: Any, lines: Any, currency: Any) -> tuple[e.Bill, e.Claim | None]:
+    """Split a visit's charges once: with cover, what it covers less the co-payment becomes a draft claim; the
+    rest is the patient's, invoiced through billing where it is installed."""
+    place = ctx.container.id
+    v = _visit(ctx, visit)
+    if store().bills.of_visit(v["id"]) is not None:
+        raise Refused("visit_billed")
+    if not isinstance(lines, list) or not lines:
+        raise Rejected("lines", "invalid_claim_item")
+    made, _ = rules.items(lines)
+    for x, given in zip(made, lines):
+        x["covered"] = bool(given.get("covered", True)) if cover else False
+    claim, copay, money = None, 0, rules.text(currency or "TZS", "currency", 3, needed=True).upper()
+    if cover:
+        c = store().covers.get(as_uuid(cover, "cover"))
+        if c is None or c.container_id != place or c.patient_id != v["patient"]:
+            raise Refused("no_such_cover")
+        s = store().schemes.get(c.scheme_id)
+        copay = c.copay_percent if c.copay_percent is not None else (s.copay_percent if s else 0)
+        money = s.currency if s else money
+    total, scheme_share, patient_share = rules.split(made, copay)
+    if cover and scheme_share > 0:
+        keep = Decimal(100 - copay) / 100
+        items = [{**x, "amount": str((Decimal(x["amount"]) * keep).quantize(rules.CENT))}
+                 for x in made if x["covered"]]
+        claim = draft(ctx, v["id"], cover, [{k: x[k] for k in ("description", "code", "quantity", "amount")}
+                                             for x in items])
+    b = e.Bill(id=new_id(), container_id=place, visit_id=v["id"], patient_id=v["patient"], currency=money,
+               lines=made, total=total, scheme_share=scheme_share, patient_share=patient_share,
+               copay_percent=copay, cover_id=as_uuid(cover, "cover") if cover else None,
+               claim_id=claim.id if claim else None, created_by=ctx.actor.id, created_at=now())
+    invoicing = billing()
+    if patient_share > 0 and invoicing is not None:
+        p = health().patient(place, v["patient"]) or {}
+        who = {"customer": p["person"]} if p.get("person") else {"customer_name": p.get("name") or "Patient"}
+        bill_lines = [{"description": x["description"], "quantity": x["quantity"], "unit_price": x["amount"]}
+                      for x in made if not x["covered"]]
+        if copay and any(x["covered"] for x in made):
+            share = patient_share - sum((Decimal(x["amount"]) * x["quantity"] for x in made if not x["covered"]),
+                                        Decimal("0"))
+            bill_lines.append({"description": f"Co-payment ({copay}%) on covered items", "quantity": 1,
+                               "unit_price": str(share.quantize(rules.CENT))})
+        found = invoicing.bill(ctx, {**who, "currency": money, "lines": bill_lines,
+                                     "notes": f"Visit {v.get('number', '')}".strip(),
+                                     "source_type": "insurance.visit", "source_id": str(v["id"])})
+        b.invoice_id, b.invoice_token = found["id"], found["token"]
+    store().bills.add(b)
+    health().looked(ctx, v["patient"], "changed", "visit billed")
+    ctx.changed("insurance.bill", resource=b.id)
+    return b, claim

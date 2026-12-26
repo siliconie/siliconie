@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Collection, Protocol
 from uuid import UUID
 
-from .entities import Claim, Cover, Scheme
+from .entities import Bill, Claim, Cover, Scheme
 
 
 class Schemes(Protocol):
@@ -31,3 +31,8 @@ class Claims(Protocol):
     def add(self, x: Claim) -> None: ...
     def save(self, x: Claim) -> None: ...
     def next_number(self, place: UUID, year: int) -> int: ...
+
+
+class Bills(Protocol):
+    def of_visit(self, visit: UUID) -> Bill | None: ...
+    def add(self, x: Bill) -> None: ...

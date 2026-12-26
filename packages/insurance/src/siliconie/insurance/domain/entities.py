@@ -22,6 +22,7 @@ class Scheme:
     contact: str = ""
     currency: str = "TZS"
     active: bool = True
+    copay_percent: int = 0  # the share of what the scheme covers that the patient pays
 
 
 @dataclass
@@ -35,6 +36,7 @@ class Cover:
     valid_from: date | None = None
     valid_to: date | None = None
     active: bool = True
+    copay_percent: int | None = None  # none: the scheme's
 
 
 @dataclass
@@ -59,3 +61,26 @@ class Claim:
     decided_at: datetime | None = None
     paid_at: datetime | None = None
     paid_reference: str = ""
+
+
+@dataclass
+class Bill:
+    """A visit's charges split between the scheme and the patient: the scheme's share becomes a draft claim, the
+    patient's an invoice where billing is installed."""
+
+    id: UUID
+    container_id: UUID
+    visit_id: UUID
+    patient_id: UUID
+    currency: str
+    lines: list = field(default_factory=list)  # [{"description", "code", "quantity", "amount", "covered"}]
+    total: Decimal = Decimal("0.00")
+    scheme_share: Decimal = Decimal("0.00")
+    patient_share: Decimal = Decimal("0.00")
+    copay_percent: int = 0
+    cover_id: UUID | None = None
+    claim_id: UUID | None = None
+    invoice_id: UUID | None = None
+    invoice_token: str = ""
+    created_by: UUID | None = None
+    created_at: datetime | None = None

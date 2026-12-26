@@ -27,12 +27,14 @@ class SchemeSet:
     contact: str | None = None
     currency: str | None = None
     active: bool | None = None
+    copay_percent: int | None = None  # the share of covered charges the patient pays, 0 by default
 
 
 @command("insurance.scheme.set", permission=SETUP, audiences=MANAGE)
 def scheme_set(ctx: Context, data: SchemeSet) -> dict[str, Any]:
     with refusals():
-        given = {k: getattr(data, k) for k in ("name", "kind", "code", "contact", "currency", "active")
+        given = {k: getattr(data, k) for k in ("name", "kind", "code", "contact", "currency", "active",
+                                               "copay_percent")
                  if getattr(data, k) is not None}
         return shapes.scheme(claiming.set_scheme(ctx, data.id, given))
 
@@ -55,6 +57,7 @@ class CoverAdd:
     holder: str = ""
     valid_from: date | None = None
     valid_to: date | None = None
+    copay_percent: int | None = None  # none: the scheme's
 
 
 @command("insurance.cover.add", permission=COVER, audiences=MANAGE)
@@ -62,7 +65,7 @@ def cover_add(ctx: Context, data: CoverAdd) -> dict[str, Any]:
     with refusals():
         return shapes.cover(claiming.add_cover(ctx, data.patient, {
             "scheme": data.scheme, "member_number": data.member_number, "holder": data.holder,
-            "valid_from": data.valid_from, "valid_to": data.valid_to}))
+            "valid_from": data.valid_from, "valid_to": data.valid_to, "copay_percent": data.copay_percent}))
 
 
 @dataclass
@@ -162,5 +165,35 @@ def claim_owed(ctx: Context, data: Nothing) -> dict[str, Any]:
     return {"items": claiming.owed(ctx)}
 
 
-OPERATIONS = [scheme_set, scheme_list, cover_add, cover_end, cover_list, claim_draft, claim_change, claim_submit,
+
+@dataclass
+class VisitBill:
+    visit: UUID
+    lines: list[dict]  # [{"description", "code", "quantity", "amount", "covered"}]; covered is true by default
+    cover: UUID | None = None  # none: the patient pays everything
+    currency: str | None = None  # without cover; with cover, the scheme's
+
+
+@command("insurance.visit.bill", permission=CLAIM, audiences=MANAGE)
+def visit_bill(ctx: Context, data: VisitBill) -> dict[str, Any]:
+    """Split a visit's charges once: the scheme's share becomes a draft claim, and the patient's share an invoice
+    where billing is installed."""
+    with refusals():
+        b, c = claiming.bill_visit(ctx, data.visit, data.cover, data.lines, data.currency)
+        return {**shapes.bill(b), "claim": shapes.claim(c) if c else None}
+
+
+@dataclass
+class OfVisit:
+    visit: UUID
+
+
+@query("insurance.visit.bill_show", permission=READ, audiences=MANAGE)
+def visit_bill_show(ctx: Context, data: OfVisit) -> dict[str, Any]:
+    b = store().bills.of_visit(data.visit)
+    if b is None or b.container_id != ctx.container.id:
+        return {"bill": None}
+    return {"bill": shapes.bill(b)}
+
+OPERATIONS = [visit_bill, visit_bill_show, scheme_set, scheme_list, cover_add, cover_end, cover_list, claim_draft, claim_change, claim_submit,
               claim_decide, claim_paid, claim_list, claim_owed]

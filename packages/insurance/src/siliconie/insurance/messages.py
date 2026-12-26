@@ -12,6 +12,7 @@ MESSAGES = {
     "visit_cancelled": _("That visit was cancelled."),
     "not_covered_that_day": _("That cover wasn't valid on the day of the visit."),
     "visit_claimed_already": _("That visit is already claimed on that cover."),
+    "visit_billed": _("That visit is billed already."),
     "claim_submitted": _("That claim is submitted; what it claims doesn't change."),
     "claim_not_submitted": _("Submit the claim first."),
     "claim_decided": _("This claim was decided already."),
@@ -20,6 +21,7 @@ MESSAGES = {
 }
 
 FIELD_MESSAGES = {
+    "invalid_copay": _("Give a co-payment from 0 to 100 percent."),
     "invalid_scheme_kind": _("Choose public, private, employer or community."),
     "ends_before_it_starts": _("It ends before it starts."),
     "invalid_claim_item": _("Each item needs a description, a quantity and an amount above zero."),
