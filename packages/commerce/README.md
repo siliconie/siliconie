@@ -17,5 +17,9 @@ Selling what places offer, on Siliconie.
   records once it gave the money back, or sends online (`commerce.refund.send`, or `commerce.return.refund` with
   `online`) through the payments that paid the order, which count once the provider confirms them; one review per
   thing received, with one reply from the place.
+- **Talking about an order:** where `thread` is installed, an order (type `commerce.order`) is a thread's
+  subject. The buyer and the place's staff talk there (`thread.subject.open`). Once the conversation has started,
+  each step is posted in it as a note: paid, each line's progress, done, cancelled, a return asked for and
+  answered, a refund. The place's answer to a return starts the conversation if need be.
 
 Other packages use `siliconie.commerce.interface.api`.

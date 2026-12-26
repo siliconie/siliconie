@@ -618,3 +618,47 @@ class OnlineRefunds(Base):
         from siliconie.payments.models import Payment
 
         return [str(p.id) for p in Payment.objects.filter(kind="refund", status="sent").order_by("-created_at")]
+
+
+class Talking(Base):
+    def open(self, order, token=None):
+        return self.call("thread.subject.open", {"subject_type": "commerce.order", "subject_id": order["id"]},
+                         token=token or self.asha_token)
+
+    def said(self, thread, token=None):
+        page = self.call("thread.messages", {"id": thread["id"], "limit": 100}, token=token or self.asha_token)
+        return [m["data"]["code"] if m["kind"] == "system" else m["body"] for m in page["items"]]
+
+    def test_the_buyer_and_staff_talk_about_an_order_and_its_steps_are_posted(self):
+        soda = self.item()
+        order = self.buy(soda)[0]
+        t = self.open(order)
+        self.assertEqual(t["title"], f"Order {order['number']}")
+        stranger, stranger_token = self.person("Juma")
+        with self.assertRaises(NotFound):
+            self.open(order, stranger_token)
+        self.call("thread.message.send", {"id": t["id"], "body": "Can I collect at five?"}, token=self.asha_token)
+        self.assertEqual(self.open(order, self.boss_token)["id"], t["id"])
+        self.call("thread.message.send", {"id": t["id"], "body": "Yes, any time"}, token=self.boss_token)
+        self.pay(order)
+        line = self.order(order)["lines"][0]["id"]
+        self.manage("commerce.line.step", {"id": line, "action": "complete", "pickup_code": order["pickup_code"]})
+        self.assertEqual(self.said(t), ["Can I collect at five?", "Yes, any time", "paid", "line_completed",
+                                        "fulfilled"])
+
+    def test_steps_wait_for_a_conversation_but_a_returns_answer_starts_one(self):
+        from siliconie.thread.interface import api as threads
+
+        soda = self.item()
+        order = self.buy(soda)[0]
+        self.pay(order)
+        self.assertIsNone(threads.of_subject("commerce.order", order["id"]))
+        line = self.order(order)["lines"][0]["id"]
+        self.manage("commerce.line.step", {"id": line, "action": "complete", "pickup_code": order["pickup_code"]})
+        ret = self.mine("commerce.return.ask", {"line": line, "quantity": "1", "reason": "Changed my mind"})
+        self.assertIsNone(threads.of_subject("commerce.order", order["id"]))
+        self.manage("commerce.return.decide", {"id": ret["id"], "approve": False, "note": "Opened bottles"})
+        t = self.open(order)
+        self.assertEqual(self.said(t), ["return_rejected"])
+        page = self.call("thread.messages", {"id": t["id"]}, token=self.asha_token)["items"]
+        self.assertIn("Opened bottles", page[0]["body"])

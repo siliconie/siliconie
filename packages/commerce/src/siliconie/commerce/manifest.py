@@ -2,7 +2,7 @@
 fulfilment by line (handed over, done, collected or delivered); returns, refunds and reviews."""
 from django.utils.translation import gettext_lazy as _
 
-from siliconie.kernel import CONTAINER, Bool, Integration, Manifest, Number, PersonalData, Role, Settings
+from siliconie.kernel import CONTAINER, Bool, Integration, Manifest, Number, PersonalData, Role, Settings, TypeSpec
 
 from . import __version__
 from .application import personal
@@ -12,6 +12,7 @@ from .infrastructure import listening
 from .infrastructure.store import DjangoStore
 from .infrastructure.variants import Variants
 from .interface import jobs, manage, member, public
+from .domain.entities import ORDER
 from .messages import FIELD_MESSAGES, MESSAGES
 
 settings = Settings("commerce", [
@@ -48,7 +49,10 @@ manifest = Manifest(
     plugins=[DjangoStore, Variants],
     implements={"inventory.variant": ["commerce.offer"]},
     integrations=[Integration("subscriptions", "siliconie.commerce.infrastructure.plans", ">=0.1.2,<0.2",
-                              implements={"subscriptions.plan": ["commerce.offer"]})],
+                              implements={"subscriptions.plan": ["commerce.offer"]}),
+                  Integration("thread", "siliconie.commerce.infrastructure.talking", ">=0.1.5,<0.2",
+                              implements={ORDER: ["thread.subject"]})],
+    types=[TypeSpec(ORDER, summary="An order placed with a place, which its buyer and staff can talk about")],
     roles=[
         Role("owner", "manage", manage.PERMISSIONS, label="Owner"),
         Role("manager", "manage", manage.PERMISSIONS, label="Manager"),
