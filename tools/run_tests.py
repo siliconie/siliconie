@@ -82,6 +82,7 @@ PACKAGES = {  # package -> its test settings
     "labs": "testproject.labs_settings",
     "wards": "testproject.wards_settings",
     "theatre": "testproject.theatre_settings",
+    "maternity": "testproject.maternity_settings",
     "insurance": "testproject.insurance_settings",
     "sitelogs": "testproject.sitelogs_settings",
     "inspections": "testproject.inspections_settings",
