@@ -38,3 +38,9 @@ def looked(ctx: Context, key: UUID, what: str = "viewed", note: str = "") -> Non
     p = records.patient_for(ctx.container.id, key)
     if p is not None:
         records.log(ctx, p, what, note)
+
+
+def register(ctx: Context, given: dict[str, Any]) -> dict[str, Any]:
+    """Register a patient at ``ctx``'s place from another package, such as a newborn from maternity: ``name``,
+    ``sex``, ``date_of_birth`` and the other details. Answers the patient's details."""
+    return shapes.patient(records.register(ctx, given))

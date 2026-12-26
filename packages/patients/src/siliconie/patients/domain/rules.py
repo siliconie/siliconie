@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from . import entities as e
@@ -35,7 +35,8 @@ def day(value: Any, name: str) -> date | None:
 
 def birth(value: Any, today: date) -> date | None:
     found = day(value, "date_of_birth")
-    if found is not None and (found > today or found.year < today.year - 130):
+    # A day ahead is allowed: the date is the place's, which can be a day past the server's (UTC) date.
+    if found is not None and (found > today + timedelta(days=1) or found.year < today.year - 130):
         raise Rejected("date_of_birth", "invalid_date_of_birth")
     return found
 

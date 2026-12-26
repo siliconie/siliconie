@@ -15,6 +15,9 @@ A health place's patients and their records: a clinic, a hospital, a dispensary,
 - **Archiving** hides a record from searches and stops changes; it can be restored. Records are never deleted.
 - **Personal data.** An export gives a person's records and their access logs. Erasing unlinks their account but
   keeps the records, because a health place must keep its patients' records.
+- **Other health packages** read a patient's details and log their looks through
+  `siliconie.patients.interface.api`, and can register a patient there (maternity registers newborns). A date of
+  birth may be a day past the server's date, since it is the place's.
 - **Roles:** Receptionist (register and find), Clinician (also open and change records), Owner and Manager (also
   the access log and archiving).
 
