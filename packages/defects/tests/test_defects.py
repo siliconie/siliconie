@@ -149,3 +149,15 @@ class Snagging(DefectsTestCase):
             self.mine("raise", {"title": "Sneak"}, stranger)
         with self.assertRaises(Forbidden):
             self.call("defects.defect.list", {}, self.fundi, self.firm)
+
+    def test_a_sites_summary_in_sitelogs_shows_its_defects(self):
+        site = self.call("sitelogs.site.set", {"name": "Mikocheni"}, self.boss, self.firm)
+        about = {"kind": "sitelogs.site", "id": site["id"]}
+        a = self.do("defect.raise", {"title": "Crack", "about": about})
+        self.do("defect.raise", {"title": "Leak", "about": about})
+        self.do("defect.raise", {"title": "Not this site"})
+        self.do("defect.assign", {"id": a["id"], "assignee": str(self.fundi.id)})
+        self.mine("fix", {"id": a["id"], "note": "Filled"}, self.fundi)
+        self.do("defect.check", {"id": a["id"]})
+        out = self.call("sitelogs.log.list", {"site": site["id"]}, self.boss, self.firm)
+        self.assertEqual(out["about"]["defects"], {"raised": 2, "closed": 1, "open": 1, "overdue": 0})

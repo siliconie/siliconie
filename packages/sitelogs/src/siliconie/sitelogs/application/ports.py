@@ -75,6 +75,24 @@ def members() -> Members:
     return registry.one("sitelogs.members")
 
 
+@contract
+class AboutSite(Contract):
+    """What other packages know about a site over a period: inspections, defects. Each answers under its name."""
+
+    name = "sitelogs.about_site"
+    mode = Mode.ALL
+    key = ""
+
+    def summary(self, place: UUID, site: UUID, first: date, last: date, tz: ZoneInfo) -> dict[str, Any]:
+        """For the days first to last, counted in ``tz``."""
+        raise NotImplementedError
+
+
+def about_site(ctx: Any, site: UUID, first: date, last: date) -> dict[str, Any]:
+    return {p.key: p.summary(ctx.container.id, site, first, last, zone(ctx))
+            for p in registry.active("sitelogs.about_site")}
+
+
 def zone(ctx: Any) -> ZoneInfo:
     return ZoneInfo(str(ctx.settings("sitelogs.time_zone") or "Africa/Dar_es_Salaam"))
 

@@ -5,7 +5,7 @@ from siliconie.kernel import CONTAINER, Integration, Manifest, Role, Settings, T
 
 from . import __version__
 from .application.events import EVENTS
-from .application.ports import Members, Store
+from .application.ports import AboutSite, Members, Store
 from .infrastructure.store import DjangoStore, PlaceMembers
 from .interface import manage
 from .messages import FIELD_MESSAGES, MESSAGES
@@ -31,7 +31,7 @@ manifest = Manifest(
     commands=[*manage.OPERATIONS],
     permissions=[*manage.PERMISSIONS],
     events=EVENTS,
-    contracts=[Store, Members],
+    contracts=[Store, Members, AboutSite],
     plugins=[DjangoStore, PlaceMembers],
     roles=[
         Role("owner", "manage", manage.PERMISSIONS, label="Owner"),

@@ -158,3 +158,17 @@ class Inspecting(InspectionsTestCase):
         with self.assertRaises(Invalid) as outsider:
             self.do("action.assign", {"id": out["actions"][0]["id"], "owner": str(stranger.id)})
         self.assertEqual(outsider.exception.fields, {"owner": "not_in_this_place"})
+
+    def test_a_sites_summary_in_sitelogs_shows_its_inspections(self):
+        site = self.call("sitelogs.site.set", {"name": "Mikocheni"}, self.boss, self.firm)
+        about = {"kind": "sitelogs.site", "id": site["id"]}
+        x = self.do("inspection.start", {"checklist": self.list["id"], "subject": "Scaffold", "about": about})
+        self.do("inspection.answer", {"id": x["id"], "answers": [
+            {"key": "harness", "answer": "pass"}, {"key": "guardrails", "answer": "pass"},
+            {"key": "housekeeping", "answer": "fail", "note": "Rubble"}, {"key": "signage", "answer": "pass"}]})
+        self.do("inspection.submit", {"id": x["id"]})
+        self.do("inspection.start", {"checklist": self.list["id"], "subject": "Elsewhere"})
+        out = self.call("sitelogs.log.list", {"site": site["id"]}, self.boss, self.firm)
+        self.assertEqual(out["about"]["inspections"], {"inspections": 1, "submitted": 1, "passed": 1,
+                                                       "critical_failed": 0, "average_score": 85.7,
+                                                       "open_actions": 1})

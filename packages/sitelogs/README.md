@@ -14,6 +14,10 @@ A daily diary for each site: a building site, a farm, a field team, an event bei
   remarks are added under it instead.
 - **A period's summary:** days logged and the days missing, man-days by trade, equipment and idle hours, delay
   hours by cause, and rain.
+- **What other packages know about the site.** Where `inspections` and `defects` are installed, the period summary
+  (`sitelogs.log.list`) also shows, under `about`, the site's inspections (how many, passed, average score, open
+  actions) and defects (raised, closed, open, overdue). Any package can add its own with
+  `siliconie.sitelogs.interface.sites.AboutSite`.
 - **Roles:** a **Site manager** writes and signs logs, a **Supervisor** countersigns or sends them back; owners and
   managers also set up sites.
 

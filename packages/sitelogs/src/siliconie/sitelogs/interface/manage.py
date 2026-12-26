@@ -10,7 +10,7 @@ from uuid import UUID
 from siliconie.kernel import Context, command, query
 
 from ..application import logging
-from ..application.ports import refusals, store
+from ..application.ports import about_site, refusals, store
 from ..domain import entities as e
 from . import shapes
 
@@ -132,7 +132,7 @@ def log_list(ctx: Context, data: Period) -> dict[str, Any]:
     with refusals():
         s, logs, start, end = logging.between(ctx, data.site, data.first, data.last)
         return {"site": shapes.site(s), "items": [shapes.log(x) for x in logs],
-                "summary": logging.summary(logs, start, end)}
+                "summary": logging.summary(logs, start, end), "about": about_site(ctx, s.id, start, end)}
 
 
 @query("sitelogs.waiting", permission=REVIEW, audiences=MANAGE)
