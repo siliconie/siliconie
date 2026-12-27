@@ -5,10 +5,11 @@ from typing import Any
 from uuid import UUID
 
 from siliconie.kernel import Address, Context, Forbidden, Invalid, NotFound, Page, page_of
+from siliconie.kernel.ids import new_id
 from siliconie.kernel.delivery import send
 
 from ..domain import rules
-from ..domain.entities import ACTIVE, CLOSED, EMAIL, LOCKED, PERSON, Person
+from ..domain.entities import ACTIVE, CLOSED, EMAIL, LOCKED, PERSON, Credential, Person
 from . import account as accounts, profiles
 from .events import AccountClosed, CredentialChanged, PersonLocked, PersonUnlocked
 from .identifiers import parse
@@ -156,3 +157,19 @@ def reset_factors(ctx: Context, person_id: UUID) -> None:
     revoke_all(found.id)
     ctx.changed("second_factor")
     ctx.emit(CredentialChanged(person=found.id, method="second_factor", change="reset"))
+
+
+def bring_password(person_id: UUID, encoded: str) -> bool:
+    """Keep a password hash brought from another system, so the person signs in with the password they had there.
+    Only for someone with no password here yet: one set here is never replaced. The hash is checked through
+    Django's hashers (so the scheme must be among ``PASSWORD_HASHERS``) and is rehashed with the current scheme the
+    first time it matches. Whether it was kept."""
+    encoded = (encoded or "").strip()
+    if not encoded or "$" not in encoded:
+        return False
+    s = store()
+    if s.people.get(person_id) is None or s.credentials.get(person_id, "password", confirmed=None) is not None:
+        return False
+    s.credentials.put(Credential(id=new_id(), person_id=person_id, method="password", created_at=now(),
+                                 data={"hash": encoded}))
+    return True

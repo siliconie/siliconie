@@ -21,7 +21,10 @@ class Argon2Hasher(PasswordHasher):
         if not encoded:
             check_password(password, _dummy())  # the same work as a real check
             return False
-        return check_password(password, encoded)
+        try:
+            return check_password(password, encoded)
+        except ValueError:  # bcrypt refuses passwords over 72 bytes, or a hash it cannot read
+            return False
 
     def current(self, encoded: str) -> bool:
         return (encoded or "").startswith(SCHEME)

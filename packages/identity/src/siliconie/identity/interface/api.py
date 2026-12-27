@@ -129,6 +129,15 @@ def bring_person(ctx: Any, email: str, display_name: str = "") -> tuple[UUID, bo
     return found.id, created
 
 
+def bring_password(person_id: UUID, encoded: str) -> bool:
+    """Keep a password hash brought from another system (in Django's format, such as ``bcrypt$$2b$10$...``), so
+    the person signs in with the password they had there. Never replaces a password set here; the hash is rehashed
+    with the current scheme the first time it matches. Whether it was kept."""
+    from ..application import admin
+
+    return admin.bring_password(person_id, encoded)
+
+
 def invite_person(ctx: Any, email: str, display_name: str) -> tuple[UUID, bool]:
     """The person with this email address, made if there is none and emailed that they can sign in with it:
     for inviting someone who has no account yet. ``(person, created)``. Raises Invalid for an address that is

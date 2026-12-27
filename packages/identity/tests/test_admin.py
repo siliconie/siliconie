@@ -111,6 +111,31 @@ class StaffTools(Mail):
         done = self.call("identity.sign_in.prove", {"challenge": ch["challenge"], "proof": self.last_code()})
         self.assertEqual(done["status"], "signed_in")
 
+    def test_a_person_brought_with_their_old_password_signs_in_with_it(self):
+        import bcrypt
+        from django.test import override_settings
+
+        from siliconie.identity.application.ports import store
+        from siliconie.identity.interface import api
+        from siliconie.kernel.isolation import system_context
+
+        old = bcrypt.hashpw(b"old-secret-9", bcrypt.gensalt(rounds=4)).decode().replace("$2b$", "$2y$", 1)
+        hashers = ["django.contrib.auth.hashers.Argon2PasswordHasher",
+                   "django.contrib.auth.hashers.BCryptPasswordHasher"]
+        with override_settings(PASSWORD_HASHERS=hashers):
+            with system_context(self.root.id) as ctx:
+                person, _ = api.bring_person(ctx, "old.payer@example.com", "Old Payer")
+            self.assertTrue(api.bring_password(person, "bcrypt$" + old.replace("$2y$", "$2b$", 1)))
+            self.assertFalse(api.bring_password(person, "bcrypt$" + old))  # one is there: it stays
+            ch = self.call("identity.sign_in.start", {"identifier": "old.payer@example.com"})
+            with self.assertRaises(Exception):
+                self.call("identity.sign_in.prove", {"challenge": ch["challenge"], "proof": "wrong-secret-9"})
+            ch = self.call("identity.sign_in.start", {"identifier": "old.payer@example.com"})
+            done = self.call("identity.sign_in.prove", {"challenge": ch["challenge"], "proof": "old-secret-9"})
+            self.assertEqual(done["status"], "signed_in")
+            kept = store().credentials.get(person, "password", confirmed=None).data["hash"]
+            self.assertTrue(kept.startswith("argon2"))  # rehashed with the current scheme
+
     def test_listing_people_a_page_at_a_time(self):
         for i in range(3):
             self.person(f"p{i}@example.com")
