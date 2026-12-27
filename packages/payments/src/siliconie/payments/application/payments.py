@@ -89,7 +89,8 @@ def collect(ctx: Context, amount: Any, account: str, *, method: str = MOBILE_MON
     p.fee = (Decimal("0.00") if p.test else
              fees.owed(fees.COLLECT, p.provider, p.method, p.currency, p.container_id, p.amount))
     store().payments.add(p)
-    _send(ctx, p, lambda: provider.collect(ctx, Charge(
+    at = routing.setup_context(ctx, provider, p.method)
+    _send(ctx, p, lambda: provider.collect(at, Charge(
         id=p.id.hex, amount=p.amount, currency=p.currency, method=p.method, account=p.account, network=p.network,
         description=p.description, payer=payer, return_url=return_url, person=p.person)))
     return p
@@ -114,7 +115,8 @@ def pay_out(ctx: Context, amount: Any, account: str, *, method: str = MOBILE_MON
     if not p.test:
         ledger.setting_aside(ctx, p)
     store().payments.add(p)
-    _send(ctx, p, lambda: provider.pay_out(ctx, _payout(p)))
+    at = routing.setup_context(ctx, provider, p.method)
+    _send(ctx, p, lambda: provider.pay_out(at, _payout(p)))
     return p
 
 
@@ -146,7 +148,8 @@ def refund(ctx: Context, charge_id: UUID, amount: Any = None, description: str =
         if not p.test:
             ledger.setting_aside(ctx, p)
         s.payments.add(p)
-        _send(ctx, p, lambda: original.refund(ctx, Refund(
+        at = routing.setup_context(ctx, original)
+        _send(ctx, p, lambda: original.refund(at, Refund(
             id=p.id.hex, charge_id=charge.id.hex, charge_ref=charge.provider_ref, amount=p.amount,
             currency=p.currency, account=p.account, network=p.network, description=p.description)))
         return p
@@ -155,7 +158,8 @@ def refund(ctx: Context, charge_id: UUID, amount: Any = None, description: str =
     if not p.test:
         ledger.setting_aside(ctx, p)
     s.payments.add(p)
-    _send(ctx, p, lambda: provider.pay_out(ctx, _payout(p)))
+    at = routing.setup_context(ctx, provider, p.method)
+    _send(ctx, p, lambda: provider.pay_out(at, _payout(p)))
     return p
 
 
@@ -243,9 +247,10 @@ def check(ctx: Context, payment_id: UUID, *, again: bool = True) -> Payment | No
     provider, outcome = providers().get(p.provider), None
     if provider is not None:
         try:
-            outcome = provider.check(ctx, Check(id=p.id.hex, kind=p.kind, provider_ref=p.provider_ref,
-                                                method=p.method, network=p.network, amount=p.amount,
-                                                currency=p.currency))
+            at = routing.setup_context(ctx, provider, p.method)
+            outcome = provider.check(at, Check(id=p.id.hex, kind=p.kind, provider_ref=p.provider_ref,
+                                               method=p.method, network=p.network, amount=p.amount,
+                                               currency=p.currency))
         except Exception:
             log.warning("the payment provider %s could not check a payment", p.provider, exc_info=True)
     if outcome is not None:

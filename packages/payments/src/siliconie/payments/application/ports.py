@@ -159,6 +159,9 @@ class Provider(Contract):
     # It moves no money, such as testpay: it carries test payments (``test=True``), and only those, wherever the
     # place has test payments on (``payments.sandbox``). It carries real ones only where ``ready`` says so.
     sandbox: ClassVar[bool] = False
+    # Set up by the platform: its credentials, kept on the platform, also serve a place that stands on its own
+    # and has none of its own (see routing.setup_context). Off for a provider whose readiness is the place's own.
+    platform_setup: ClassVar[bool] = False
 
     def ready(self, ctx: Any) -> bool:
         """Whether it has what it needs to move money here."""

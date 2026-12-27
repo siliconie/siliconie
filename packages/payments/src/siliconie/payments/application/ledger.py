@@ -284,6 +284,21 @@ def opening(ctx: Context, place: UUID, provider: str, currency: str, amount: Any
                 reference=reference, memo=memo or "Opening balance")
 
 
+def restate(ctx: Context, place: UUID, provider: str, currency: str, amount: Any, reference: str, replaces: str,
+            memo: str = "") -> g.Posting | None:
+    """Bring a place's balance from another system again: reverse the opening posted under ``replaces``, then post
+    ``amount`` (when above zero) under ``reference``. For a move done again after it was undone; refused if the
+    place has spent what was brought before."""
+    with refusals():
+        replaces = _reference(replaces)
+    before = store().ledger.posting(f"opening:{replaces}")
+    if before is not None and before.container_id == place and before.reversed_by is None:
+        reverse(ctx, before.id, memo="Balance brought again")
+    if Decimal(str(amount or 0)) <= 0:
+        return None
+    return opening(ctx, place, provider, currency, amount, reference, memo)
+
+
 def paid_by_hand(ctx: Context, name: str, currency: str, amount: Any, fee: Any, provider: str, tag: str,
                  memo: str = "") -> g.Posting:
     """Money set aside in the place's escrow ``name`` was paid out by staff outside the platform, through

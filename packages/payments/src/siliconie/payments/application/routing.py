@@ -3,8 +3,12 @@
 Payments know no provider by name. A provider package registers a plug-in of ``payments.provider`` (see
 ``ports.Provider``). A payment goes to the first provider ready that takes its method, currency and network, in
 the order the setting ``payments.providers`` gives, which a place may set for itself, such as
-``["azampay"]``; with no choice, every provider installed, in the order they are installed. A payment stays with
-the provider that took it.
+``["azampay"]``; with no choice of its own, the platform's, else every provider installed, in the order they are
+installed. A payment stays with the provider that took it.
+
+Staff set providers up once, on the platform: a place that stands on its own (its own root, as a business made
+from a template is) and has no setup of its own uses the platform's, for each provider that says so
+(``platform_setup``; see ``setup_context``).
 
 Provider rules (the setting ``payments.routes``) choose providers by what a payment is for: such as Selcom for
 payment links and AzamPay for the till, or a card provider for card payments. Staff set them for the platform; a
@@ -14,10 +18,11 @@ the order; with none, the order above.
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Conflict, Context, Forbidden, Incoming, NotFound
+from siliconie.kernel import Conflict, ContainerRef, Context, Forbidden, Incoming, NotFound
 from siliconie.kernel.isolation import system_context
 
 from ..domain import rules
@@ -37,8 +42,38 @@ def package_of(provider: Provider) -> str:
 
 
 def chosen(ctx: Context) -> list[str] | None:
-    value = ctx.settings(PROVIDERS)
+    """The order of providers chosen here: the place's own, else the platform's."""
+    from siliconie.kernel.settings import explain, resolve
+
+    found = explain(PROVIDERS, ctx.container)
+    value = found.value
+    if found.source is None:
+        ref = platform_ref()
+        if ref is not None and ref.id not in ctx.container.path:
+            value = resolve(PROVIDERS, ref)
     return [str(v) for v in value] if isinstance(value, list) and value else None
+
+
+def platform_ref() -> ContainerRef | None:
+    """The platform's container, where staff set the providers up."""
+    from siliconie.container.interface import api as containers
+    from siliconie.kernel import registry
+
+    root = containers.root()
+    return registry.one("kernel.container_directory").resolve(root.id) if root is not None else None
+
+
+def setup_context(ctx: Context, provider: Provider, method: str = "") -> Context:
+    """The context a provider reads its setup (settings and secrets) from for a payment here: the place's own when
+    the provider is set up there, else the platform's, for a place that stands outside the platform. The payment
+    itself always belongs to the place."""
+    if not provider.platform_setup or _ready(ctx, provider, method):
+        return ctx
+    ref = platform_ref()
+    if ref is None or ref.id in ctx.container.path:
+        return ctx
+    there = replace(ctx, container=ref)
+    return there if _ready(there, provider, method) else ctx
 
 
 def route(ctx: Context) -> list[str]:
@@ -106,6 +141,11 @@ def ordered(ctx: Context, kind: str, method: str, purpose: str = "") -> list[str
 
 
 def is_ready(ctx: Context, provider: Provider, method: str = "") -> bool:
+    """Whether a provider can carry a payment here, set up by the place or by the platform."""
+    return _ready(setup_context(ctx, provider, method), provider, method)
+
+
+def _ready(ctx: Context, provider: Provider, method: str = "") -> bool:
     try:
         return bool(provider.ready_for(ctx, method) if method else provider.ready(ctx))
     except Exception:  # a provider that cannot even tell is not ready
@@ -205,7 +245,7 @@ def receive(ctx: Context, incoming: Incoming) -> int:
     if provider is None or not provider.callbacks:
         raise NotFound()
     try:
-        outcomes = provider.receive(ctx, incoming)
+        outcomes = provider.receive(setup_context(ctx, provider), incoming)
     except NotSetUp:
         raise Forbidden() from None
     for outcome in outcomes:

@@ -165,6 +165,16 @@ def open_balance(ctx: Context, place: UUID, provider: str, currency: str, amount
     return str(ledger.opening(ctx, place, provider, currency, amount, reference, memo).id)
 
 
+def restate_balance(ctx: Context, place: UUID, provider: str, currency: str, amount: Any, reference: str,
+                    replaces: str, memo: str = "") -> str | None:
+    """Bring a balance from another system again, replacing the one opened under ``replaces``: for a move done
+    again after it was undone. Answers the new posting's id, or None when the balance is now nothing."""
+    from ..application import ledger
+
+    found = ledger.restate(ctx, place, provider, currency, amount, reference, replaces, memo)
+    return str(found.id) if found is not None else None
+
+
 def paid_by_hand(ctx: Context, name: str, currency: str, amount: Any, fee: Any, provider: str, tag: str,
                  memo: str = "") -> str:
     """Money the place in ``ctx`` set aside in the escrow ``name`` was paid out by staff outside the platform,

@@ -42,6 +42,7 @@ def _started(status: int, answer: Any, what: str) -> Started:
 @plugin("sonicpesa")
 class SonicPesa(Provider):
     label = "SonicPesa"
+    platform_setup = True  # staff set it up on the platform, for every business
     methods = (MOBILE_MONEY, CARD)  # a card: SonicPesa's checkout page, which the payer is sent to
     payout_methods = (MOBILE_MONEY,)
     currencies = ("TZS",)

@@ -23,6 +23,7 @@ log = logging.getLogger("siliconie.azampay")
 @plugin("azampay")
 class AzamPay(Provider):
     label = "AzamPay"
+    platform_setup = True  # staff set it up on the platform, for every business
     methods = (MOBILE_MONEY,)
     currencies = ("TZS",)
     networks = (*rules.NETWORKS, "Yas", "Mixx", "Halotel", "Vodacom", "M-Pesa")

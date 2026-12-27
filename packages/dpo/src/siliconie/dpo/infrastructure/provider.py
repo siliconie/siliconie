@@ -24,6 +24,7 @@ log = logging.getLogger("siliconie.dpo")
 @plugin("dpo")
 class Dpo(Provider):
     label = "DPO Pay"
+    platform_setup = True  # staff set it up on the platform, for every business
     methods = (CARD, MOBILE_MONEY)
     currencies = ()  # the place's own list (dpo.currencies) decides: see ready_for
     networks = ()

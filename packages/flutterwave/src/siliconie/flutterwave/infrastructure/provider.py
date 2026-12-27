@@ -56,6 +56,7 @@ def _started(data: dict[str, Any]) -> Started:
 @plugin("flutterwave")
 class Flutterwave(Provider):
     label = "Flutterwave"
+    platform_setup = True  # staff set it up on the platform, for every business
     methods = (MOBILE_MONEY, CARD)
     payout_methods = (MOBILE_MONEY,)
     payouts = True

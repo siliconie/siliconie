@@ -39,6 +39,7 @@ def _taken(status: int, answer: Any, what: str) -> None:
 @plugin("selcom")
 class Selcom(Provider):
     label = "Selcom"
+    platform_setup = True  # staff set it up on the platform, for every business
     methods = (MOBILE_MONEY, CARD)
     payout_methods = (MOBILE_MONEY,)
     currencies = ("TZS",)

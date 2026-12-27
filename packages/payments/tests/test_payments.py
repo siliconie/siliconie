@@ -66,6 +66,21 @@ class OtherPay(FakePay):
     label = "Other Pay"
 
 
+@plugin("keyed_pay")
+class KeyedPay(FakePay):
+    """Ready only where its key is kept: on the platform, or on a place that has one of its own."""
+
+    label = "Keyed Pay"
+    platform_setup = True
+
+    def ready(self, ctx):
+        return bool(ctx.secret("keyed_pay/key"))
+
+    def collect(self, ctx, charge):
+        self.key = ctx.secret("keyed_pay/key")  # the setup it was given
+        return super().collect(ctx, charge)
+
+
 @plugin("card_co")
 class CardCo(FakePay):
     """Cards in any currency, and it refunds charges itself."""
@@ -502,6 +517,43 @@ class People(Base):
             personal.erase(ctx, payer.id)
         self.assertEqual(self.call("payments.saved.list", {}, token=token, container=self.org["id"])["items"], [])
         del other
+
+class PlatformSetup(Base):
+    """Staff set a provider up once, on the platform; a business that stands on its own uses that setup, unless it
+    has its own."""
+
+    def setUp(self):
+        super().setUp()
+        self.keyed = KeyedPay()
+        stack = ExitStack()
+        stack.enter_context(registry.use("payments.provider", self.keyed))
+        self.addCleanup(stack.close)
+        self.keep = registry.one("kernel.secret_store")
+
+    def test_a_business_without_its_own_setup_uses_the_platforms(self):
+        with self.assertRaises(Conflict):
+            self.collect()  # set up nowhere: nothing carries it
+        self.keep.put(self.root.id, "keyed_pay/key", "platform-key", None)
+        p = self.collect()
+        self.assertEqual((p["provider"], p["status"], self.keyed.key), ("keyed_pay", "sent", "platform-key"))
+        with system_context(self.org["id"]) as ctx:
+            self.assertEqual(routing.methods(ctx, "TZS"), ["mobile_money"])
+            seen = routing.setup_context(ctx, self.keyed)
+            self.assertEqual(seen.container.id, self.root.id)  # the provider reads the platform's setup...
+        self.assertEqual(str(Payment.objects.get(id=p["id"]).container_id), self.org["id"])  # ...the money is theirs
+
+    def test_a_provider_that_is_not_set_up_by_the_platform_never_borrows_its_setup(self):
+        self.keep.put(self.root.id, "keyed_pay/key", "platform-key", None)
+        with mock.patch.object(KeyedPay, "platform_setup", False), self.assertRaises(Conflict):
+            self.collect()
+
+    def test_a_business_with_its_own_setup_keeps_it(self):
+        self.keep.put(self.root.id, "keyed_pay/key", "platform-key", None)
+        self.keep.put(self.ref(self.org["id"]).id, "keyed_pay/key", "own-key", None)
+        with system_context(self.org["id"]) as ctx:
+            self.assertEqual(routing.setup_context(ctx, self.keyed).container.id, ctx.container.id)
+            self.assertEqual(ctx.secret("keyed_pay/key"), "own-key")
+
 
 class Rules(PaymentsTestCase):
     def test_statuses_move_one_way(self):

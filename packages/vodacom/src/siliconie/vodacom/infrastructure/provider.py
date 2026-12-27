@@ -45,6 +45,7 @@ def _started(our: str, send: Any, what: str) -> Started:
 @plugin("vodacom")
 class Vodacom(Provider):
     label = "Vodacom M-Pesa"
+    platform_setup = True  # staff set it up on the platform, for every business
     methods = (MOBILE_MONEY,)
     currencies = ("TZS",)
     networks = ("Vodacom", "M-Pesa", "Mpesa")

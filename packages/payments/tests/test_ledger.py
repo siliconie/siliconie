@@ -141,6 +141,25 @@ class Opening(LedgerBase):
         self.assertEqual(self.balance(), "13500.50")
         self.assertBooksBalance()
 
+    def test_a_balance_brought_again_replaces_the_one_brought_before(self):
+        from uuid import UUID
+
+        from siliconie.payments.interface import api as payments
+
+        place = UUID(self.org["id"])
+        with system_context(self.root.id) as ctx:
+            payments.hold_money_of(ctx, place)
+            payments.open_balance(ctx, place, "fake_pay", "TZS", "12500.50", "old-user-7")
+            payments.restate_balance(ctx, place, "fake_pay", "TZS", "9000", "old-user-7-m2", "old-user-7")
+            again = payments.restate_balance(ctx, place, "fake_pay", "TZS", "9000", "old-user-7-m2", "old-user-7")
+        self.assertIsNotNone(again)  # a second run changes nothing
+        self.assertEqual((self.balance(), self.float()), ("9000.00", "9000.00"))
+        with system_context(self.root.id) as ctx:  # brought again with nothing left
+            self.assertIsNone(payments.restate_balance(ctx, place, "fake_pay", "TZS", "0", "old-user-7-m3",
+                                                       "old-user-7-m2"))
+        self.assertEqual(self.balance(), "0.00")
+        self.assertBooksBalance()
+
     def test_a_payout_staff_made_by_hand_leaves_the_escrow_and_keeps_its_fee(self):
         from uuid import UUID
 
