@@ -62,4 +62,5 @@ FIELD_MESSAGES = {
     "invalid_ledger_reference": _("Give a reference of at most 100 characters, such as the deposit slip's number."),
     "too_many_saved": _("You have kept 10 ways of paying: remove one first."),
     "agree_required": _("Tick the box to agree to us keeping it for you."),
+    "at_most_a_year": _("Choose dates at most a year apart."),
 }

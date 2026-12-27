@@ -153,6 +153,13 @@ class Payments:
                    .annotate(count=Count("id"), amount=Sum("amount"), fee=Sum("fee")).order_by("day"))
         return [dict(g) for g in grouped]
 
+    def place_totals(self, container_id, since, until, test: bool = False) -> list[dict]:
+        rows = m.Payment.objects.filter(container_id=container_id, test=test, created_at__gte=since,
+                                        created_at__lt=until)
+        grouped = (rows.values("kind", "status", "currency")
+                   .annotate(count=Count("id"), amount=Sum("amount"), fee=Sum("fee")).order_by("currency"))
+        return [dict(g) for g in grouped]
+
     def waiting(self, sent_before, limit: int) -> list[e.Payment]:
         rows = m.Payment.objects.filter(status__in=(e.PENDING, e.SENT), created_at__lt=sent_before)
         return [self._record(r) for r in rows.order_by("id")[:limit]]

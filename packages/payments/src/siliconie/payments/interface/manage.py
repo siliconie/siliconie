@@ -3,13 +3,16 @@ operation that checks with a provider."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Context, Page, command, page_of, query
+from siliconie.kernel import Context, Invalid, Page, command, page_of, query
 
 from ..application import payments
-from ..domain.entities import MOBILE_MONEY
+from ..domain.entities import CHARGE, EXPIRED, FAILED, MOBILE_MONEY, PAYOUT, SUCCEEDED
+from ..domain.entities import REFUND as REFUND_KIND
 from . import shapes
 
 MANAGE = ["manage"]
@@ -176,6 +179,49 @@ def quote(ctx: Context, data: Quote) -> dict[str, Any]:
                       currency=payments.currency_of(ctx, data.currency), network=data.network)
 
 
+@dataclass
+class Totals:
+    since: datetime  # the start of the period, such as the start of today where the place is
+    until: datetime | None = None  # its end; now when not given
+    test: bool = False  # the test payments instead of the real ones
+
+
+@query("payments.place.totals", permission=READ, audiences=MANAGE)
+def totals(ctx: Context, data: Totals) -> dict[str, Any]:
+    """What came in and went out here over a period, at most a year, in each currency: money in (charges that
+    succeeded), money out (payouts not failed or expired, so those on their way count) and given back, with how
+    many of each and the fees. Every payment of the period counts, however many there are."""
+    from ..application.ports import store
+
+    until = data.until or ctx.now
+    if until <= data.since:
+        raise Invalid(fields={"until": "before_since"})
+    if until - data.since > timedelta(days=366):
+        raise Invalid(fields={"since": "at_most_a_year"})
+    out: dict[str, dict[str, Any]] = {}
+    for r in store().payments.place_totals(ctx.container.id, data.since, until, data.test):
+        c = out.setdefault(r["currency"], {"currency": r["currency"], "in": Decimal("0"), "in_count": 0,
+                                           "out": Decimal("0"), "out_count": 0, "refunded": Decimal("0"),
+                                           "refund_count": 0, "fees": Decimal("0"), "failed_count": 0})
+        amount, ok = r["amount"] or Decimal("0"), r["status"] == SUCCEEDED
+        if r["status"] in (FAILED, EXPIRED):
+            c["failed_count"] += r["count"]
+            continue
+        if r["kind"] == CHARGE and ok:
+            c["in"] += amount
+            c["in_count"] += r["count"]
+        elif r["kind"] == PAYOUT:
+            c["out"] += amount
+            c["out_count"] += r["count"]
+        elif r["kind"] == REFUND_KIND:
+            c["refunded"] += amount
+            c["refund_count"] += r["count"]
+        if ok:
+            c["fees"] += r["fee"] or Decimal("0")
+    shown = [{k: str(v) if isinstance(v, Decimal) else v for k, v in c.items()} for c in out.values()]
+    return {"since": data.since, "until": until, "items": shown}
+
+
 @query("payments.place.live", permission=READ, audiences=MANAGE)
 def live(ctx: Context) -> dict[str, Any]:
     """Whether this place may take and send real money now, or only test payments (see payments.gate); and
@@ -187,4 +233,4 @@ def live(ctx: Context) -> dict[str, Any]:
             "payouts": all(g.allows(ctx, "payout") for g in gates()), "sandbox": routing.sandbox_on(ctx)}
 
 
-OPERATIONS = [listing, show, collect, pay_out, refund, check_now, check, balance, statement, quote, live]
+OPERATIONS = [listing, show, collect, pay_out, refund, check_now, check, balance, statement, quote, totals, live]

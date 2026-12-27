@@ -27,6 +27,9 @@ class Payments(Protocol):
     def totals(self, since: datetime, currency: str | None = None) -> list[dict]:
         """From ``since`` on, by day, kind, status and currency: how many payments and their amount and fees, as
         ``{"day": date, "kind", "status", "currency", "count", "amount", "fee"}``."""
+    def place_totals(self, container_id: UUID, since: datetime, until: datetime, test: bool = False) -> list[dict]:
+        """A place's payments made from ``since`` until before ``until``, by kind, status and currency: how many
+        and their amount and fees, as ``{"kind", "status", "currency", "count", "amount", "fee"}``."""
     def waiting(self, sent_before: datetime, limit: int) -> list[Payment]:
         """Payments still pending or sent that were made before ``sent_before``, oldest first."""
     def refunds_of(self, payment_id: UUID) -> list[Payment]: ...

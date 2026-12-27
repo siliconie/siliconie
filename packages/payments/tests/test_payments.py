@@ -419,6 +419,30 @@ class TestPayments(Base):
         out = self.manage("payments.place.pay_out", {"amount": "500", "account": "0712345678", "test": True})
         self.assertEqual((out["provider"], out["test"], out["status"]), ("sandbox_pay", True, "succeeded"))
 
+    def test_totals_count_every_payment_of_the_period_not_just_a_page(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        for _ in range(3):
+            self.collect(amount="1000")
+        self.callback({"ok": True, "ref": "fp-1"})
+        self.callback({"ok": True, "ref": "fp-2"})
+        self.callback({"ok": False, "ref": "fp-3"})
+        self.collect(amount="2500", test=True)  # a test payment counts only with test
+        since = (timezone.now() - timedelta(hours=1)).isoformat()
+        got = self.manage("payments.place.totals", {"since": since})["items"]
+        self.assertEqual(len(got), 1)
+        self.assertEqual((got[0]["in"], got[0]["in_count"], got[0]["failed_count"]), ("2000.00", 2, 1))
+        self.assertEqual(self.manage("payments.place.totals", {"since": since, "test": True})["items"][0]["in"],
+                         "2500.00")
+        later = timezone.now() + timedelta(hours=1)
+        self.assertEqual(self.manage("payments.place.totals", {"since": later.isoformat(),
+                                                               "until": (later + timedelta(hours=1)).isoformat()})
+                         ["items"], [])
+        with self.assertRaises(Invalid):
+            self.manage("payments.place.totals", {"since": since, "until": since})
+
     def test_a_sandbox_provider_never_carries_a_real_payment_and_tests_can_be_turned_off(self):
         self.fake.is_ready = False
         with self.assertRaises(Conflict):
