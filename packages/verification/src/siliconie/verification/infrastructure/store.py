@@ -39,8 +39,11 @@ class _Rows:
 
 class Claims(_Rows):
     def page(self, after: str | None, limit: int, *, place: UUID | None = None, own: bool | None = None,
-             person: UUID | None = None, statuses: Collection[str] = (), kind: str = "") -> list[e.Claim]:
+             person: UUID | None = None, statuses: Collection[str] = (), kind: str = "",
+             places: Collection[UUID] | None = None) -> list[e.Claim]:
         rows = m.Claim.objects.all()
+        if places is not None:
+            rows = rows.filter(container_id__in=list(places))
         if place is not None:
             rows = rows.filter(container_id=place)
         if own is not None:

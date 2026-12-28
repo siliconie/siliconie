@@ -32,3 +32,10 @@ def bring_in(items: Iterable[dict]) -> int:
     were: nothing is sent again. Each item has ``recipient``, ``container``, ``type``, ``title``, ``body``,
     ``created_at`` and ``read`` (and may have ``link``). Answers how many were kept."""
     return sending.bring_in(items)
+
+
+def to_address(ctx: Context, channel: str, to: str, title: str, *, body: str = "", link: str = "") -> str:
+    """Send a message to an address that need not belong to anyone here (a phone number or email address kept in
+    a setting, say), through the providers routed for the channel. Nothing goes to an inbox. Answers what became
+    of it: sent, failed or not_set_up."""
+    return sending.to_address(ctx, channel, to, title, body=body, link=link)

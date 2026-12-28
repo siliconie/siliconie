@@ -24,16 +24,23 @@ class Queue(Page):
     kind: str = ""
     place: UUID | None = None
     people: bool | None = None  # only people's own claims (true), only places' (false)
+    text: str = ""  # part of the place's name
 
 
 @query("verification.review.list", permission=REVIEW, audiences=PLATFORM)
 def review_list(ctx: Context, data: Queue) -> dict[str, Any]:
-    """Claims to decide, and those decided. The oldest waiting come last on the first page: newest first."""
+    """Claims to decide, and those decided. The oldest waiting come last on the first page: newest first. Search by
+    the place's name with ``text``."""
     if data.status not in ("open", "", *e.STATUSES):
         raise Invalid(fields={"status": "invalid_verification_status"})
     statuses = list(e.OPEN) if data.status == "open" else [data.status] if data.status else []
+    places = None
+    if data.text.strip():
+        from siliconie.container.interface import api as containers
+
+        places = containers.places_named(data.text.strip(), limit=500)
     return page_of(ctx, lambda after, limit: store().claims.page(
-        after, limit, place=data.place, own=data.people, statuses=statuses, kind=data.kind), data,
+        after, limit, place=data.place, own=data.people, statuses=statuses, kind=data.kind, places=places), data,
         lambda c: shapes.claim(c, staff=True))
 
 

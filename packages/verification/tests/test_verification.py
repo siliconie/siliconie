@@ -38,6 +38,10 @@ class ClaimsTests(VerificationTestCase):
         self.assertFalse(api.is_verified(self.id_of(self.shop)))
         queue = self.staff("list", {}, self.staffer)["items"]
         self.assertEqual([c["id"] for c in queue], [made["id"]])
+        name = str(self.shop.get("name") or self.shop.get("display_name") or "")
+        self.assertEqual([c["id"] for c in self.staff("list", {"text": name[:3]}, self.staffer)["items"]],
+                         [made["id"]])
+        self.assertEqual(self.staff("list", {"text": "no-such-place-anywhere"}, self.staffer)["items"], [])
         self.assertEqual(self.staff("start", {"id": made["id"]}, self.staffer)["status"], "under_review")
         done = self.staff("verify", {"id": made["id"], "checks": PASSED, "method": "registry_lookup",
                                      "valid_until": self.later(365)}, self.staffer)
