@@ -61,6 +61,19 @@ def step_up(ctx: Context, data: StepUp) -> dict[str, Any]:
     return signin.step_up(ctx, data.method)
 
 
+@dataclass
+class Confirm:
+    method: str  # totp or recovery_code
+    proof: str
+
+
+@command("identity.session.confirm", permission="identity.session.step_up")
+def confirm(ctx: Context, data: Confirm) -> dict[str, Any]:
+    """Check a code from the authenticator app (or a recovery code) again for this session, without signing in
+    again or changing the session: for an app that locks when it is left. At most five tries a quarter of an hour."""
+    return signin.confirm(ctx, data.method, data.proof)
+
+
 @command("identity.session.end", permission="identity.session.end")
 def sign_out(ctx: Context) -> dict[str, Any]:
     """Sign out: end this session."""
@@ -167,6 +180,6 @@ def oidc_finish(ctx: Context, data: OidcFinish) -> dict[str, Any]:
     return oidc.finish(ctx, data.state, data.code)
 
 
-OPERATIONS = [sign_in_start, sign_in_prove, sign_in_method, step_up, sign_out, sign_up_start, sign_up_finish,
+OPERATIONS = [sign_in_start, sign_in_prove, sign_in_method, step_up, confirm, sign_out, sign_up_start, sign_up_finish,
               sign_up_register, sign_up_options,
               recovery_start, recovery_finish, oidc_providers, oidc_start, oidc_finish]

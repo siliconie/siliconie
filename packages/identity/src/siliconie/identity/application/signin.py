@@ -137,6 +137,32 @@ def step_up(ctx: Context, method: str) -> dict[str, Any]:
     return {"challenge": ch.id, "method": method, **authenticator(method).begin(ctx, ch)}
 
 
+# What a session may check again without signing in: codes the person has on hand, no message sent.
+CONFIRMABLE = ("totp", "recovery_code")
+CONFIRM_TRIES, CONFIRM_WINDOW = 5, 900
+
+
+def confirm(ctx: Context, method: str, proof: str) -> dict[str, Any]:
+    """Check one of this person's second factors again for this session, changing nothing else: for an app that
+    locks when it is left and opens again on a code. At most five tries a quarter of an hour per session; a
+    recovery code used here is used up, as anywhere."""
+    from siliconie.kernel import Limited
+    from siliconie.kernel.contracts import registry
+
+    session = _current_session(ctx)
+    person = _person(session.person_id)
+    if person is None or method not in CONFIRMABLE or method not in second_factors(ctx, person):
+        raise Invalid(fields={"method": "not_offered"})
+    if not registry.one("kernel.rate_limiter").hit(f"identity.confirm|{session.id}", CONFIRM_TRIES,
+                                                   CONFIRM_WINDOW):
+        raise Limited(code="too_many_attempts")
+    ch = challenges.new(ctx, "confirm", method, person=person.id, session=session.id)
+    if not authenticator(method).prove(ctx, ch, proof):
+        raise challenges.failed()
+    challenges.used(ch)
+    return {"status": "confirmed", "method": method}
+
+
 def sign_out(ctx: Context) -> dict[str, Any]:
     sid = session_of(ctx.actor)
     if sid is None:

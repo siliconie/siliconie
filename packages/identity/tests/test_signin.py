@@ -232,6 +232,27 @@ class Audiences(IdentityTestCase):
                           container=self.root)
         self.assertEqual(shown["methods"], ["password", "recovery_code", "totp"])
 
+    def test_a_session_checks_its_authenticator_code_again_to_unlock(self):
+        token = self.sign_in()["token"]
+        with self.assertRaises(Invalid):  # nothing enrolled yet
+            self.call("identity.session.confirm", {"method": "totp", "proof": "123456"}, token=token)
+        secret = self.call("identity.second_factor.enroll", {"method": "totp"}, token=token)["secret"]
+        self.call("identity.second_factor.confirm",
+                  {"method": "totp", "code": totp.code_at(secret, int(time.time() // 30) - 1)}, token=token)
+        with self.assertRaises(Invalid):  # an emailed code is not one of these
+            self.call("identity.session.confirm", {"method": "email_code", "proof": "123456"}, token=token)
+        with self.assertRaises(Unauthenticated):
+            self.call("identity.session.confirm", {"method": "totp", "proof": "000000"}, token=token)
+        out = self.call("identity.session.confirm",
+                        {"method": "totp", "proof": totp.code_at(secret, int(time.time() // 30))}, token=token)
+        self.assertEqual(out, {"status": "confirmed", "method": "totp"})
+        self.call("identity.me.show", token=token)  # the session goes on as it was
+        for _ in range(3):
+            with self.assertRaises(Unauthenticated):
+                self.call("identity.session.confirm", {"method": "totp", "proof": "000000"}, token=token)
+        with self.assertRaises(Limited):  # five tries a quarter of an hour
+            self.call("identity.session.confirm", {"method": "totp", "proof": "000000"}, token=token)
+
     def test_a_container_can_ask_more_of_its_administrators(self):
         from siliconie.kernel.models import SettingValue
         from siliconie.kernel.settings import changed
