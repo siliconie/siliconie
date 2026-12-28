@@ -265,3 +265,36 @@ class Audiences(IdentityTestCase):
         self.call("identity.me.show", token=token)
         with self.assertRaises(Forbidden):
             self.call("kernel.settings.show", token=token, audience="manage")
+
+    def test_a_one_factor_session_may_only_set_up_a_first_authenticator(self):
+        from siliconie.kernel.models import SettingValue
+        from siliconie.kernel.settings import changed
+
+        SettingValue.objects.create(container_id=self.org.id, key="identity.assurance.minimum",
+                                    value={"manage": 2, "member": 2}, updated_at=timezone.now())
+        changed("identity.assurance.minimum")
+        from siliconie.identity.models import Identifier
+
+        Identifier.objects.update(kind="phone", value="+255712345678")  # no code to step up with
+        ch = self.call("identity.sign_in.start", {"identifier": "+255712345678"})
+        out = self.call("identity.sign_in.prove", {"challenge": ch["challenge"], "proof": PASSWORD})
+        token = out["token"]
+        self.assertEqual((out["assurance"], out["needs"]), (1, "second_factor_enrollment"))
+        shown = self.call("identity.me.show", token=token)
+        self.assertEqual((shown["assurance"], shown["needed"]), (1, 2))
+        with self.assertRaises(Forbidden):
+            self.call("identity.me.update", {"display_name": "X"}, token=token)
+        secret = self.call("identity.second_factor.enroll", {"method": "totp"}, token=token)["secret"]
+        done = self.call("identity.second_factor.confirm",
+                         {"method": "totp", "code": totp.code_at(secret, int(time.time() // 30) - 1)}, token=token)
+        self.assertEqual(len(done["recovery_codes"]), 10)
+        # With an authenticator set up, a one-factor session can no longer change it, only step up.
+        with self.assertRaises(Forbidden):
+            self.call("identity.second_factor.enroll", {"method": "totp"}, token=token)
+        with self.assertRaises(Forbidden):
+            self.call("identity.recovery_codes.renew", {}, token=token)
+        ch = self.call("identity.session.step_up", {"method": "totp"}, token=token)
+        self.call("identity.sign_in.prove", {"challenge": ch["challenge"],
+                                             "proof": totp.code_at(secret, int(time.time() // 30))})
+        self.assertEqual(self.call("identity.me.show", token=token)["assurance"], 2)
+        self.call("identity.me.update", {"display_name": "X"}, token=token)

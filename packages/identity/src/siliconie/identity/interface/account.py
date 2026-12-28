@@ -15,8 +15,11 @@ MEMBER = ["member"]
 
 @query("identity.me.show", permission="identity.me.read", audiences=MEMBER)
 def show_me(ctx: Context) -> dict[str, Any]:
-    """Your profile, identifiers and sign-in methods."""
-    return account.profile(account.me(ctx))
+    """Your profile, identifiers and sign-in methods, with this session's assurance (1 or 2 factors) and the
+    assurance this interface needs: below it, only stepping up and setting up a second factor are allowed."""
+    from ..application.sessions import needed_assurance
+
+    return {**account.profile(account.me(ctx)), "assurance": ctx.actor.assurance, "needed": needed_assurance(ctx)}
 
 
 @dataclass

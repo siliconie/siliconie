@@ -122,8 +122,16 @@ def remove_identifier(ctx: Context, identifier_id: UUID) -> None:
 
 # Credentials --------------------------------------------------------------------------------------------------
 
+def _guard(ctx: Context, person: Person) -> None:
+    """A session with one factor may set up a person's first authenticator, never change factors they already
+    have: those need the session raised to two factors first."""
+    if ctx.actor.assurance < 2 and store().credentials.get(person.id, "totp") is not None:
+        raise Forbidden(code="second_factor_required")
+
+
 def change_password(ctx: Context, new_password: str, current_password: str) -> None:
     person = me(ctx)
+    _guard(ctx, person)
     cred = store().credentials.get(person.id, "password", confirmed=None)
     if cred is not None and not matches(current_password, cred.data.get("hash")):
         raise Invalid(fields={"current_password": "wrong"})
@@ -136,6 +144,7 @@ def change_password(ctx: Context, new_password: str, current_password: str) -> N
 
 def enroll(ctx: Context, method: str) -> dict[str, Any]:
     person = me(ctx)
+    _guard(ctx, person)
     if method != "totp" or "totp" not in (ctx.settings("identity.methods.second") or []):
         raise Invalid(fields={"method": "not_offered"})
     secret = start_totp(person.id)
@@ -147,6 +156,7 @@ def enroll(ctx: Context, method: str) -> dict[str, Any]:
 
 def confirm(ctx: Context, method: str, code: str) -> dict[str, Any]:
     person, s = me(ctx), store()
+    _guard(ctx, person)
     cred = s.credentials.get(person.id, method, confirmed=False)
     if cred is None or method != "totp" or not confirm_totp(cred, code):
         raise Invalid(fields={"code": "wrong"})
@@ -174,6 +184,7 @@ def remove_factor(ctx: Context, method: str) -> None:
 
 def renew_recovery_codes(ctx: Context) -> list[str]:
     person = me(ctx)
+    _guard(ctx, person)
     if store().credentials.get(person.id, "totp") is None:
         raise Conflict(code="no_second_factor")
     codes = new_recovery_codes(person.id)

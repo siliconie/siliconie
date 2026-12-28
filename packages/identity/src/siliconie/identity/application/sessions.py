@@ -109,8 +109,10 @@ class ApiKeyAuthentication(Authentication):
         return ActorRef(found.person_id, "person", proof=f"token:{found.id}", assurance=1)
 
 
-# Permissions a person needs to raise their assurance, so they are never refused for lacking it.
-STEP_UP = frozenset({"identity.session.step_up", "identity.session.end"})
+# Permissions a person needs to raise their assurance, so they are never refused for lacking it: stepping up, and
+# reading their account and setting up a second factor (an authenticator app, recovery codes) when they have none
+# to step up with yet.
+STEP_UP = frozenset({"identity.session.step_up", "identity.session.end", "identity.me.read", "identity.me.factors"})
 
 SECOND_FACTOR_REQUIRED = Decision(False, "this interface needs a second factor", code="second_factor_required")
 OUTSIDE_CONTAINER = Decision(False, "a token acts only in its container", code="other_container")
