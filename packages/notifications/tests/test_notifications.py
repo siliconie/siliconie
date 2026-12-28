@@ -1,3 +1,4 @@
+from unittest import mock
 import io
 from contextlib import ExitStack
 from datetime import timedelta
@@ -435,3 +436,56 @@ class BroadcastTests(NotificationsTestCase):
         with self.assertRaises(Invalid):
             self.platform("notifications.broadcast.send",
                           {"emails": ["nope"], "title": "Hi", "channels": ["email"]})
+
+
+@plugin("keyed_mail")
+class KeyedMail(Recording):
+    """Ready only where its key is kept: on the platform, or on a place with one of its own."""
+
+    channel = "email"
+
+    def ready(self, ctx):
+        return bool(ctx.secret("keyed_mail/key"))
+
+    def send(self, ctx, to, message):
+        self.key = ctx.secret("keyed_mail/key")
+        return super().send(ctx, to, message)
+
+
+class PlatformSetup(Base):
+    """Staff set the providers up once, on the platform; a business that stands on its own (its own root) sends
+    its notices through that setup, unless it has its own."""
+
+    def setUp(self):
+        super().setUp()
+        self.keyed = KeyedMail()
+        self.use(self.keyed)
+        self.keep = registry.one("kernel.secret_store")
+        self.place = self.call("container.workspace.create", {"kind": "organisation", "name": "Duka"},
+                               token=self.token)["id"]
+
+    def send_there(self):
+        from uuid import UUID
+
+        with self.captureOnCommitCallbacks(execute=True):
+            with system_context(self.place) as ctx:
+                [nid] = api.notify(ctx, [self.p.id], "legacy.payout", "Your payout was paid", channels=["email"],
+                                 container=UUID(self.place))
+        self.settle()
+        return Notification.objects.get(id=nid)
+
+    def test_a_standalone_business_uses_the_platforms_email_setup(self):
+        with mock.patch.object(FakeMail, "ready", lambda self, ctx: False):
+            self.assertEqual(self.send_there().delivery["email"], "not_set_up")  # set up nowhere
+            self.keep.put(self.root.id, "keyed_mail/key", "platform-key", None)
+            self.assertEqual(self.send_there().delivery["email"], "sent")
+        self.assertEqual(self.keyed.key, "platform-key")
+
+    def test_a_business_with_its_own_setup_keeps_it(self):
+        from siliconie.kernel import registry as r
+
+        self.keep.put(self.root.id, "keyed_mail/key", "platform-key", None)
+        self.keep.put(r.one("kernel.container_directory").resolve(self.place).id, "keyed_mail/key", "own-key", None)
+        with mock.patch.object(FakeMail, "ready", lambda self, ctx: False):
+            self.assertEqual(self.send_there().delivery["email"], "sent")
+        self.assertEqual(self.keyed.key, "own-key")

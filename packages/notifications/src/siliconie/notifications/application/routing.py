@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from siliconie.kernel import Context, Forbidden, Incoming, Invalid, NotFound, new_id
@@ -50,7 +50,32 @@ def catalog() -> dict[str, list[str]]:
     return channels
 
 
+def platform_context(ctx: Context) -> Context | None:
+    """The platform's context, for a place that stands outside the platform (its own root, as a business brought
+    from another system is): staff set the providers up once, there. None inside the platform, or with no
+    platform."""
+    from siliconie.kernel import registry
+
+    try:
+        from siliconie.container.interface import api as containers
+    except ImportError:  # pragma: no cover - installed without containers
+        return None
+    root = containers.root()
+    if root is None:
+        return None
+    ref = registry.one("kernel.container_directory").resolve(root.id)
+    if ref is None or ref.id in ctx.container.path:
+        return None
+    return replace(ctx, container=ref)
+
+
 def chosen_routes(ctx: Context) -> dict[str, list[str]]:
+    from siliconie.kernel.settings import explain
+
+    if explain(ROUTES, ctx.container).source is None:
+        there = platform_context(ctx)
+        if there is not None:
+            ctx = there
     value = ctx.settings(ROUTES)
     if not isinstance(value, Mapping):
         return {}
@@ -88,9 +113,13 @@ def send(ctx: Context, channel: str, to: str, message: Outgoing, names: list[str
         if provider is None:
             continue
         try:
-            if not provider.ready(ctx):
-                continue
-            return Handed(name, provider.send(ctx, to, message) or Sent())
+            here = ctx
+            if not provider.ready(here):
+                # Not set up in this place: a place outside the platform uses the platform's setup.
+                here = platform_context(ctx) or ctx
+                if here is ctx or not provider.ready(here):
+                    continue
+            return Handed(name, provider.send(here, to, message) or Sent())
         except NotSetUp:
             continue
         except AddressGone:
