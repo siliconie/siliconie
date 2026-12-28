@@ -44,8 +44,9 @@ class JobQueue(Contract):
     def enqueue(self, spec: JobSpec) -> UUID:
         raise NotImplementedError
 
-    def run_due(self, limit: int = 20) -> int:
-        """Run jobs whose time has come. Returns how many ran."""
+    def run_due(self, limit: int = 20, only: tuple[str, ...] = (), skip: tuple[str, ...] = ()) -> int:
+        """Run jobs whose time has come: of the operations starting with one of ``only`` when given, leaving out
+        those starting with one of ``skip``. Returns how many ran."""
         raise NotImplementedError
 
     def cancel(self, job_id: UUID) -> bool:
@@ -65,7 +66,11 @@ def schedule(operation: str, input: Mapping[str, Any] | None = None, *, containe
     return registry.one("kernel.jobs").enqueue(spec)
 
 
-def run_due(limit: int = 20) -> int:
+def run_due(limit: int = 20, only: tuple[str, ...] = (), skip: tuple[str, ...] = ()) -> int:
+    """Run due jobs. A worker can keep to some operations (``only``) or leave some to others (``skip``), so slow
+    work (calls to other people's servers) never holds up quick work (checking a payment)."""
+    if only or skip:
+        return registry.one("kernel.jobs").run_due(limit, only=tuple(only), skip=tuple(skip))
     return registry.one("kernel.jobs").run_due(limit)
 
 
@@ -99,17 +104,25 @@ class DatabaseJobQueue(JobQueue):
 
         return bool(Job.objects.filter(id=job_id, status="queued").update(status="cancelled"))
 
-    def run_due(self, limit: int = 20) -> int:
+    def run_due(self, limit: int = 20, only: tuple[str, ...] = (), skip: tuple[str, ...] = ()) -> int:
+        from functools import reduce
+        from operator import or_
+
         from django.db import transaction
+        from django.db.models import Q
         from django.utils import timezone
 
         from .models import Job
 
         now = timezone.now()
         Job.objects.filter(status="running", started_at__lt=now - STUCK_AFTER).update(status="queued", run_at=now)
+        due = Job.objects.select_for_update(skip_locked=True).filter(status="queued", run_at__lte=now)
+        if only:
+            due = due.filter(reduce(or_, (Q(operation__startswith=o) for o in only)))
+        if skip:
+            due = due.exclude(reduce(or_, (Q(operation__startswith=o) for o in skip)))
         with transaction.atomic():
-            claimed = list(Job.objects.select_for_update(skip_locked=True)
-                           .filter(status="queued", run_at__lte=now).order_by("run_at")[:limit])
+            claimed = list(due.order_by("run_at")[:limit])
             for job in claimed:
                 job.status, job.started_at, job.attempts = "running", now, job.attempts + 1
                 job.save(update_fields=["status", "started_at", "attempts"])

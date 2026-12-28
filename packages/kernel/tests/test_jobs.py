@@ -32,6 +32,16 @@ class Jobs(KernelTestCase):
         entry = AuditRecord.objects.get(operation="sample.note.create")
         self.assertEqual((entry.actor_kind, entry.channel, entry.outcome), ("system", "job", "ok"))
 
+    def test_a_worker_can_keep_to_some_jobs_or_leave_some_to_others(self):
+        jobs.schedule("sample.note.create", {"title": "Quick"}, container=self.org.id)
+        jobs.schedule("sample.boom", {}, container=self.org.id, max_attempts=1)
+        self.assertEqual(jobs.run_due(skip=("sample.boom",)), 1)  # the slow kind is left for another worker
+        self.assertEqual(self.notes(), ["Quick"])
+        self.assertEqual(Job.objects.get(operation="sample.boom").status, "queued")
+        self.assertEqual(jobs.run_due(only=("sample.note",)), 0)  # nothing of that kind is left
+        self.assertEqual(jobs.run_due(only=("sample.boom", "other.")), 1)
+        self.assertNotEqual(Job.objects.get(operation="sample.boom").status, "queued")
+
     def test_a_future_job_waits(self):
         jobs.schedule("sample.note.create", {"title": "x"}, container=self.org.id,
                       at=timezone.now() + timedelta(hours=1))
