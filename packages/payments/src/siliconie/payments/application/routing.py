@@ -76,6 +76,22 @@ def setup_context(ctx: Context, provider: Provider, method: str = "") -> Context
     return there if _ready(there, provider, method) else ctx
 
 
+def own_setup(ctx: Context, provider: Provider) -> bool:
+    """Whether the place, or a container between it and the platform, keeps credentials of its own for the
+    provider, so its money moves through its own account rather than the platform's."""
+    from siliconie.kernel import registry
+
+    plugin = str(getattr(provider, "plugin", "") or "")
+    if not plugin:
+        return False
+    platform = platform_ref()
+    path = list(ctx.container.path)
+    if platform is not None and platform.id in path:
+        path = path[path.index(platform.id) + 1:]
+    secrets = registry.one("kernel.secret_store")
+    return any(info.name.startswith((f"{plugin}.", f"{plugin}/")) for cid in path for info in secrets.list(cid))
+
+
 def route(ctx: Context) -> list[str]:
     """The providers payments go to here, in the order they are tried."""
     return rules.route(list(providers()), chosen(ctx))

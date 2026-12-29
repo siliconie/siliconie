@@ -53,6 +53,22 @@ def _gate(ctx: Context, kind: str) -> None:
         raise Forbidden(code="live_payments_locked")
 
 
+def _backed(ctx: Context, provider: Any) -> None:
+    """A real payout through a provider the platform set up goes out of the platform's own account. It must draw
+    on a balance the platform holds for the place, or the place would send money it never paid in."""
+    from siliconie.kernel import Conflict
+
+    if not getattr(provider, "platform_setup", False) or ledger.in_custody(ctx.container.id):
+        return
+    if routing.own_setup(ctx, provider):
+        return  # its own account with the provider: what it sends is its own money
+    platform = routing.platform_ref()
+    if platform is not None and ctx.container.id == platform.id:
+        return  # the platform's own payouts, such as moving its float
+    if not ctx.settings("payments.payouts_unheld"):
+        raise Conflict(code="payout_needs_custody")
+
+
 def _person(ctx: Context) -> UUID | None:
     return ctx.actor.id if ctx.actor.is_a("person") else None
 
@@ -106,6 +122,8 @@ def pay_out(ctx: Context, amount: Any, account: str, *, method: str = MOBILE_MON
         _gate(ctx, PAYOUT)
     p.provider, provider = routing.carrier(ctx, PAYOUT, p.method, p.currency, p.network, purpose=p.purpose,
                                            test=p.test)
+    if not p.test:
+        _backed(ctx, provider)
     p.fee = (Decimal("0.00") if p.test else
              fees.owed(fees.PAYOUT_FEE, p.provider, p.method, p.currency, p.container_id, p.amount))
     if p.fee:

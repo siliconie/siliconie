@@ -4,7 +4,7 @@ from typing import Any
 
 from django.utils.translation import gettext_lazy as _
 
-from siliconie.kernel import CONTAINER, Bool, Integration, Json, Manifest, PersonalData, Role, Settings, Text
+from siliconie.kernel import CONTAINER, PLATFORM, Bool, Integration, Json, Manifest, PersonalData, Role, Settings, Text
 
 from . import __version__
 from .application import events, personal
@@ -38,6 +38,9 @@ settings = Settings("payments", [
          label="Tell the place's owners on their phone each time money comes in."),
     Text("currency", default="TZS", scope=CONTAINER, max_length=3, permission=manage.LIMITS,
          label="The currency payments are in when none is given, such as TZS."),
+    Bool("payouts_unheld", default=False, scope=PLATFORM, permission=manage.LIMITS,
+         label="Places whose money the platform does not hold may still send payouts through the providers the "
+               "platform set up (from the platform's own accounts, with no balance to draw on)."),
 ])
 
 manifest = Manifest(

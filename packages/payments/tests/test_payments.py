@@ -571,6 +571,17 @@ class PlatformSetup(Base):
         with mock.patch.object(KeyedPay, "platform_setup", False), self.assertRaises(Conflict):
             self.collect()
 
+    def test_a_payout_through_the_platforms_account_needs_the_money_held(self):
+        self.keep.put(self.root.id, "keyed_pay/key", "platform-key", None)
+        payout = {"amount": "5000", "account": "+255754000111", "network": "Tigo"}
+        with self.assertRaises(Conflict) as caught:
+            self.manage("payments.place.pay_out", payout)
+        self.assertEqual(caught.exception.code, "payout_needs_custody")
+        self.assertFalse(Payment.objects.filter(kind="payout").exists())  # nothing was sent or kept
+        # Its own key with the provider: its own money, so it may.
+        self.keep.put(self.ref(self.org["id"]).id, "keyed_pay/key", "own-key", None)
+        self.assertEqual(self.manage("payments.place.pay_out", payout)["status"], "sent")
+
     def test_a_business_with_its_own_setup_keeps_it(self):
         self.keep.put(self.root.id, "keyed_pay/key", "platform-key", None)
         self.keep.put(self.ref(self.org["id"]).id, "keyed_pay/key", "own-key", None)

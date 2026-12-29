@@ -8,6 +8,7 @@ MESSAGES = {
     "live_payments_locked": _("This place can take only test payments until it is verified."),
     "ledger_account_not_found": _("There is no such ledger account."),
     "escrow_needs_custody": _("This way of paying needs the platform to hold this place's money."),
+    "payout_needs_custody": _("Payouts need the platform to hold this place's money, so they draw on its balance."),
     "opening_needs_custody": _("A balance brought from another system needs the platform to hold this place's money first."),
     "escrow_unknown": _("The money this payment should come from was not found."),
     "posting_not_found": _("There is no such posting."),
