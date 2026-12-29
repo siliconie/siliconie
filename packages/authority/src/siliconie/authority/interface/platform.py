@@ -69,7 +69,7 @@ def list_crossings(ctx: Context, data: Crossings) -> dict[str, Any]:
     found = store().crossings.latest(max(1, min(data.limit, 500)), open_at=at if data.open else None,
                                      person_id=ctx.actor.id if data.mine else None)
     names = _names(found)
-    return {"items": [shapes.crossing(c, at, names) for c in found]}
+    return {"items": [shapes.crossing(c, at, names) for c in found], "required": access.crossing_required()}
 
 
 @query("authority.platform.role.list", permission=READ, audiences=PLATFORM)

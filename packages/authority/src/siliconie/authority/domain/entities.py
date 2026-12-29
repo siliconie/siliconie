@@ -143,3 +143,9 @@ class Crossing:
 
     def is_open(self, now: datetime) -> bool:
         return self.closed_at is None and now < self.until
+
+
+# Changes staff make inside a place that other platform staff hear of too, by the start of the operation's name:
+# money, members and roles, keys, the place's state, its settings and secrets.
+IMPORTANT_CHANGES = ("payments.", "wallet.", "finance.money", "finance.entry", "gateway.client", "service.",
+                     "authority.", "container.", "membership.", "kernel.secret", "kernel.setting", "legacy.")

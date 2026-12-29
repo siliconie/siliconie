@@ -5,7 +5,8 @@ from .audiences import MANAGE, MEMBER, PLATFORM, Role
 from .builtins import DatabaseAuditSink, DjangoCache, DatabaseEventBus, DatabaseIdempotencyStore, MemoryRateLimiter
 from .contracts import (AuditSink, Inbound, Push, Transfer, Authentication, Cache, Authorizer, ContainerDirectory,
                         Entitlements, EventBus, IdempotencyStore, RateLimiter)
-from .kernel_operations import (PersonalDataErased, SecretChanged, SettingChanged, delete_secret, describe_operations,
+from .kernel_operations import (ChangeTold, PersonalDataErased, SecretChanged, SettingChanged, delete_secret,
+                                describe_operations,
                                 dispatch, erase_personal_data, export_personal_data, list_secrets, set_secret,
                                 list_packages, package_versions, set_setting, show_capabilities, show_settings,
                                 unset_setting, my_settings, set_mine, unset_mine, their_settings)
@@ -41,7 +42,7 @@ manifest = Manifest(
               dispatch, show_capabilities, describe_operations, list_packages, package_versions,
               export_personal_data, erase_personal_data, list_audit, list_events, list_jobs, cancel_job,
               retry_job],
-    events=[SettingChanged, SecretChanged, PersonalDataErased],
+    events=[SettingChanged, SecretChanged, PersonalDataErased, ChangeTold],
     settings=settings,
     audiences=[PLATFORM, MANAGE, MEMBER],
     roles=[

@@ -19,6 +19,19 @@ from .settings import PLATFORM, changed, declared, explain
 ADMIN = ("platform", "manage")  # the kernel's administration operations
 
 
+@event("kernel.change.told")
+class ChangeTold:
+    """A change someone made inside a place by a decision that says the place should hear of it, such as platform
+    staff acting there. Listeners tell the place's owners, and others."""
+
+    operation: str
+    actor: UUID
+    container: UUID
+    resource_type: str
+    resource_id: str
+    decided_by: str
+
+
 @event("kernel.setting.changed")
 class SettingChanged:
     key: str

@@ -161,6 +161,26 @@ class Workspaces(AuthorityTestCase):
         with self.assertRaises(Forbidden):
             self.manage("container.update", {"description": "x"}, token=self.token)
 
+    def test_without_windows_staff_reach_in_at_once_and_their_changes_are_told(self):
+        from siliconie.kernel.models import OutboxEvent
+
+        staff, staff_token = self.person("Staff")
+        self.grant_command(staff, "place_admin")
+        self.as_system("kernel.settings.set", {"key": "authority.crossing.required", "value": False},
+                       container=self.root.id)
+        registry.one("kernel.cache").clear()
+        listed = self.call("authority.crossing.list", {"mine": True}, token=staff_token, audience="platform")
+        self.assertFalse(listed["required"])
+        before = OutboxEvent.objects.filter(name="kernel.change.told").count()
+        self.manage("container.update", {"description": "Fixed by staff"}, token=staff_token)
+        told = OutboxEvent.objects.filter(name="kernel.change.told").order_by("-created_at").first()
+        self.assertEqual(OutboxEvent.objects.filter(name="kernel.change.told").count(), before + 1)
+        self.assertEqual((told.payload["operation"], told.payload["actor"]), ("container.update", str(staff.id)))
+        # a read is audited but not told, and the owner's own change is not told
+        self.manage("authority.assignment.list", token=staff_token)
+        self.manage("container.update", {"description": "Mine again"})
+        self.assertEqual(OutboxEvent.objects.filter(name="kernel.change.told").count(), before + 1)
+
     def test_a_staff_role_grants_only_what_it_names_at_the_root(self):
         staff, staff_token = self.person("Staff")
         self.grant_command(staff, "place_admin")

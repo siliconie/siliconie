@@ -153,7 +153,7 @@ def decide(ctx: Any, permission: str, resource: Any = None) -> Decision | None:
     if found.inside.covers(permission, root_only=root_only):
         return Decision(True, "role", by="role:" + ",".join(found.inside.roles))
     if found.crossing.covers(permission, root_only=root_only):
-        return Decision(True, "crossing", by="crossing:" + ",".join(found.crossing.roles), audit=True)
+        return Decision(True, "crossing", by="crossing:" + ",".join(found.crossing.roles), audit=True, tell=True)
     if resource is not None and resource.id is not None and related(ctx, permission, resource):
         return Decision(True, "relationship", by="relationship")
     if not found.member and not found.crossing.roles:

@@ -127,6 +127,8 @@ def execute(request: Request, *, system: bool = False) -> Response:
             with bind(ctx):
                 result = op.handler(ctx, data) if op.input is not None else op.handler(ctx)
                 out = dump(result)
+                if op.kind == "command" and decision.tell and not actor.system:
+                    _tell(ctx, op, resource, decision)
                 if op.kind == "command" or decision.audit:                              # 8
                     _audit(trace, "ok", decided_by=decision.by)
                     if key:
@@ -298,6 +300,18 @@ def isolate(ctx: Context) -> None:
             "SELECT set_config('siliconie.container', %s, true), set_config('siliconie.boundary', %s, true), "
             "set_config('siliconie.system', %s, true)",
             [str(ctx.container.id), str(ctx.container.boundary), "on" if ctx.actor.system else "off"])
+
+
+def _tell(ctx: Context, op: Operation, resource: ResourceRef | None, decision: Decision) -> None:
+    """Announce a change the decision says the place should hear of, in the command's transaction."""
+    from .kernel_operations import ChangeTold
+
+    notes = ctx.notes
+    resource_id = notes.resource_id if notes is not None and notes.resource_id else (
+        str(resource.id) if resource and resource.id is not None else "")
+    ctx.emit(ChangeTold(operation=op.name, actor=ctx.actor.id, container=ctx.container.id,
+                        resource_type=resource.type if resource else "", resource_id=resource_id[:200],
+                        decided_by=decision.by[:100]))
 
 
 def _audit(trace: _Trace, outcome: str, *, code: str = "", decided_by: str = "") -> None:

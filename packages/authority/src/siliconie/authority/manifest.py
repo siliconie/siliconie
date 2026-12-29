@@ -1,5 +1,5 @@
 """Authority's manifest: roles and assignments, ownership as a relationship, and entitlements."""
-from siliconie.kernel import Bool, Choice, Duration, Integration, Many, Manifest, PersonalData, Role, Settings
+from siliconie.kernel import Bool, Choice, Duration, Integration, Json, Many, Manifest, PersonalData, Role, Settings
 
 from . import __version__
 from .messages import FIELD_MESSAGES, MESSAGES
@@ -8,7 +8,7 @@ from .application.catalogue import catalogue
 from .application.listeners import LISTENERS
 from .application.plugins import LastOwnerGuard, OfferedRoles, RoleAuthorizer, StoredEntitlements
 from .application.ports import Store
-from .domain.entities import ON_LEAVE
+from .domain.entities import IMPORTANT_CHANGES, ON_LEAVE
 from .infrastructure.store import DjangoStore
 from .interface import manage, member, platform
 
@@ -21,6 +21,11 @@ settings = Settings("authority", [
     Bool("entitlements.enforced", default=False, label="Only entitled features may be used here"),
     Bool("crossing.required", default=True,
          label="Platform staff must open access to a place, with a reason, before acting inside it"),
+    Json("staff_changes.important", default=list(IMPORTANT_CHANGES),
+         label="Changes staff make inside a place that the platform roles below are also told of, by the start "
+               "of the operation's name (a place's owners hear of every change)"),
+    Json("staff_changes.told", default=["super_admin"],
+         label="Platform roles told when staff make an important change inside a place"),
     Choice("ownership.on_leave", default="container", choices=list(ON_LEAVE),
            label="What happens to a departing member's records: the container keeps them, they are orphaned, or "
                  "the person keeps them"),
