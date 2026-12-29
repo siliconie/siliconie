@@ -8,7 +8,7 @@ from .contracts import (AuditSink, Inbound, Push, Transfer, Authentication, Cach
 from .kernel_operations import (PersonalDataErased, SecretChanged, SettingChanged, delete_secret, describe_operations,
                                 dispatch, erase_personal_data, export_personal_data, list_secrets, set_secret,
                                 list_packages, package_versions, set_setting, show_capabilities, show_settings,
-                                unset_setting)
+                                unset_setting, my_settings, set_mine, unset_mine, their_settings)
 from .records import cancel_job, list_audit, list_events, list_jobs, retry_job
 from .delivery import Console, DeliveryChannel, DjangoEmail
 from .jobs import DatabaseJobQueue, JobQueue
@@ -36,7 +36,8 @@ manifest = Manifest(
     plugins=[DatabaseAuditSink, DatabaseEventBus, DatabaseIdempotencyStore, MemoryRateLimiter, DjangoCache,
              DatabaseSecretStore, DatabaseSigningKeys, DatabaseJobQueue, DjangoEmail,
              Console],
-    commands=[set_setting, unset_setting, show_settings, set_secret, delete_secret, list_secrets,
+    commands=[set_setting, unset_setting, show_settings, my_settings, set_mine, unset_mine, their_settings,
+              set_secret, delete_secret, list_secrets,
               dispatch, show_capabilities, describe_operations, list_packages, package_versions,
               export_personal_data, erase_personal_data, list_audit, list_events, list_jobs, cancel_job,
               retry_job],
@@ -55,11 +56,14 @@ manifest = Manifest(
              label="Support"),
         Role("owner", "manage", ["kernel.settings.change", "kernel.settings.read", "kernel.secrets.change",
                                  "kernel.secrets.read", "kernel.personal_data.export", "kernel.personal_data.erase",
-                                 "kernel.capabilities.read", "kernel.audit.read"], label="Owner"),
-        Role("manager", "manage", ["kernel.settings.read", "kernel.capabilities.read"], label="Manager"),
-        Role("member", "member", ["kernel.capabilities.read"], label="Member"),
+                                 "kernel.capabilities.read", "kernel.audit.read", "kernel.settings.mine"],
+             label="Owner"),
+        Role("manager", "manage", ["kernel.settings.read", "kernel.capabilities.read", "kernel.settings.mine"],
+             label="Manager"),
+        Role("member", "member", ["kernel.capabilities.read", "kernel.settings.mine"], label="Member"),
     ],
-    permissions=["kernel.settings.change", "kernel.settings.read", "kernel.secrets.change", "kernel.secrets.read",
+    permissions=["kernel.settings.change", "kernel.settings.read", "kernel.settings.mine", "kernel.secrets.change",
+                 "kernel.secrets.read",
                  "kernel.delivery.dispatch", "kernel.capabilities.read",
                  "kernel.personal_data.export", "kernel.personal_data.erase", "kernel.packages.read",
                  "kernel.audit.read", "kernel.events.read", "kernel.jobs.read", "kernel.jobs.manage"],

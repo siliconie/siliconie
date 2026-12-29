@@ -21,6 +21,24 @@ class SettingValue(models.Model):
         indexes = [models.Index(fields=["key", "container_id"], name="siliconie_setting_key")]
 
 
+class ActorSettingValue(models.Model):
+    """An actor's own value of a personal setting: for one container (and those below it), or for the whole
+    platform when ``container_id`` is the root's."""
+
+    id = models.UUIDField(primary_key=True, default=new_id, editable=False)
+    actor_id = models.UUIDField()
+    container_id = models.UUIDField()
+    key = models.CharField(max_length=200)
+    value = models.JSONField(null=True)
+    updated_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "siliconie_actor_setting"
+        constraints = [models.UniqueConstraint(fields=["actor_id", "container_id", "key"],
+                                               name="siliconie_actor_setting_once")]
+        indexes = [models.Index(fields=["actor_id", "key"], name="siliconie_actor_setting_key")]
+
+
 class AuditChain(models.Model):
     """The head of one hash chain: one chain per isolation boundary."""
 

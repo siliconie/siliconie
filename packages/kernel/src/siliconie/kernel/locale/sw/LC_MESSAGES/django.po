@@ -167,3 +167,12 @@ msgstr "Ni kazi inayosubiri tu inayoweza kughairiwa."
 
 msgid "Only a job that gave up can be run again."
 msgstr "Ni kazi iliyoshindwa tu inayoweza kuendeshwa tena."
+
+msgid "People cannot set this setting for themselves."
+msgstr "Watu hawawezi kuweka mpangilio huu wenyewe."
+
+msgid "This setting is fixed here and cannot be changed."
+msgstr "Mpangilio huu umewekwa hapa na hauwezi kubadilishwa."
+
+msgid "This setting is not one people choose for themselves."
+msgstr "Mpangilio huu si ule ambao watu huuchagua wenyewe."

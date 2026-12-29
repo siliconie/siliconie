@@ -41,10 +41,13 @@ class Context:
             self.notes.resource_id = str(resource)
 
     def settings(self, key: str) -> Any:
-        """The value of a declared setting, resolved for this context's container."""
+        """The value of a declared setting, resolved for this context's container; for a personal setting, the
+        acting person's own value where they set one."""
         from .settings import resolve
 
-        return resolve(key, self.container)
+        person = self.actor.id if self.actor is not None and not self.actor.anonymous and not self.actor.system \
+            else None
+        return resolve(key, self.container, actor=person)
 
     def secret(self, name: str) -> str | None:
         """A secret's value for this context's container: its own, or the nearest ancestor's. Never return it

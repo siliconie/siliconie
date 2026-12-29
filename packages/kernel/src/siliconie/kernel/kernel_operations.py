@@ -105,6 +105,112 @@ def show_settings(ctx: Context, data: ShowSettings) -> list[dict[str, Any]]:
     return [_view(key, ctx) for key in declared.keys(data.prefix)]
 
 
+# Personal settings ---------------------------------------------------------------------------------------------
+
+MINE = ("member", "manage")  # a person's own settings, from the account pages or a business's
+
+
+@dataclass
+class MySettings:
+    prefix: str = ""
+
+
+@dataclass
+class SetMine:
+    key: str
+    value: Any
+    everywhere: bool = True  # for the whole platform; False: for this container and those below it
+
+
+@dataclass
+class UnsetMine:
+    key: str
+    everywhere: bool = True
+
+
+@dataclass
+class TheirSettings:
+    actor: UUID
+    prefix: str = ""
+
+
+def _personal(key: str):
+    setting = _setting(key)
+    if not setting.personal:
+        raise Invalid(_("People cannot set this setting for themselves."), fields={"key": "not_personal"})
+    return setting
+
+
+def _my_view(key: str, ctx: Context, actor: Any) -> dict[str, Any]:
+    from .models import ActorSettingValue
+    from .settings import describe, explain_for
+
+    r = explain_for(key, ctx.container, actor)
+    base = explain(key, ctx.container)
+    own = {row.container_id: row.value for row in ActorSettingValue.objects.filter(
+        actor_id=getattr(actor, "id", actor), key=key, container_id__in=ctx.container.path)}
+    root = ctx.container.path[0]
+    return {"key": key, "value": r.value, "mine": r.mine, "everywhere": r.mine and r.source == root,
+            "set_here": ctx.container.id in own, "set_everywhere": root in own,
+            "default": base.value, "locked": base.locked_by is not None, **describe(_setting(key)),
+            "default_of_package": _setting(key).default}
+
+
+def _my_keys(prefix: str) -> list[str]:
+    return [k for k in declared.keys(prefix) if declared.get(k).personal]
+
+
+@query("kernel.settings.mine", permission="kernel.settings.mine", audiences=MINE)
+def my_settings(ctx: Context, data: MySettings) -> list[dict[str, Any]]:
+    """The settings a person may set for themselves, with their own value where they set one."""
+    return [_my_view(key, ctx, ctx.actor) for key in _my_keys(data.prefix)]
+
+
+@command("kernel.settings.set_mine", permission="kernel.settings.mine", audiences=MINE)
+def set_mine(ctx: Context, data: SetMine) -> dict[str, Any]:
+    """Set one of my own settings, for the whole platform or for this container."""
+    from .models import ActorSettingValue, SettingValue
+
+    setting = _personal(data.key)
+    if ctx.actor.id is None or ctx.actor.system:
+        raise Forbidden(code="person_required")
+    if SettingValue.objects.filter(key=data.key, container_id__in=ctx.container.path, locked=True).exists():
+        raise Forbidden(_("This setting is fixed here and cannot be changed."), code="setting_locked")
+    try:
+        value = setting.clean(data.value)
+    except ValueError as exc:
+        raise Invalid(fields={"value": str(exc)}) from None
+    if setting.check is not None:
+        setting.check(ctx, value)
+    where = ctx.container.path[0] if data.everywhere else ctx.container.id
+    ActorSettingValue.objects.update_or_create(actor_id=ctx.actor.id, container_id=where, key=data.key,
+                                               defaults={"value": value, "updated_at": timezone.now()})
+    changed(data.key)
+    ctx.changed(data.key, resource=ctx.actor.id)
+    return _my_view(data.key, ctx, ctx.actor)
+
+
+@command("kernel.settings.unset_mine", permission="kernel.settings.mine", audiences=MINE)
+def unset_mine(ctx: Context, data: UnsetMine) -> dict[str, Any]:
+    """Go back to the default for one of my own settings."""
+    from .models import ActorSettingValue
+
+    setting = _personal(data.key)
+    if setting.check is not None:
+        setting.check(ctx, explain(data.key, ctx.container).value)
+    where = ctx.container.path[0] if data.everywhere else ctx.container.id
+    if ActorSettingValue.objects.filter(actor_id=ctx.actor.id, container_id=where, key=data.key).delete()[0]:
+        changed(data.key)
+        ctx.changed(data.key, resource=ctx.actor.id)
+    return _my_view(data.key, ctx, ctx.actor)
+
+
+@query("kernel.settings.of_actor", permission="kernel.settings.read", audiences=ADMIN)
+def their_settings(ctx: Context, data: TheirSettings) -> list[dict[str, Any]]:
+    """Someone's own settings as they apply here, for staff helping them."""
+    return [_my_view(key, ctx, data.actor) for key in _my_keys(data.prefix)]
+
+
 # Secrets ------------------------------------------------------------------------------------------------------
 
 @event("kernel.secret.changed")

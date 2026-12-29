@@ -35,6 +35,7 @@ FIELD_MESSAGES = {
     "secret_name_expected": _("Use lowercase letters, digits, dots and underscores."),
     "secret_reference_expected": _("Expected the name of a secret."),
     "unknown_setting": _("There is no such setting."),
+    "not_personal": _("This setting is not one people choose for themselves."),
     "email_address_expected": _("Expected an email address."),
     "sms_address_expected": _("Expected a phone number."),
     "unknown_outcome": _("Choose ok, refused or failed."),

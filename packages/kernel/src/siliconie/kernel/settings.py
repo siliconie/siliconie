@@ -8,11 +8,15 @@
 
 A value is looked up from the nearest container up to the root, then the package default; the nearest value wins,
 unless a container above it has locked the setting.
+
+A ``personal`` setting may also be set by an actor for themselves: for one container (and those below it) or for
+the whole platform. Their nearest own value wins over the containers' values, unless a container has locked the
+setting, which then holds for everyone.
 """
 from __future__ import annotations
 
 import re
-from dataclasses import KW_ONLY, dataclass, replace
+from dataclasses import KW_ONLY, dataclass, field, replace
 from typing import Any, Callable, Iterable, Sequence
 from uuid import UUID
 
@@ -32,6 +36,9 @@ class Setting:
     scope: str = CONTAINER
     permission: str = ""  # an extra permission needed to change it, beyond kernel.settings.set
     label: str = ""
+    personal: bool = False  # an actor may set their own value (kernel.settings.set_mine)
+    # Called as check(ctx, value) before an actor's own value is kept; raises the kernel's errors to refuse it.
+    check: Callable[[Any, Any], None] | None = field(default=None, compare=False)
 
     def clean(self, value: Any) -> Any:
         """Check and normalise a value. Raise ``ValueError`` with a short code when it is not valid."""
@@ -196,6 +203,7 @@ class Resolved:
     value: Any
     source: UUID | None  # the container whose value is used; None means the package default
     locked_by: UUID | None  # the container that locked it, if any
+    mine: bool = False  # the value is the actor's own, set where ``source`` says
 
 
 CACHE_SECONDS = 300
@@ -251,14 +259,44 @@ def _explain(key: str, container: Any) -> Resolved:
     return Resolved(key, value, source, locked_by)
 
 
-def resolve(key: str, container: Any) -> Any:
+def explain_for(key: str, container: Any, actor: Any) -> Resolved:
+    """As ``explain``, and for a personal setting, the actor's own nearest value when they set one and no
+    container locked the setting."""
+    base = explain(key, container)
+    setting = declared.get(key)
+    actor_id = getattr(actor, "id", actor)
+    if actor_id is None or setting is None or not setting.personal or base.locked_by is not None:
+        return base
+    from .builtins import cache_key
+    from .models import ActorSettingValue
+
+    ck = cache_key(container, "my-setting", actor_id, key, _version(key))
+    found = _cache().get(ck)
+    if found is None:
+        rows = {r.container_id: r.value for r in ActorSettingValue.objects.filter(
+            actor_id=actor_id, key=key, container_id__in=container.path)}
+        found = ("", None)
+        for cid in reversed(container.path):  # nearest first
+            if cid in rows:
+                found = ("mine", (cid, rows[cid]))
+                break
+        _cache().set(ck, found, CACHE_SECONDS)
+    if found[0] != "mine":
+        return base
+    cid, value = found[1]
+    return Resolved(key, value, cid, None, mine=True)
+
+
+def resolve(key: str, container: Any, actor: Any = None) -> Any:
+    if actor is not None:
+        return explain_for(key, container, actor).value
     return explain(key, container).value
 
 
 def describe(setting: Setting) -> dict[str, Any]:
     """What a client needs to show and edit a setting: its type, words, scope, default and choices."""
     out: dict[str, Any] = {"type": type(setting).__name__.lower(), "label": str(setting.label or setting.key),
-                           "scope": setting.scope, "default": setting.default}
+                           "scope": setting.scope, "default": setting.default, "personal": setting.personal}
     if isinstance(setting, (Choice, Many)):
         out["choices"] = _options(setting.choices)
     return out

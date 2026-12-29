@@ -2,10 +2,10 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from typing import ClassVar
+from typing import Any, ClassVar
 
-from siliconie.kernel import (CONTAINER, Audience, Role, Template, PLATFORM, Bool, Conflict, Context, Contract,
-                              Duration, Limit, Manifest, Mode, Number, Page, PersonalData, ResourceRef, Settings, Text,
+from siliconie.kernel import (CONTAINER, Audience, Role, Template, PLATFORM, Bool, Choice, Conflict, Context, Contract,
+                              Duration, Invalid, Limit, Manifest, Mode, Number, Page, PersonalData, ResourceRef, Settings, Text,
                               TypeSpec, can, command, contract, event, on, paginate, plugin, query, visible)
 
 from .models import Note, Seen
@@ -142,11 +142,17 @@ def remember(ctx: Context, e: NoteCreated) -> None:
     Seen.objects.get_or_create(event=str(e.note), title=e.title)
 
 
+def _no_night(ctx: Context, value: Any) -> None:
+    if value == "night":
+        raise Invalid(fields={"value": "not_yet"})
+
+
 settings = Settings("sample", [
     Text("greeting", default="hello"),
     Number("max_notes", default=10, minimum=1, maximum=100, scope=CONTAINER),
     Bool("maintenance", default=False, scope=PLATFORM),
     Duration("session", default="1d", maximum="30d"),
+    Choice("theme", default="light", choices=["light", "dark", "night"], personal=True, check=_no_night),
 ])
 
 manifest = Manifest(

@@ -93,3 +93,79 @@ class Settings(KernelTestCase):
         with self.assertRaises(Forbidden):
             self.call("kernel.settings.set", {"key": "sample.greeting", "value": "x"}, token=token,
                       container=self.org)
+
+
+class PersonalSettings(KernelTestCase):
+    """A personal setting: each person may set their own value, for the platform or one container."""
+
+    def setUp(self):
+        super().setUp()
+        self.platform = self.directory.add("platform")
+        self.org = self.directory.add("organisation", parent=self.platform)
+        self.admin_token, self.admin = self.auth.issue()
+        self.token, self.person = self.auth.issue()
+        for c in (self.platform, self.org):
+            self.grants.grant(self.admin, "kernel.settings.change", c)
+            self.grants.grant(self.admin, "kernel.settings.read", c)
+            self.grants.grant(self.person, "kernel.settings.mine", c)
+
+    def mine(self, container):
+        rows = self.call("kernel.settings.mine", {"prefix": "sample"}, token=self.token, container=container).data
+        return {r["key"]: r for r in rows}
+
+    def set_mine(self, container, value, everywhere=True):
+        return self.call("kernel.settings.set_mine", {"key": "sample.theme", "value": value,
+                                                      "everywhere": everywhere},
+                         token=self.token, container=container).data
+
+    def test_only_personal_settings_are_listed_and_set(self):
+        self.assertEqual(list(self.mine(self.org)), ["sample.theme"])
+        with self.assertRaises(Invalid):
+            self.call("kernel.settings.set_mine", {"key": "sample.greeting", "value": "hi"}, token=self.token,
+                      container=self.org)
+
+    def test_my_own_value_wins_over_the_containers(self):
+        from siliconie.kernel.settings import resolve
+
+        self.call("kernel.settings.set", {"key": "sample.theme", "value": "dark"}, token=self.admin_token,
+                  container=self.platform)
+        self.assertEqual(self.mine(self.org)["sample.theme"]["value"], "dark")
+        row = self.set_mine(self.org, "light")
+        self.assertEqual((row["value"], row["mine"], row["everywhere"]), ("light", True, True))
+        self.assertEqual(resolve("sample.theme", self.org, actor=self.person), "light")
+        self.assertEqual(resolve("sample.theme", self.org, actor=self.admin), "dark")  # others keep the default
+        self.assertEqual(resolve("sample.theme", self.org), "dark")
+
+    def test_a_value_for_one_container_beats_the_platform_wide_one(self):
+        from siliconie.kernel.settings import resolve
+
+        self.set_mine(self.org, "dark")
+        self.set_mine(self.org, "light", everywhere=False)
+        self.assertEqual(resolve("sample.theme", self.org, actor=self.person), "light")
+        self.assertEqual(resolve("sample.theme", self.platform, actor=self.person), "dark")
+        self.call("kernel.settings.unset_mine", {"key": "sample.theme", "everywhere": False}, token=self.token,
+                  container=self.org)
+        self.assertEqual(resolve("sample.theme", self.org, actor=self.person), "dark")
+
+    def test_a_lock_holds_for_everyone(self):
+        from siliconie.kernel.settings import resolve
+
+        self.set_mine(self.org, "dark")
+        self.call("kernel.settings.set", {"key": "sample.theme", "value": "light", "locked": True},
+                  token=self.admin_token, container=self.platform)
+        self.assertEqual(resolve("sample.theme", self.org, actor=self.person), "light")
+        with self.assertRaises(Forbidden):
+            self.set_mine(self.org, "dark")
+
+    def test_values_are_cleaned_and_checked(self):
+        with self.assertRaises(Invalid):
+            self.set_mine(self.org, "pink")
+        with self.assertRaises(Invalid) as caught:
+            self.set_mine(self.org, "night")
+        self.assertEqual(caught.exception.fields, {"value": "not_yet"})
+
+    def test_staff_see_someones_choices(self):
+        self.set_mine(self.org, "dark")
+        rows = self.call("kernel.settings.of_actor", {"actor": str(self.person.id), "prefix": "sample"},
+                         token=self.admin_token, container=self.org).data
+        self.assertEqual((rows[0]["value"], rows[0]["mine"]), ("dark", True))
