@@ -31,6 +31,7 @@ FIELD_MESSAGES = {
     "breached": _("This password has appeared in a data breach. Choose another."),
     "not_allowed": _("This address is not allowed."),
     "not_enrolled": _("This method is not set up for this account."),
+    "needs_authenticator": _("Link an authenticator app first."),
     "not_for_identifier": _("This method does not work with this address."),
     "not_for_tokens": _("These scopes cannot be given to a token."),
     "not_offered": _("This method is not offered here."),

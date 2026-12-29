@@ -11,7 +11,9 @@ from .application.oidc import OidcClient
 from .application.passwords import BreachedPasswords
 from .application.personal import erase_person, export_person
 from .application.ports import PasswordHasher, Store
+from .application.security import check_two_step
 from .application.sessions import PLUGINS as ACTORS
+from .domain.rules import LOCK_CHOICES, STAY_CHOICES
 from .application.settings_types import ByAudience, OidcProviders
 from .infrastructure.hasher import Argon2Hasher
 from .infrastructure.hibp import PwnedPasswordsRange
@@ -42,6 +44,13 @@ settings = Settings("identity", [
     Bool("signup.verify", default=True,
          label="New people prove their email or phone with a code to sign up (if not, it stays unverified)"),
     OidcProviders("oidc.providers", default=[], scope=PLATFORM, label="OpenID Connect providers to sign in with"),
+    # Each person's own security choices, within what the interfaces need (see application/security.py).
+    Choice("two_step", default="enrolled", choices=["enrolled", "on", "off"], personal=True, check=check_two_step,
+           label="Two-step sign-in: always, never, or when an authenticator app is linked"),
+    Choice("lock", default="now", choices=list(LOCK_CHOICES), personal=True,
+           label="When the app locks after it is left"),
+    Choice("stay", default="platform", choices=["platform", *STAY_CHOICES], personal=True,
+           label="How long a sign-in lasts (platform: the session lifetime)"),
     ByAudience("assurance.minimum", default={"platform": 2, "manage": 1, "member": 1}, minimum=1, maximum=2,
                label="Factors needed, by audience"),
     ByAudience("session.lifetime", kind="duration", default={"platform": 12 * HOUR, "manage": 30 * DAY,

@@ -35,15 +35,21 @@ def needed_assurance(ctx: Any) -> int:
 
 def issue(ctx: Any, person_id: UUID, methods: list[str], assurance: int) -> tuple[Session, str]:
     """A new session. The token is returned once and only its digest is kept."""
+    from .security import stay_seconds
+
     token = new_token()
     at = now()
     audience = ctx.audience or "member"
+    lifetime = seconds(by_audience(ctx, "identity.session.lifetime", audience))
+    idle = seconds(by_audience(ctx, "identity.session.idle", audience))
+    # The person's own choice, within the platform's lifetime; staff sessions keep the platform's.
+    stay = stay_seconds(ctx, person_id) if audience != "platform" else None
+    if stay is not None:
+        lifetime = idle = min(lifetime, stay)
     session = Session(
         id=new_id(), person_id=person_id, token_hash=digest("session", token), audience=audience,
         assurance=assurance, methods=methods, created_at=at, last_seen_at=at, device=ctx.user_agent[:200],
-        address=ctx.address[:64],
-        expires_at=at + timedelta(seconds=seconds(by_audience(ctx, "identity.session.lifetime", audience))),
-        idle_seconds=seconds(by_audience(ctx, "identity.session.idle", audience)))
+        address=ctx.address[:64], expires_at=at + timedelta(seconds=lifetime), idle_seconds=idle)
     store().sessions.add(session)
     return session, token
 

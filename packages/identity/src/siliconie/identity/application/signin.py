@@ -98,7 +98,9 @@ def after_factor(ctx: Context, ch: Challenge, person: Person, proved: list[str])
     if len(proved) == 1:
         remaining = second_factors(ctx, person, exclude=proved)
         own = [m for m in remaining if authenticator(m).factors == frozenset({rules.SECOND})]
-        if rules.asks_second_factor(own, remaining, needed_assurance(ctx)):
+        from .security import wants_two_step
+
+        if rules.asks_second_factor(own, remaining, needed_assurance(ctx), wants_two_step(ctx, person.id)):
             ch.purpose, ch.proved, ch.method, ch.code_hash = "sign_in", proved, "", ""
             store().challenges.save(ch)
             return {"status": "second_factor", "challenge": ch.id, "methods": remaining}

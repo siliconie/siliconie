@@ -177,6 +177,46 @@ class SecondFactor(IdentityTestCase):
                 with self.assertRaises(Unauthenticated):
                     self.call("identity.sign_in.prove", {"challenge": out["challenge"], "proof": self.recovery[0]})
 
+    def test_each_person_chooses_two_step_and_how_long_a_sign_in_lasts(self):
+        import support
+
+        self.grants.grant(support.ANONYMOUS, "kernel.settings.mine", self.org)
+
+        def mine(value, key="identity.two_step", token=None):
+            return self.call("kernel.settings.set_mine", {"key": key, "value": value}, token=token or self.token)
+
+        # A one-factor session cannot turn two-step down while an authenticator is linked.
+        with self.assertRaises(Forbidden):
+            mine("off")
+        ch = self.call("identity.session.step_up", {"method": "totp"}, token=self.token)
+        self.call("identity.sign_in.prove", {"challenge": ch["challenge"], "proof": self.code()})
+        self.assertEqual(mine("off")["value"], "off")
+        out = self.sign_in()  # no second step any more
+        self.assertEqual((out["status"], out["assurance"]), ("signed_in", 1))
+        shown = self.call("identity.me.show", token=out["token"])["security"]
+        self.assertEqual((shown["two_step"], shown["authenticator"], shown["lock"]), (False, True, "now"))
+        # How long a sign-in lasts is theirs too, within the platform's lifetime.
+        mine("1d", key="identity.stay")
+        mine("30m", key="identity.lock")
+        out = self.sign_in()
+        session = Session.objects.get(token_hash__isnull=False, id=out["session"])
+        self.assertLessEqual(session.expires_at - timezone.now(), timedelta(days=1))
+        self.assertEqual(session.idle_seconds, 86400)
+        self.assertEqual(self.call("identity.me.show", token=out["token"])["security"]["lock"], "30m")
+        # Turning it on again asks for the second step at the next sign-in.
+        mine("on")
+        self.assertEqual(self.sign_in()["status"], "second_factor")
+
+    def test_two_step_on_needs_an_authenticator(self):
+        import support
+
+        self.grants.grant(support.ANONYMOUS, "kernel.settings.mine", self.org)
+        self.person(email="juma@example.com")
+        token = self.sign_in(email="juma@example.com")["token"]
+        with self.assertRaises(Invalid):
+            self.call("kernel.settings.set_mine", {"key": "identity.two_step", "value": "on"}, token=token)
+        self.call("kernel.settings.set_mine", {"key": "identity.two_step", "value": "off"}, token=token)
+
     def test_the_secret_is_sealed(self):
         data = Credential.objects.get(method="totp").data
         self.assertNotIn(self.secret, str(data))

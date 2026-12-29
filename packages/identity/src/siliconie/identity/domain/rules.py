@@ -18,10 +18,20 @@ def assurance_of(methods: list[str]) -> int:
     return 2 if len(methods) >= 2 else 1
 
 
-def asks_second_factor(own: list[str], remaining: list[str], needed: int) -> bool:
-    """After a first factor, a second is asked for when the person enrolled one of their own (an authenticator
-    app, say), or when the interface needs two factors and they have any second factor, a code included."""
-    return bool(own) or (needed >= 2 and bool(remaining))
+def asks_second_factor(own: list[str], remaining: list[str], needed: int, wants: bool | None = None) -> bool:
+    """After a first factor, is a second asked for? Always when the interface needs two factors and the person
+    has any second factor, a code included. Otherwise it is the person's choice (``wants``); with no choice made,
+    when they enrolled one of their own (an authenticator app, say)."""
+    if needed >= 2:
+        return bool(remaining)
+    if wants is None:
+        return bool(own)
+    return wants and bool(remaining)
+
+
+# A person's own security choices, within what the platform allows.
+LOCK_CHOICES = ("now", "5m", "30m", "never")  # when an app locks after it is left; the app keeps it
+STAY_CHOICES = {"1d": 86400, "7d": 7 * 86400, "30d": 30 * 86400}  # how long a sign-in lasts
 
 
 def check_password(password: object, min_length: int, field: str = "password") -> None:
