@@ -83,7 +83,7 @@ class Plans(Base):
         with self.assertRaises(Conflict) as caught:
             self.plan()
         self.assertEqual(caught.exception.code, "plan_code_taken")
-        for bad in ({"price": "-1"}, {"labels": ["shiny"]}, {"interval": "day"}, {"every": 13}):
+        for bad in ({"price": "-1"}, {"labels": ["shiny"]}, {"interval": "hour"}, {"every": 13}):
             with self.assertRaises(Invalid):
                 self.plan(code="other", **bad)
         with self.assertRaises(Invalid) as caught:
@@ -113,6 +113,18 @@ class Plans(Base):
         self.assertEqual(rules.period_after(plan, leap), datetime(2029, 2, 28, tzinfo=timezone.utc))
         plan.interval, plan.every = "week", 2
         self.assertEqual(rules.period_after(plan, start), start + timedelta(days=14))
+        plan.interval, plan.every = "day", 1
+        self.assertEqual(rules.period_after(plan, start), start + timedelta(days=1))
+        self.assertEqual(rules.monthly(plan), Decimal("30.42"))
+
+    def test_a_failed_charge_of_a_plan_in_days_is_tried_again_within_its_period(self):
+        plan = e.Plan(id=None, container_id=None, code="d", name="D", price=Decimal("1"), currency="TZS",
+                      interval="day")
+        self.assertEqual(rules.retry_after(plan, 3), timedelta(days=1))
+        plan.every = 10
+        self.assertEqual(rules.retry_after(plan, 3), timedelta(days=3))
+        plan.interval, plan.every = "week", 1
+        self.assertEqual(rules.retry_after(plan, 3), timedelta(days=3))
 
 
 class Subscribing(Base):

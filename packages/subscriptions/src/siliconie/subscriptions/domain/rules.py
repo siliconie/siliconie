@@ -143,6 +143,8 @@ def _add_months(at: datetime, months: int) -> datetime:
 def period_after(plan: e.Plan, start: datetime) -> datetime:
     """When a period of the plan that starts at ``start`` ends, by the calendar: a month from 31 January ends on
     the last day of February."""
+    if plan.interval == "day":
+        return start + timedelta(days=plan.every)
     if plan.interval == "week":
         return start + timedelta(weeks=plan.every)
     if plan.interval == "year":
@@ -150,9 +152,17 @@ def period_after(plan: e.Plan, start: datetime) -> datetime:
     return _add_months(start, plan.every)
 
 
+def retry_after(plan: e.Plan, days: int) -> timedelta:
+    """How long to wait before trying a failed charge again: ``days``, but for a plan counted in days never longer
+    than its period, so that a one-day plan is not kept open for days unpaid."""
+    return timedelta(days=min(days, plan.every) if plan.interval == "day" else days)
+
+
 def monthly(plan: e.Plan) -> Decimal:
     """What the plan brings in a month, for recurring income figures."""
-    if plan.interval == "week":
+    if plan.interval == "day":
+        per_month = plan.price * Decimal(365) / Decimal(12 * plan.every)
+    elif plan.interval == "week":
         per_month = plan.price * Decimal(52) / Decimal(12 * plan.every)
     elif plan.interval == "year":
         per_month = plan.price / Decimal(12 * plan.every)

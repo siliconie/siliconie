@@ -49,7 +49,7 @@ FIELD_MESSAGES = {
     "invalid_key": _("Use lowercase letters, digits and _, starting with a letter, at most 64."),
     "invalid_gift_code": _("Use 4 to 40 capital letters, digits and -."),
     "unknown_label": _("This is not a label a plan can have."),
-    "invalid_interval": _("Choose week, month or year."),
+    "invalid_interval": _("Choose day, week, month or year."),
     "invalid_visibility": _("Choose members or public."),
     "invalid_status": _("Choose active or archived."),
     "invalid_value_type": _("Choose number, boolean or text."),

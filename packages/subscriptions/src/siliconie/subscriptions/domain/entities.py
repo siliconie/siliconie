@@ -21,7 +21,7 @@ ZERO = Decimal("0")
 
 # plans and categories
 ACTIVE, ARCHIVED = "active", "archived"
-INTERVALS = ("week", "month", "year")
+INTERVALS = ("day", "week", "month", "year")
 LABELS = ("recommended", "featured", "popular", "best_value", "new", "limited", "enterprise", "free")
 MAX_LABELS = 4
 VISIBILITIES = ("members", "public")  # members: only the place's members see and take it

@@ -3,7 +3,7 @@
 A subscription starts in a trial (once per person and plan), or with its first period charged from the
 subscriber's credit; a free plan and one given by a code charge nothing. When a period ends, a job charges the
 next one. A charge the credit cannot cover makes the subscription past due, and it is tried again after
-``subscriptions.retry_days``; after ``subscriptions.max_failures`` failures in a row it is canceled. When the
+``subscriptions.retry_days``, or sooner for a plan with a shorter period in days; after ``subscriptions.max_failures`` failures in a row it is canceled. When the
 subscription knows the mobile number that paid it, the subscriber is also asked on it to pay what is missing.
 
 Periods follow the calendar: a monthly plan started on 31 January next charges on the last day of February. Each
@@ -114,7 +114,7 @@ def bill(there: Context, sub: e.Subscription) -> str:
     retry_days, most, ask = settings(there)
     sub.failed_count += 1
     last = sub.failed_count >= most
-    retry_at = None if last else now() + timedelta(days=retry_days)
+    retry_at = None if last else now() + rules.retry_after(plan, retry_days)
     there.emit(PaymentFailed(subscription=sub.id, plan=plan.id, plan_name=plan.name, container=sub.container_id,
                              subscriber=sub.subscriber, amount=str(plan.price), currency=sub.currency,
                              failed_count=sub.failed_count, max_failures=most, will_cancel=last,

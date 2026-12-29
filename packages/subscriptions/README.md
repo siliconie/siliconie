@@ -7,7 +7,7 @@ that give a plan, and Pay For Me for a plan.
 
 - **Plans.**
   - A plan has a price for each period, in a currency that never changes.
-  - A period is a number of weeks, months or years, counted by the calendar: a monthly plan started on 31 January
+  - A period is a number of days, weeks, months or years, counted by the calendar: a monthly plan started on 31 January
     next charges on the last day of February.
   - A plan may have a first trial (once per person and plan). A plan priced 0 is free.
   - What a plan shows: its features (what you get) and benefits (why it matters), up to four labels
@@ -100,7 +100,7 @@ that give a plan, and Pay For Me for a plan.
 
 | Setting | Default | |
 |---|---|---|
-| `subscriptions.retry_days` | 3 | days between tries of a charge the credit could not cover |
+| `subscriptions.retry_days` | 3 | days between tries of a charge the credit could not cover; a plan with a shorter period in days is tried again after that period |
 | `subscriptions.max_failures` | 3 | failed tries in a row before a subscription is canceled |
 | `subscriptions.ask_to_pay` | on | ask a past-due subscriber to pay on the mobile number that paid before |
 
@@ -110,7 +110,7 @@ Everything the old `core.subscription` capability did is here. A few things chan
 
 | The old code | Here |
 |---|---|
-| Plans with monthly or yearly billing, by 30 or 365 days | weeks, months or years, any number of them, by the calendar |
+| Plans with monthly or yearly billing, by 30 or 365 days | days, weeks, months or years, up to 12 of them, by the calendar |
 | Plan presentation in a separate record | part of the plan |
 | Visibility `container` | `members`, checked against the place's members |
 | A `subscription_balance` ledger account per subscriber, billed by ledger transfer | credit with each place, kept by this package; the money is the place's once paid |

@@ -99,7 +99,7 @@ class NewPlan:
     name: str
     price: str  # each period; "0" for a free plan
     currency: str = ""  # empty: the place's payments.currency. It never changes.
-    interval: str = "month"  # week, month or year
+    interval: str = "month"  # day, week, month or year
     every: int = 1  # a period is this many intervals, such as 3 months
     trial_days: int = 0  # a first trial, once per person
     description: str = ""
