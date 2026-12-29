@@ -10,7 +10,8 @@ Every command and query MUST run through these steps, in this order, whatever ch
 3. **Resolve the container.** A request without a container MUST be refused (`invalid`). An unknown or inactive
    container MUST be refused as `not_found`.
 4. **Validate.** Input MUST match the operation's declared shape. Unknown fields MUST be refused.
-5. **Limit.** Declared rate limits apply (`limited`). A write that repeats an idempotency key with the same input
+5. **Limit.** Declared rate limits apply (`limited`). Whoever runs the server may replace an operation's
+   declared limits in `SILICONIE["rate_limits"]`; a container can only add a tighter one. A write that repeats an idempotency key with the same input
    MUST return the first response; with different input it MUST be refused (`conflict`).
 6. **Authorize.** Every active authorizer is asked. Any refusal wins. When no authorizer allows, the answer MUST be
    no (`forbidden`). Entitlements are checked here (`not_entitled`).

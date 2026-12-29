@@ -1,5 +1,8 @@
-from siliconie.kernel import (ANONYMOUS, Conflict, Forbidden, Invalid, Limited, NotFound, Unauthenticated, deliver,
-                              registry)
+from django.conf import settings
+from django.test import override_settings
+
+from siliconie.kernel import (ANONYMOUS, ConfigurationError, Conflict, Forbidden, Invalid, Limited, NotFound,
+                              Unauthenticated, deliver, registry)
 from siliconie.kernel.context import bind
 from siliconie.kernel.models import AuditRecord, OutboxEvent
 from siliconie.kernel.testing import KernelTestCase, RefuseAuthorizer
@@ -105,6 +108,19 @@ class Pipeline(KernelTestCase):
         with self.assertRaises(Limited):
             self.call("sample.ping", container=self.org, address="10.0.0.1")
         self.call("sample.ping", container=self.org, address="10.0.0.2")
+
+    def test_whoever_runs_the_server_may_replace_a_limit(self):
+        self.grants.grant(ANONYMOUS, "sample.ping", self.org)
+        more = {"rate_limits": {"sample.ping": [{"count": 5, "seconds": 60, "per": "address"}]}}
+        with override_settings(SILICONIE={**settings.SILICONIE, **more}):
+            for _ in range(5):
+                self.call("sample.ping", container=self.org, address="10.0.0.1")
+            with self.assertRaises(Limited):
+                self.call("sample.ping", container=self.org, address="10.0.0.1")
+        for wrong in ([], [{"count": 0, "seconds": 60}], [{"count": 5}], [{"count": 5, "seconds": 60, "per": "x"}]):
+            with override_settings(SILICONIE={**settings.SILICONIE, "rate_limits": {"sample.ping": wrong}}):
+                with self.assertRaises(ConfigurationError):
+                    self.call("sample.ping", container=self.org, address="10.0.0.9")
 
     def test_the_context_knows_the_caller(self):
         from siliconie.kernel import Credentials, Request, execute

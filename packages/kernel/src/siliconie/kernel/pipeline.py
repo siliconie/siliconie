@@ -20,13 +20,14 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Mapping
 from uuid import UUID
 
+from django.conf import settings
 from django.db import connection, transaction
 from django.utils import timezone
 
 from .audit import UNSCOPED_CHAIN, AuditEntry
 from .context import Context, bind
 from .contracts import Credentials, Decision, registry
-from .errors import Forbidden, Invalid, KernelError, Limited, NotEntitled, NotFound, Unauthenticated
+from .errors import ConfigurationError, Forbidden, Invalid, KernelError, Limited, NotEntitled, NotFound, Unauthenticated
 from .ids import new_id
 from .operations import Limit, Operation, operations
 from .packages import enabled
@@ -176,13 +177,31 @@ def _input(op: Operation, raw: Mapping[str, Any] | None) -> Any:
 DEFAULT_COMMAND_LIMITS = (Limit(120, 60), Limit(3000, 3600))
 
 
+def _server_limits() -> dict[str, list[Limit]]:
+    given = getattr(settings, "SILICONIE", {}).get("rate_limits") or {}
+    out: dict[str, list[Limit]] = {}
+    for name, limits in given.items():
+        try:
+            out[name] = [Limit(**x) for x in limits]
+        except TypeError:
+            raise ConfigurationError(f"SILICONIE['rate_limits'][{name!r}] must be a list of count, seconds and per") \
+                from None
+        if not out[name] or any(not isinstance(v, int) or v < 1 for x in out[name] for v in (x.count, x.seconds)) \
+                or any(x.per not in ("actor", "container", "address") for x in out[name]):
+            raise ConfigurationError(f"SILICONIE['rate_limits'][{name!r}] needs limits of at least one")
+    return out
+
+
 def _limits(ctx: Context, op: Operation) -> list[Limit]:
     """The operation's declared limits, plus a tighter one a container may set in ``kernel.rate_limits``:
     ``{"notes.note.create": {"count": 10, "seconds": 60}}``. A container can tighten a limit, never loosen it.
-    A command that declares none gets ``DEFAULT_COMMAND_LIMITS`` per actor; the system and internal jobs get none."""
+    A command that declares none gets ``DEFAULT_COMMAND_LIMITS`` per actor; the system and internal jobs get none.
+    Only whoever runs the server can replace an operation's declared limits, in Django's settings: more people behind
+    one network address, such as a class signing up together. ``SILICONIE = {"rate_limits": {"identity.sign_up.start":
+    [{"count": 100, "seconds": 300, "per": "address"}]}}``."""
     from .settings import resolve
 
-    limits = list(op.limits)
+    limits = _server_limits().get(op.name) or list(op.limits)
     if not limits and op.kind == "command" and not op.internal and not ctx.actor.system:
         limits = list(DEFAULT_COMMAND_LIMITS)
     extra = (resolve("kernel.rate_limits", ctx.container) or {}).get(op.name)
