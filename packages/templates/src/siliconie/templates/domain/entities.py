@@ -29,6 +29,8 @@ class Template:
     draft: dict[str, Any] = field(default_factory=dict)
     copied_from: UUID | None = None
     uses: int = 0
+    hidden_at: datetime | None = None  # the platform's staff took it off offer; the place can't undo that
+    hidden_reason: str = ""
     created_by: UUID | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None

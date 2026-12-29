@@ -28,7 +28,8 @@ class Gallery(Page):
 def gallery_list(ctx: Context, data: Gallery) -> dict[str, Any]:
     """Templates on offer, newest first."""
     return page_of(ctx, lambda after, limit: store().templates.page(
-        after, limit, shared_with=ctx.container.id, statuses=[e.PUBLISHED], kinds=[data.kind] if data.kind else [],
+        after, limit, shared_with=ctx.container.id, statuses=[e.PUBLISHED], hidden=False,
+        kinds=[data.kind] if data.kind else [],
         tag=data.tag.strip().lower(), words=data.words.strip()), data, shapes.brief)
 
 

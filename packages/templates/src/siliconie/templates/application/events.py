@@ -21,4 +21,10 @@ class Made:
     kind: str
 
 
-EVENTS = [Published, Made]
+@event("templates.hidden")
+class Hidden:
+    template: UUID
+    container: UUID
+
+
+EVENTS = [Published, Made, Hidden]

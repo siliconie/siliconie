@@ -42,7 +42,7 @@ class Templates(_Rows):
 
     def page(self, after: str | None, limit: int, *, place: UUID | None = None, shared_with: UUID | None = None,
              kinds: Collection[str] = (), statuses: Collection[str] = (), tag: str = "",
-             words: str = "") -> list[e.Template]:
+             words: str = "", hidden: bool | None = None) -> list[e.Template]:
         rows = m.Template.objects.all()
         if place is not None:
             rows = rows.filter(container_id=place)
@@ -52,6 +52,8 @@ class Templates(_Rows):
             rows = rows.filter(kind__in=list(kinds))
         if statuses:
             rows = rows.filter(status__in=list(statuses))
+        if hidden is not None:
+            rows = rows.filter(hidden_at__isnull=not hidden)
         if tag:
             rows = rows.filter(tags__contains=[tag])
         for word in words.split()[:5]:

@@ -17,6 +17,8 @@ class Template(models.Model):
     draft = models.JSONField(default=dict, blank=True)
     copied_from = models.UUIDField(null=True, blank=True)
     uses = models.PositiveIntegerField(default=0)
+    hidden_at = models.DateTimeField(null=True, blank=True)
+    hidden_reason = models.CharField(max_length=500, blank=True, default="")
     created_by = models.UUIDField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(null=True)
     updated_at = models.DateTimeField(null=True)

@@ -10,7 +10,7 @@ from siliconie.kernel import Context, allowed, new_id
 from ..domain import entities as e
 from ..domain import rules
 from ..domain.errors import Refused, Rejected
-from .events import Made, Published
+from .events import Hidden, Made, Published
 from .ports import as_uuid, kind, now, store
 
 
@@ -25,7 +25,8 @@ def own(ctx: Context, template_id: Any, *, lock: bool = False) -> e.Template:
 def offered(ctx: Context, template_id: Any) -> e.Template:
     """A published template this place may use: its own, or one shared with everyone."""
     t = store().templates.get(as_uuid(template_id, "template"))
-    if t is None or t.status != e.PUBLISHED or (t.visibility != e.EVERYONE and t.container_id != ctx.container.id):
+    if (t is None or t.status != e.PUBLISHED or t.hidden_at is not None
+            or (t.visibility != e.EVERYONE and t.container_id != ctx.container.id)):
         raise Refused("unknown_template")
     return t
 
@@ -102,6 +103,37 @@ def withdraw(ctx: Context, template_id: Any) -> e.Template:
     t.status, t.updated_at = e.WITHDRAWN, now()
     store().templates.save(t)
     ctx.changed("templates.template", resource=t.id)
+    return t
+
+
+def hide(ctx: Context, template_id: Any, reason: Any) -> e.Template:
+    """For the platform's staff: take a template off offer, whoever's it is. New versions of it stay hidden too, and
+    the place that made it sees why. What was made from it stays."""
+    t = _shared(template_id)
+    t.hidden_reason = rules.text(reason, "reason", 500, needed=True)
+    t.hidden_at = t.hidden_at or now()
+    store().templates.save(t)
+    ctx.emit(Hidden(template=t.id, container=t.container_id))
+    ctx.changed("templates.template", resource=t.id)
+    return t
+
+
+def unhide(ctx: Context, template_id: Any) -> e.Template:
+    t = _shared(template_id)
+    if t.hidden_at is None:
+        raise Refused("template_not_hidden")
+    t.hidden_at, t.hidden_reason = None, ""
+    store().templates.save(t)
+    ctx.changed("templates.template", resource=t.id)
+    return t
+
+
+def _shared(template_id: Any) -> e.Template:
+    """One the platform's staff may decide about: shared with everyone, or hidden before. What a place keeps to
+    itself is not theirs to see."""
+    t = store().templates.locked(as_uuid(template_id, "id"))
+    if t is None or not t.version or (t.visibility != e.EVERYONE and t.hidden_at is None):
+        raise Refused("unknown_template")
     return t
 
 

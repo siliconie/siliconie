@@ -15,6 +15,9 @@ decides what a template holds and how to make one.
   refused. Withdrawing stops offering it; what was made from it stays. A template never published can be removed.
 - **The gallery** (`templates.browse`, everyone signed in) lists published templates shared with everyone, and the
   place's own, by kind, tag or words in the name or summary. Others never see a template's draft.
+- **Hiding** (`templates.moderate`, the platform's moderators): takes a template shared with everyone off offer,
+  whichever place shares it, with a reason that place sees. New versions stay hidden until a moderator shows it
+  again. What was made from it stays.
 - **Making** (`templates.use`, plus what the kind asks for in the place) makes a thing from the latest or a chosen
   version, notes what was made and from which version, and counts uses. A place can also copy a template into a
   draft of its own, to change and share again.
@@ -22,5 +25,5 @@ decides what a template holds and how to make one.
 ## Errors
 
 `unknown_template`, `kind_cannot_capture`, `template_empty`, `nothing_new`, `template_not_published`,
-`template_was_published`, `may_not_make_this_kind`; fields: `unknown_template_kind`, `invalid_template_visibility`,
+`template_was_published`, `template_not_hidden`, `may_not_make_this_kind`; fields: `unknown_template_kind`, `invalid_template_visibility`,
 `invalid_template_status`, `payload_not_an_object`, `payload_too_large`, `too_many_tags`, `no_such_version`.

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-templates"
-version = "0.1.0"
+version = "0.1.1"
 description = "Templates to share and make things from (a website, a form, a project), for any package that plugs in a kind."
 readme = "README.md"
 license = "Apache-2.0"

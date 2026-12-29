@@ -8,7 +8,7 @@ from .application import personal
 from .application.events import EVENTS
 from .application.ports import Kind, Store
 from .infrastructure.store import DjangoStore
-from .interface import manage, member
+from .interface import manage, member, platform
 from .messages import FIELD_MESSAGES, MESSAGES
 
 manifest = Manifest(
@@ -22,8 +22,8 @@ manifest = Manifest(
            "issues": "https://github.com/siliconie/siliconie/issues"},
     version=__version__,
     requires={"kernel": ">=0.3.6,<0.4", "identity": ">=0.1,<0.2", "container": ">=0.1.8,<0.2"},
-    commands=[*manage.OPERATIONS, *member.OPERATIONS],
-    permissions=[*manage.PERMISSIONS, *member.PERMISSIONS],
+    commands=[*manage.OPERATIONS, *member.OPERATIONS, *platform.OPERATIONS],
+    permissions=[*manage.PERMISSIONS, *member.PERMISSIONS, *platform.PERMISSIONS],
     events=EVENTS,
     contracts=[Store, Kind],
     plugins=[DjangoStore],
@@ -31,6 +31,7 @@ manifest = Manifest(
         Role("owner", "manage", manage.PERMISSIONS, label="Owner"),
         Role("manager", "manage", manage.PERMISSIONS, label="Manager"),
         Role("everyone", "member", member.PERMISSIONS, label="Everyone signed in"),
+        Role("moderator", "platform", platform.PERMISSIONS, label="Moderator"),
     ],
     personal_data=[PersonalData("templates.authored", personal.export, personal.erase,
                                 description="Templates the person started")],
@@ -39,5 +40,6 @@ manifest = Manifest(
     permission_labels={manage.READ: _("See the place's templates"),
                        manage.WRITE: _("Write, publish and withdraw the place's templates"),
                        manage.USE: _("Make things from templates"),
-                       member.BROWSE: _("Browse the template gallery")},
+                       member.BROWSE: _("Browse the template gallery"),
+                       platform.MODERATE: _("Hide templates any place shares with everyone")},
 )

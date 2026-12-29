@@ -13,7 +13,8 @@ def brief(t: e.Template) -> dict[str, Any]:
     found = kind(t.kind)
     return {"id": t.id, "kind": t.kind, "kind_label": str(found.label) if found else t.kind, "name": t.name,
             "summary": t.summary, "tags": t.tags, "visibility": t.visibility, "status": t.status,
-            "version": t.version, "uses": t.uses, "updated_at": t.updated_at}
+            "version": t.version, "uses": t.uses, "updated_at": t.updated_at,
+            "hidden": t.hidden_at is not None, "hidden_reason": t.hidden_reason}
 
 
 def template(t: e.Template, *, own: bool) -> dict[str, Any]:

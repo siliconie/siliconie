@@ -8,6 +8,7 @@ MESSAGES = {
     "nothing_new": _("Nothing changed since the last version."),
     "template_not_published": _("This template isn't published."),
     "template_was_published": _("This template was published. Withdraw it instead."),
+    "template_not_hidden": _("This template isn't hidden."),
     "may_not_make_this_kind": _("You may not make this kind of thing in this place."),
 }
 

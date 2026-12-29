@@ -154,3 +154,36 @@ class TemplateTests(TemplatesTestCase):
         visitor = self.person("Visitor")
         with self.assertRaises(Forbidden):
             self.at("template.create", {"kind": "test.checklist", "name": "Mine"}, visitor, self.church)
+
+    def test_moderators_hide_a_shared_template_until_they_show_it_again(self):
+        t, home = self.shared(), self.shared("place")
+        mod = self.person("Mod")
+        with self.assertRaises(Forbidden):
+            self.at("template.hide", {"id": t["id"], "reason": "Bad"}, self.ana, self.root, "platform")
+        self.grant(mod, "moderator")
+        with self.assertRaises(Invalid):
+            self.at("template.hide", {"id": t["id"], "reason": " "}, mod, self.root, "platform")
+        with self.assertRaises(NotFound):  # what a place keeps to itself
+            self.at("template.hide", {"id": home["id"], "reason": "Bad"}, mod, self.root, "platform")
+        self.at("template.hide", {"id": t["id"], "reason": "Not a real checklist"}, mod, self.root, "platform")
+
+        self.assertEqual(self.at("gallery.list", {}, self.ben, self.church, "member")["items"], [])
+        for op, data, audience in (("gallery.show", {"id": t["id"]}, "member"),
+                                   ("template.make", {"template": t["id"]}, "manage"),
+                                   ("template.copy", {"template": t["id"]}, "manage")):
+            with self.assertRaises(NotFound):
+                self.at(op, data, self.ben, self.church, audience)
+        # the place sees why, and a new version or making it private changes nothing
+        self.at("template.update", {"id": t["id"], "payload": {"steps": ["New"]}, "visibility": "place"})
+        self.at("template.publish", {"id": t["id"]})
+        self.at("template.update", {"id": t["id"], "visibility": "everyone"})
+        shown = self.at("template.show", {"id": t["id"]})
+        self.assertEqual((shown["hidden"], shown["hidden_reason"]), (True, "Not a real checklist"))
+        self.assertEqual(self.at("gallery.list", {}, self.ben, self.church, "member")["items"], [])
+
+        hidden = self.at("hidden.list", {}, mod, self.root, "platform")["items"]
+        self.assertEqual([(h["name"], h["from_place"]) for h in hidden], [("Opening day", "Ana Co")])
+        self.at("template.unhide", {"id": t["id"]}, mod, self.root, "platform")
+        self.assertEqual(len(self.at("gallery.list", {}, self.ben, self.church, "member")["items"]), 1)
+        with self.assertRaises(Conflict):
+            self.at("template.unhide", {"id": t["id"]}, mod, self.root, "platform")
