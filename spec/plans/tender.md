@@ -24,6 +24,8 @@ A place asks for offers, others bid in secret before a deadline, people judge th
 
 - **Draft**: title, the bill (edited with `boq`), criteria and what price weighs, credentials needed, documents, and the
   deadline. Publishing freezes the bill; bidders see it without the buyer's own rates.
+  Since 0.1.1 also the procurement method, a site visit before the deadline, and the staff's own notes, which nobody
+  outside sees and which can change at any time.
 - **Open**: people ask questions, and every bidder sees the answers without who asked. An **addendum** explains, adds
   documents, moves the deadline later, or gives bidders the bill as it now stands. A changed bill turns submitted bids
   back into drafts with their rates kept, tells the bidders, and needs a full day before the deadline.
@@ -52,5 +54,6 @@ and anyone can look at public tenders.
 ## Later
 
 - Splitting a tender between bidders, line by line or in lots; two rounds with a shortlist; framework agreements.
-- Bid security is text and a document; following the money or the guarantee belongs with payments.
+- Bid security is text, an amount (since 0.1.1: a bid with less than the tender asks is refused) and a document;
+  following the money or the guarantee belongs with payments.
 - A public page of results beyond the winner and the amount, which the buyer chooses to show.

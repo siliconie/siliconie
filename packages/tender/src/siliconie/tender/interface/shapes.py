@@ -19,6 +19,10 @@ from ..domain import entities as e
 from ..domain import rules
 
 
+def _money(value: Any) -> str | None:
+    return None if value is None else f"{value:.2f}"
+
+
 def _plain(value: Any) -> str | None:
     """A number without trailing zeros."""
     if value is None:
@@ -31,8 +35,8 @@ def _plain(value: Any) -> str | None:
 def brief(t: e.Tender) -> dict[str, Any]:
     over = t.status == e.OPEN and not rules.takes_bids(t, now())  # its job has not run yet
     return {"id": t.id, "place": t.container_id, "title": t.title, "reference": t.reference, "category": t.category,
-            "visibility": t.visibility, "status": e.CLOSED if over else t.status, "closes_at": t.closes_at,
-            "published_at": t.published_at}
+            "method": t.method, "visibility": t.visibility, "status": e.CLOSED if over else t.status,
+            "closes_at": t.closes_at, "published_at": t.published_at}
 
 
 def page(out: dict[str, Any]) -> dict[str, Any]:
@@ -45,7 +49,9 @@ def _terms(ctx: Context, t: e.Tender) -> dict[str, Any]:
     return {"description": t.description, "questions_until": t.questions_until or t.closes_at,
             "needs": [{"kind": k, "title": kinds.get(k, "")} for k in t.needs], "criteria": t.criteria,
             "price_weight": _plain(t.price_weight), "pass_mark": _plain(t.pass_mark),
-            "validity_days": t.validity_days, "security": t.security, "show_result": t.show_result}
+            "validity_days": t.validity_days, "security": t.security,
+            "security_amount": _money(t.security_amount), "site_visit_at": t.site_visit_at, "site_visit": t.site_visit,
+            "show_result": t.show_result}
 
 
 def _question(q: e.Question) -> dict[str, Any]:
@@ -104,6 +110,7 @@ def own(ctx: Context, t: e.Tender, b: e.Bid, own_: bool) -> dict[str, Any]:
     award = next((a for a in store().awards.of(t.id) if a.bid_id == b.id and a.status in (
         e.GIVEN, e.ACCEPTED, e.DECLINED)), None)
     return {**own_brief(t, b), "status": status, "reason": reason, "note": b.note, "security": b.security,
+            "security_amount": _money(b.security_amount),
             "offer": boq.offer(offers.current(b)) if b.offer_id else None, "improve": b.improve or None,
             "documents": documents.links(documents.home(b.place_id), b.documents),
             "needs": bidding.needs(ctx, t, own_) if rules.takes_bids(t, now()) else None,
@@ -127,6 +134,7 @@ def inside(ctx: Context, t: e.Tender) -> dict[str, Any]:
     awards = store().awards.of(t.id)
     sheet = scoring.show(ctx, t.sheet_id) if t.sheet_id else None
     return {**brief(t), **_terms(ctx, t), "bill": t.bill_id, "version": t.version_id,
+            "notes": t.notes,
             "scorers_needed": t.scorers_needed, "documents": documents.links(t.container_id, t.documents),
             "addenda": [_addendum(t, a) for a in store().addenda.of(t.id)],
             "questions": [_question(q) for q in store().questions.of(t.id)],
@@ -168,6 +176,7 @@ def _bid(t: e.Tender, b: e.Bid, name: str, failed: list[dict[str, Any]]) -> dict
 def bid(ctx: Context, t: e.Tender, b: e.Bid) -> dict[str, Any]:
     out = _bid(t, b, names.bidders([b])[b.id], evaluating.failed_specs(t, [b]).get(b.id, []))
     return {**out, "note": b.note, "security": b.security,
+            "security_amount": _money(b.security_amount),
             "documents": documents.links(documents.home(b.place_id), b.documents),
             "needs": credentials.held_by(ctx, t.needs, BID, b.id, closing_day(t)),
             "credentials": credentials.given(ctx, BID, b.id),

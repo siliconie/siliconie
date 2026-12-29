@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-tender"
-version = "0.1.0"
+version = "0.1.1"
 description = "Tenders: sealed bids until a deadline, judged before prices show, then ranked, approved and awarded."
 readme = "README.md"
 license = "Apache-2.0"

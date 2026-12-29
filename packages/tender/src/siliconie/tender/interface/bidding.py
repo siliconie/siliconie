@@ -121,6 +121,7 @@ class Save:
     lines: list[Any] | None = None  # every rate: {"line", "rate", "specs", "note", "lead_days"}
     note: str | None = None
     security: str | None = None  # the bid security given: who issued it, its number
+    security_amount: str | None = None  # at least what the tender asks, in its currency; empty text clears it
     documents: list[UUID] | None = None  # every file it should have; those left out are deleted
 
 

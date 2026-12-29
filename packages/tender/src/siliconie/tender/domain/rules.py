@@ -46,6 +46,19 @@ def whole(value: Any, field: str, least: int, most: int) -> int:
     return value
 
 
+def money(value: Any, field: str) -> Decimal | None:
+    """An amount above 0, in hundredths; None for none."""
+    if value is None or value == "":
+        return None
+    try:
+        found = Decimal(str(value).strip())
+    except InvalidOperation:
+        raise Rejected(field, "invalid_tender_amount") from None
+    if isinstance(value, bool) or not found.is_finite() or not 0 < found <= e.MOST_TOTAL or found != round(found, 2):
+        raise Rejected(field, "invalid_tender_amount")
+    return round(found, 2)
+
+
 def ids(value: Any, field: str, most: int) -> list[UUID]:
     try:
         found = list(dict.fromkeys(x if isinstance(x, UUID) else UUID(str(x)) for x in value))
@@ -84,6 +97,24 @@ def may_publish(tender: e.Tender, now: datetime) -> None:
         raise Rejected("closes_at", "tender_time_past")
     if tender.questions_until is not None and tender.questions_until > tender.closes_at:
         raise Rejected("questions_until", "tender_questions_after_close")
+    if tender.site_visit_at is not None:
+        visit(tender.site_visit_at, tender.closes_at, now)
+
+
+def visit(at: datetime, closes: datetime, now: datetime) -> None:
+    """A visit to the site is still to come, and leaves time to bid."""
+    if at <= now:
+        raise Rejected("site_visit_at", "tender_time_past")
+    if at >= closes:
+        raise Rejected("site_visit_at", "tender_visit_after_close")
+
+
+def security_given(tender: e.Tender, bid: e.Bid) -> None:
+    """The security a tender asks for is there, and is enough."""
+    if (tender.security or tender.security_amount) and not bid.security:
+        raise Rejected("security", "required")
+    if tender.security_amount and (bid.security_amount is None or bid.security_amount < tender.security_amount):
+        raise Rejected("security_amount", "tender_security_too_small")
 
 
 def takes_bids(tender: e.Tender, at: datetime) -> bool:

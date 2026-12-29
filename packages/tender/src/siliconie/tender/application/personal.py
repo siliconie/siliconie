@@ -19,6 +19,7 @@ def _bids(person: UUID) -> list[e.Bid]:
 
 def export(ctx: Context, person: UUID) -> dict[str, Any]:
     return {"bids": [{"tender": str(b.tender_id), "status": b.status, "note": b.note, "security": b.security,
+                      "security_amount": str(b.security_amount) if b.security_amount is not None else None,
                       "total": boq.offer(b.offer_id)["total"] if b.offer_id else None,
                       "documents": [str(d) for d in b.documents], "submitted_at": str(b.submitted_at or "")}
                      for b in _bids(person)],
@@ -37,7 +38,7 @@ def erase(ctx: Context, person: UUID) -> int:
                 boq.offer_remove(b.offer_id)
             store().bids.remove(b.id)
         else:
-            b.note, b.security, b.documents = "", "", []
+            b.note, b.security, b.security_amount, b.documents = "", "", None, []
             store().bids.save(b)
     for q in questions:
         q.person_id = None

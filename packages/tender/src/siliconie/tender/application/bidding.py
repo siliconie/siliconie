@@ -116,6 +116,8 @@ def save(ctx: Context, bid_id: Any, given: dict[str, Any], own: bool) -> tuple[e
     for name, most in (("note", 4000), ("security", 1000)):
         if name in given:
             setattr(bid, name, rules.text(given[name], name, most))
+    if "security_amount" in given:
+        bid.security_amount = rules.money(given["security_amount"], "security_amount")
     if "documents" in given:
         bid.documents = documents.keep(ctx, documents.home(bid.place_id), BID, bid.documents, given["documents"])
     store().bids.save(bid)
@@ -131,8 +133,7 @@ def submit(ctx: Context, bid_id: Any, own: bool) -> tuple[e.Tender, e.Bid]:
     """Seal it: everything priced, with the credentials the tender needs."""
     tender, bid = _before_the_deadline(ctx, bid_id, own, e.DRAFT)
     people.may_bid(ctx, tender, bid.place_id)
-    if tender.security and not bid.security:
-        raise Rejected("security", "required")
+    rules.security_given(tender, bid)
     found = needs(ctx, tender, own)
     if any(x["state"] != "valid" for x in found):
         raise Refused("tender_credentials_missing")

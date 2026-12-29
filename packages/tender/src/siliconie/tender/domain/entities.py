@@ -15,6 +15,9 @@ STATUSES = (DRAFT, OPEN, CLOSED, OPENED, EVALUATED, AWARDING, AWARDED, CANCELLED
 PUBLIC, INVITED = "public", "invited"
 WORKS, GOODS, SERVICES, CONSULTING = "works", "goods", "services", "consulting"
 CATEGORIES = (WORKS, GOODS, SERVICES, CONSULTING)
+# How the buyer procures. It is told to bidders and changes no rule here; `visibility` says who may bid.
+METHODS = ("open_national", "open_international", "restricted", "quotation", "single_source", "force_account",
+           "framework")
 
 # Bids
 SUBMITTED, MISSED, WITHDRAWN, DISQUALIFIED, WON, LOST, DECLINED = (
@@ -37,6 +40,7 @@ class Tender:
     description: str = ""
     category: str = WORKS
     visibility: str = PUBLIC
+    method: str = ""  # one of METHODS, or not said
     bill_id: UUID | None = None
     version_id: UUID | None = None  # the frozen bill bids are priced on
     closes_at: datetime | None = None
@@ -47,7 +51,11 @@ class Tender:
     pass_mark: Decimal | None = None  # the least percentage of what people score
     scorers_needed: int = 1
     validity_days: int = 90  # how long bids stand after the deadline
-    security: str = ""  # the bid security asked for, if any
+    security: str = ""  # the bid security asked for, if any: its form, who may issue it
+    security_amount: Decimal | None = None  # the least it must be, in the bill's currency
+    site_visit_at: datetime | None = None
+    site_visit: str = ""  # where to meet, whom to ask
+    notes: str = ""  # the staff's own; never shown outside
     show_result: bool = False  # let everyone see who won, and for how much
     documents: list[UUID] = field(default_factory=list)
     status: str = DRAFT
@@ -108,6 +116,7 @@ class Bid:
     improve: str = ""  # what the buyer asked to improve, while that is open
     note: str = ""
     security: str = ""  # the bid security given: who issued it, its number
+    security_amount: Decimal | None = None
     documents: list[UUID] = field(default_factory=list)
     changed: bool = False  # the bill changed after it was submitted, so it must be submitted again
     reason: str = ""  # why it was disqualified or declined

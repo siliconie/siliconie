@@ -62,21 +62,25 @@ def change(ctx: Context, tender_id: Any, given: dict[str, Any]) -> e.Tender:
 
 
 def _details(ctx: Context, t: e.Tender, given: dict[str, Any]) -> None:
-    for name, most in (("title", 200), ("reference", 60), ("description", 10000), ("security", 1000)):
+    for name, most in (("title", 200), ("reference", 60), ("description", 10000), ("security", 1000),
+                       ("site_visit", 1000), ("notes", 10000)):
         if name in given:
             setattr(t, name, rules.text(given[name], name, most, required=name == "title"))
     if t.reference and store().tenders.reference_used(t.container_id, t.reference, t.id):
         raise Rejected("reference", "tender_reference_used")
-    for name, choices in (("category", e.CATEGORIES), ("visibility", (e.PUBLIC, e.INVITED))):
+    for name, choices in (("category", e.CATEGORIES), ("visibility", (e.PUBLIC, e.INVITED)),
+                          ("method", ("", *e.METHODS))):
         if name in given:
             setattr(t, name, rules.one_of(given[name], name, choices))
-    for name in ("closes_at", "questions_until"):
+    for name in ("closes_at", "questions_until", "site_visit_at"):
         if name in given:
             setattr(t, name, rules.moment(given[name], name))
     if "price_weight" in given:
         t.price_weight = rules.percent(given["price_weight"], "price_weight")
     if "pass_mark" in given:
         t.pass_mark = None if given["pass_mark"] in (None, "") else rules.percent(given["pass_mark"], "pass_mark")
+    if "security_amount" in given:
+        t.security_amount = rules.money(given["security_amount"], "security_amount")
     if "scorers_needed" in given:
         t.scorers_needed = rules.whole(given["scorers_needed"], "scorers_needed", 1, 50)
     if "validity_days" in given:
@@ -93,6 +97,14 @@ def _details(ctx: Context, t: e.Tender, given: dict[str, Any]) -> None:
             raise Rejected("needs", "tender_need_unknown")
     if "documents" in given:
         t.documents = documents.keep(ctx, t.container_id, TENDER, t.documents, given["documents"])
+
+
+def note(ctx: Context, tender_id: Any, text: str) -> e.Tender:
+    """The staff's own notes, at any time. Nobody outside sees them."""
+    tender = get(ctx, tender_id, lock=True)
+    tender.notes = rules.text(text, "notes", 10000)
+    store().tenders.save(tender)
+    return tender
 
 
 def remove(ctx: Context, tender_id: Any) -> None:
@@ -132,12 +144,15 @@ def _open(ctx: Context, tender_id: Any) -> e.Tender:
 
 
 def amend(ctx: Context, tender_id: Any, text: str, *, files: Any = (), closes_at: datetime | None = None,
-          new_bill: bool = False) -> e.Addendum:
+          new_bill: bool = False, site_visit_at: datetime | None = None) -> e.Addendum:
     """Tell every bidder something. ``new_bill`` gives them the bill as it is now: bids already submitted go back to
     drafts, with the rates that still fit."""
     tender = _open(ctx, tender_id)
     closes = rules.new_deadline(tender, rules.moment(closes_at, "closes_at"), now(), new_bill=new_bill)
     moved = closes != tender.closes_at
+    if site_visit_at is not None:
+        tender.site_visit_at = rules.moment(site_visit_at, "site_visit_at")
+        rules.visit(site_visit_at, closes, now())
     made = e.Addendum(id=new_id(), tender_id=tender.id, number=len(store().addenda.of(tender.id)) + 1,
                       text=rules.text(text, "text", 10000, required=True), closes_at=closes if moved else None,
                       documents=documents.keep(ctx, tender.container_id, TENDER, [], files), new_bill=new_bill,

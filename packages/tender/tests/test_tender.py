@@ -427,6 +427,60 @@ class Tenders(TenderBase):
         seen = self.staff("tender.offer.show", {"id": t, "bid": made})
         self.assertEqual((seen["security"], [d["name"] for d in seen["documents"]]), ("CRDB 12", ["a.pdf"]))
 
+    # -- method, site visit, notes and the security's amount --------------------------------------------------------
+    def test_bidders_see_the_method_and_the_visit_but_never_the_notes(self):
+        visit = self.later(days=3)
+        t = self.draft(method="open_national", site_visit_at=visit, site_visit="Gate 2, ask for Juma",
+                       notes="Budget 40m", security="Bank guarantee", security_amount="500000")
+        self.staff("tender.tender.publish", {"id": t})
+        views = [self.bidder(self.asha, "tender", {"id": t}), self.bidder(self.chiku, "tender", {"id": t}),
+                 self.anyone("tender.public.show", {"id": t})]
+        for seen in views:
+            self.assertEqual((seen["method"], seen["site_visit"], seen["security_amount"]),
+                             ("open_national", "Gate 2, ask for Juma", "500000.00"))
+            self.assertTrue(seen["site_visit_at"])
+            self.assertNotIn("notes", seen)
+            self.assertNotIn("Budget 40m", str(seen))
+        # notes can change at any time, and only the buyer's staff can do it
+        self.assertEqual(self.staff("tender.tender.note", {"id": t, "notes": "Now 45m"})["notes"], "Now 45m")
+        with self.assertRaises(KernelError):
+            self.call("tender.tender.note", {"id": t, "notes": "X"}, self.asha, self.firm)
+
+    def test_a_visit_is_still_to_come_and_before_the_deadline(self):
+        t = self.draft(site_visit_at=self.later(days=11))
+        self.wrong({"site_visit_at": "tender_visit_after_close"}, self.staff, "tender.tender.publish", {"id": t})
+        self.staff("tender.tender.update", {"id": t, "site_visit_at": self.later(days=-1)})
+        self.wrong({"site_visit_at": "tender_time_past"}, self.staff, "tender.tender.publish", {"id": t})
+        cleared = self.staff("tender.tender.update", {"id": t, "no_site_visit": True})
+        self.assertEqual((cleared["site_visit_at"], cleared["site_visit"]), (None, ""))
+        self.staff("tender.tender.publish", {"id": t})
+        self.wrong({"site_visit_at": "tender_visit_after_close"}, self.staff, "tender.tender.amend",
+                   {"id": t, "text": "Visit", "site_visit_at": self.later(days=11)})
+        moved = self.staff("tender.tender.amend", {"id": t, "text": "Visit", "site_visit_at": self.later(days=4)})
+        self.assertTrue(moved["site_visit_at"])
+
+    def test_a_bid_security_must_be_as_much_as_was_asked(self):
+        t = self.published(security_amount="500000")
+        made = self.priced(self.asha, t, "100")
+        self.wrong({"security": "required"}, self.bidder, self.asha, "submit", {"id": made})
+        self.bidder(self.asha, "save", {"id": made, "security": "CRDB 12"})
+        self.wrong({"security_amount": "tender_security_too_small"}, self.bidder, self.asha, "submit", {"id": made})
+        self.bidder(self.asha, "save", {"id": made, "security_amount": "499999.99"})
+        self.wrong({"security_amount": "tender_security_too_small"}, self.bidder, self.asha, "submit", {"id": made})
+        self.bidder(self.asha, "save", {"id": made, "security_amount": "500000"})
+        self.bidder(self.asha, "submit", {"id": made})
+        self.opened(t)
+        self.assertEqual(self.staff("tender.offer.show", {"id": t, "bid": made})["security_amount"], "500000.00")
+
+    def test_wrong_details_are_refused_and_can_be_cleared(self):
+        for bad in ("0", "-5", "1.234", "x", "NaN"):
+            with self.subTest(bad):
+                self.wrong({"security_amount": "invalid_tender_amount"}, self.draft, security_amount=bad)
+        self.wrong({"method": "invalid_tender_choice"}, self.draft, method="raffle")
+        t = self.draft(method="quotation", security_amount="5")
+        cleared = self.staff("tender.tender.update", {"id": t, "method": "", "security_amount": ""})
+        self.assertEqual((cleared["method"], cleared["security_amount"]), ("", None))
+
     # -- while it is open -------------------------------------------------------------------------------------------
     def test_a_published_tender_changes_only_by_addendum(self):
         t = self.published()

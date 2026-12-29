@@ -8,5 +8,8 @@ Ask for offers, take sealed bids until a deadline, judge them, and award one.
   licences they hand over.
 - **Anyone** can look at public tenders with `tender.public.*`.
 
+A tender also says how the buyer procures (`method`), when the site can be visited, and the least a bid security must
+be (`security_amount`). `notes` are the staff's own: nobody outside sees them.
+
 Only the deadline closes a tender. Prices show after the bids were judged, in the same step as the ranking. See
 `spec/plans/tender.md`.

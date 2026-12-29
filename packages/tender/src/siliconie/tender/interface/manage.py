@@ -58,6 +58,8 @@ class CreateTender:
     category: str = "works"  # works, goods, services or consulting
     visibility: str = "public"  # public, or invited: only those invited see it
     currency: str = "TZS"
+    method: str = ""  # see tender.tender.update
+    notes: str = ""  # the staff's own; never shown outside
 
 
 @command("tender.tender.create", permission=WRITE, audiences=MANAGE)
@@ -76,6 +78,8 @@ class UpdateTender:
     description: str | None = None
     category: str | None = None
     visibility: str | None = None
+    method: str | None = None  # open_national, open_international, restricted, quotation, single_source,
+    # force_account or framework; told to bidders, and changes no rule. Empty text clears it
     closes_at: datetime | None = None
     questions_until: datetime | None = None  # the deadline unless said
     needs: list[UUID] | None = None  # the platform's kinds of credentials a bidder must hold
@@ -84,7 +88,12 @@ class UpdateTender:
     pass_mark: str | None = None  # the least percentage of what people score; empty for none
     scorers_needed: int | None = None
     validity_days: int | None = None  # how long bids stand after the deadline
-    security: str | None = None  # the bid security asked for
+    security: str | None = None  # the bid security asked for: its form, who may issue it
+    security_amount: str | None = None  # the least it must be, in the bill's currency; empty text clears it
+    site_visit_at: datetime | None = None  # before the deadline
+    no_site_visit: bool = False  # take the visit out
+    site_visit: str | None = None  # where to meet, whom to ask
+    notes: str | None = None  # the staff's own; never shown outside
     show_result: bool | None = None  # let everyone see who won, and for how much
     documents: list[UUID] | None = None  # every file it should have; those left out are deleted
 
@@ -92,9 +101,25 @@ class UpdateTender:
 @command("tender.tender.update", permission=WRITE, audiences=MANAGE)
 def tender_update(ctx: Context, data: UpdateTender) -> dict[str, Any]:
     """Change a draft."""
-    given = {f.name: v for f in fields(data) if f.name != "id" and (v := getattr(data, f.name)) is not None}
+    given = {f.name: v for f in fields(data) if f.name not in ("id", "no_site_visit")
+             and (v := getattr(data, f.name)) is not None}
+    if data.no_site_visit:
+        given.update(site_visit_at=None, site_visit="")
     with refusals():
         return shapes.inside(ctx, tenders.change(ctx, data.id, given))
+
+
+@dataclass
+class Notes:
+    id: UUID
+    notes: str = ""
+
+
+@command("tender.tender.note", permission=WRITE, audiences=MANAGE)
+def tender_note(ctx: Context, data: Notes) -> dict[str, Any]:
+    """Change the staff's own notes, at any time. Nobody outside sees them."""
+    with refusals():
+        return shapes.inside(ctx, tenders.note(ctx, data.id, data.notes))
 
 
 @command("tender.tender.remove", permission=WRITE, audiences=MANAGE)
@@ -156,13 +181,15 @@ class Amend:
     documents: list[UUID] = field(default_factory=list)
     closes_at: datetime | None = None  # later than now set
     new_bill: bool = False  # give bidders the bill as it is now; submitted bids go back to drafts
+    site_visit_at: datetime | None = None  # when the visit moved; say so in the text
 
 
 @command("tender.tender.amend", permission=WRITE, audiences=MANAGE)
 def tender_amend(ctx: Context, data: Amend) -> dict[str, Any]:
     """Publish an addendum while bids are taken."""
     with refusals():
-        tenders.amend(ctx, data.id, data.text, files=data.documents, closes_at=data.closes_at, new_bill=data.new_bill)
+        tenders.amend(ctx, data.id, data.text, files=data.documents, closes_at=data.closes_at, new_bill=data.new_bill,
+                      site_visit_at=data.site_visit_at)
         return _again(ctx, data.id)
 
 
@@ -333,7 +360,7 @@ def award_take_back(ctx: Context, data: TakeBack) -> dict[str, Any]:
         return shapes.inside(ctx, evaluating.take_back(ctx, data.id, data.reason))
 
 
-OPERATIONS = [tender_list, tender_show, tender_create, tender_update, tender_remove, file_start, invitation_add,
-              invitation_remove, tender_publish, tender_amend, question_answer, tender_cancel, offer_open, offer_list,
-              offer_show, offer_disqualify, offer_check, scorer_add, scorer_remove, offer_evaluate, offer_compare,
-              offer_ask_improve, award_propose, award_take_back]
+OPERATIONS = [tender_list, tender_show, tender_create, tender_update, tender_note, tender_remove, file_start,
+              invitation_add, invitation_remove, tender_publish, tender_amend, question_answer, tender_cancel,
+              offer_open, offer_list, offer_show, offer_disqualify, offer_check, scorer_add, scorer_remove,
+              offer_evaluate, offer_compare, offer_ask_improve, award_propose, award_take_back]
