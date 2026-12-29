@@ -18,7 +18,7 @@ from siliconie.kernel.settings import resolve
 from ..domain.rules import STAY_CHOICES
 from .ports import store
 
-TWO_STEP, LOCK, STAY = "identity.two_step", "identity.lock", "identity.stay"
+TWO_STEP, LOCK, STAY, ASKED = "identity.two_step", "identity.lock", "identity.stay", "identity.two_step_asked"
 
 
 def _has_authenticator(person_id: UUID) -> bool:
@@ -55,4 +55,5 @@ def view(ctx: Any, person_id: UUID) -> dict[str, Any]:
             "two_step_choice": resolve(TWO_STEP, ctx.container, actor=person_id),
             "authenticator": linked,
             "lock": resolve(LOCK, ctx.container, actor=person_id),
-            "stay": resolve(STAY, ctx.container, actor=person_id)}
+            "stay": resolve(STAY, ctx.container, actor=person_id),
+            "asked": bool(resolve(ASKED, ctx.container, actor=person_id))}

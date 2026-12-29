@@ -51,6 +51,8 @@ settings = Settings("identity", [
            label="When the app locks after it is left"),
     Choice("stay", default="platform", choices=["platform", *STAY_CHOICES], personal=True,
            label="How long a sign-in lasts (platform: the session lifetime)"),
+    Bool("two_step_asked", default=False, personal=True,
+         label="The person was asked once whether to turn two-step sign-in on"),
     ByAudience("assurance.minimum", default={"platform": 2, "manage": 1, "member": 1}, minimum=1, maximum=2,
                label="Factors needed, by audience"),
     ByAudience("session.lifetime", kind="duration", default={"platform": 12 * HOUR, "manage": 30 * DAY,

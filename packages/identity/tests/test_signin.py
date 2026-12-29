@@ -194,7 +194,8 @@ class SecondFactor(IdentityTestCase):
         out = self.sign_in()  # no second step any more
         self.assertEqual((out["status"], out["assurance"]), ("signed_in", 1))
         shown = self.call("identity.me.show", token=out["token"])["security"]
-        self.assertEqual((shown["two_step"], shown["authenticator"], shown["lock"]), (False, True, "now"))
+        self.assertEqual((shown["two_step"], shown["authenticator"], shown["lock"], shown["asked"]),
+                         (False, True, "now", False))
         # How long a sign-in lasts is theirs too, within the platform's lifetime.
         mine("1d", key="identity.stay")
         mine("30m", key="identity.lock")
