@@ -296,6 +296,81 @@ class Boq(KernelTestCase):
         self.conflict("boq_offer_revised", boq.offer_revise, first["id"], lower)
 
     # -- measurements -----------------------------------------------------------------------------------------------
+    # -- codes, workings and rate only ------------------------------------------------------------------------------
+    TRENCH = {"code": "A", "title": "Excavate " + "x" * 600, "unit": "(house unit) x (month)", "quantity": "24",
+              "rate": "5000", "origin": "SUBSTRUCTURE_4_2",
+              "workings": [{"values": {"Length": 12, "Number": "2"}, "total": 24}]}
+    ROCK = {"code": "B", "title": "Extra for rock", "unit": "m3", "quantity": "0", "rate": "90000"}
+
+    def test_an_item_keeps_its_code_and_origin_and_how_its_quantity_came_about(self):
+        shown = self.bill([{"kind": "section", "title": "Trenches", "code": "61.00"}, self.TRENCH, self.ROCK])
+        section, trench, rock = shown["lines"]
+        self.assertEqual((section["code"], trench["code"], trench["origin"]), ("61.00", "A", "SUBSTRUCTURE_4_2"))
+        self.assertEqual(trench["workings"], [{"values": {"Length": "12", "Number": "2"}, "total": "24.0000"}])
+        self.assertEqual((trench["rate_only"], rock["rate_only"], rock["quantity"], rock["amount"]),
+                         (False, True, "0", "0.00"))
+        self.assertEqual(shown["total"], "120000.00")
+        copied = self.op("boq.bill.copy", {"id": str(shown["id"])})
+        self.assertEqual([x["code"] for x in copied["lines"]], ["61.00", "A", "B"])
+        changed = self.op("boq.line.update", {"bill": str(shown["id"]), "id": str(trench["id"]), "code": "C",
+                                              "workings": []})["line"]
+        self.assertEqual((changed["code"], changed["workings"], changed["origin"]), ("C", [], "SUBSTRUCTURE_4_2"))
+        for bad in ([{"total": "1"}], [{"values": {}, "total": "x"}], [{"values": {"L": [1]}, "total": "1"}], "x"):
+            with self.subTest(bad):
+                self.wrong({"rows.1.workings": "invalid_boq_workings"}, "boq.bill.load",
+                           {"id": str(shown["id"]), "rows": [{**self.ROCK, "workings": bad}]})
+        self.wrong({"rows.1.kind": "boq_section_has_no_price"}, "boq.bill.load",
+                   {"id": str(shown["id"]), "rows": [{"kind": "section", "title": "S",
+                                                      "workings": self.TRENCH["workings"]}]})
+
+    def test_people_pricing_see_the_workings_only_if_the_owner_shows_them(self):
+        bill = self.bill([self.TRENCH])
+        hidden = self.frozen(bill)
+        self.op("boq.bill.update", {"id": str(bill["id"]), "show_workings": True})
+        shown = self.frozen(bill)
+        for version, there in ((hidden, False), (shown, True)):
+            line = boq.version(version["id"], blank=True)["lines"][0]
+            self.assertEqual(("workings" in line, "origin" in line, line["code"]), (there, False, "A"))
+            offer = self.offer(version, {self.TRENCH["title"]: "1"})
+            boq.offer_submit(offer["id"])
+            self.assertEqual("workings" in boq.priced(version["id"], offer["id"])["lines"][0], there)
+            self.assertIn("workings", boq.version(version["id"], blank=False)["lines"][0])
+
+    def test_a_version_frozen_before_these_fields_still_opens(self):
+        from siliconie.boq.infrastructure import models as m
+
+        version = self.frozen(self.bill())
+        kept = m.Version.objects.get(id=version["id"])
+        for line in kept.lines:
+            for field in ("code", "origin", "workings"):
+                del line[field]
+        kept.save()
+        line = boq.version(version["id"], blank=False)["lines"][1]
+        self.assertEqual((line["code"], line["origin"], line["workings"]), ("", "", []))
+
+    def test_a_rate_only_item_must_be_priced_and_cannot_be_raised_unseen(self):
+        rock, trench = self.ROCK["title"], self.TRENCH["title"]
+        version = self.frozen(self.bill([self.TRENCH, self.ROCK]))
+        offer = self.offer(version, {trench: "4000"})
+        self.assertFalse(offer["complete"])
+        self.assertIn("2", self.conflict("boq_offer_incomplete", boq.offer_submit, offer["id"]))
+        offer = self.offer(version, {trench: "4000", rock: "80000"}, **{rock: {"quantity": "0"}})
+        self.assertEqual((offer["complete"], offer["total"]), (True, "96000.00"))
+        boq.offer_submit(offer["id"])
+        ids = self.ids(version)
+        with self.assertRaises(Invalid) as caught:
+            boq.offer_revise(offer["id"], [{"line": ids[trench], "rate": "3000"}, {"line": ids[rock], "rate": "80001"}])
+        self.assertEqual(caught.exception.fields, {"lines": "boq_rate_only_higher"})
+        lower = boq.offer_revise(offer["id"], [{"line": ids[trench], "rate": "3000"},
+                                               {"line": ids[rock], "rate": "70000"}])
+        self.assertEqual(lower["total"], "72000.00")
+        # doing some of it is work beyond the bill, valued at the agreed rate once somebody says so
+        started = boq.measure(self.ctx, version["bill"], offer_id=lower["id"])
+        done = boq.measure_set(self.ctx, started["id"], {ids[rock]: "2"})
+        self.assertEqual((done["value"], done["over"]), ("140000.00", ["2"]))
+        self.conflict("boq_over_measured", boq.measure_finish, self.ctx, started["id"])
+        self.assertEqual(boq.measure_finish(self.ctx, started["id"], allow_over=True)["status"], "final")
+
     def test_work_is_measured_to_date_and_valued_at_the_accepted_rates(self):
         bill = self.bill()
         version = self.frozen(bill)

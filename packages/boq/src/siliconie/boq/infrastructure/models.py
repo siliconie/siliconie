@@ -16,6 +16,7 @@ class Bill(models.Model):
     subject_id = models.CharField(max_length=100, blank=True, default="")
     status = models.CharField(max_length=10)
     versions = models.PositiveIntegerField(default=0)
+    show_workings = models.BooleanField(default=False)
     created_by = models.UUIDField(null=True, blank=True)
     created_at = models.DateTimeField(null=True)
     updated_at = models.DateTimeField(null=True)
@@ -31,13 +32,16 @@ class Line(models.Model):
     parent_id = models.UUIDField(null=True, blank=True)
     position = models.PositiveIntegerField(default=0)
     kind = models.CharField(max_length=10)
-    title = models.CharField(max_length=500)
+    title = models.CharField(max_length=2000)
     description = models.TextField(blank=True, default="")
-    unit = models.CharField(max_length=20, blank=True, default="")
+    unit = models.CharField(max_length=40, blank=True, default="")
     quantity = models.DecimalField(max_digits=16, decimal_places=4, null=True, blank=True)
     rate = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
     provisional = models.BooleanField(default=False)
     specs = models.JSONField(default=list)
+    code = models.CharField(max_length=40, blank=True, default="")
+    origin = models.CharField(max_length=200, blank=True, default="")
+    workings = models.JSONField(default=list)
 
     class Meta:
         db_table = "boq_line"
@@ -52,6 +56,7 @@ class Version(models.Model):
     total = models.DecimalField(**MONEY, null=True, blank=True)
     lines = models.JSONField(default=list)
     note = models.CharField(max_length=1000, blank=True, default="")
+    show_workings = models.BooleanField(default=False)
     created_by = models.UUIDField(null=True, blank=True)
     created_at = models.DateTimeField(null=True)
 

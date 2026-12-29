@@ -56,12 +56,13 @@ class CreateBill:
     reference: str = ""
     currency: str = "TZS"
     notes: str = ""
+    show_workings: bool = False  # let people who price it see how the quantities were worked out
 
 
 @command("boq.bill.create", permission=WRITE, audiences=MANAGE)
 def bill_create(ctx: Context, data: CreateBill) -> dict[str, Any]:
     with refusals():
-        return _full(bills.create(ctx, _given(data, "title", "reference", "currency", "notes")))
+        return _full(bills.create(ctx, _given(data, "title", "reference", "currency", "notes", "show_workings")))
 
 
 @dataclass
@@ -72,13 +73,14 @@ class UpdateBill:
     currency: str | None = None  # fixed once the bill was frozen
     notes: str | None = None
     status: str | None = None  # active or archived
+    show_workings: bool | None = None  # for versions frozen from now on
 
 
 @command("boq.bill.update", permission=WRITE, audiences=MANAGE)
 def bill_update(ctx: Context, data: UpdateBill) -> dict[str, Any]:
     with refusals():
         return shapes.bill(bills.change(ctx, data.id, _given(data, "title", "reference", "currency", "notes",
-                                                             "status")))
+                                                             "status", "show_workings")))
 
 
 @dataclass
@@ -110,15 +112,16 @@ class LoadRows:
 
 @command("boq.bill.load", permission=WRITE, audiences=MANAGE)
 def bill_load(ctx: Context, data: LoadRows) -> dict[str, Any]:
-    """Add many lines at the end, as from a spreadsheet: all or none. Each row has a ``kind`` (section or item),
-    ``title``, and for items ``unit``, ``quantity``, ``rate``, ``description``, ``provisional``, ``specs``. A
-    section's ``level`` is 1 at the top; items go in the section before them."""
+    """Add many lines at the end, as from a spreadsheet: all or none. Each row has a ``kind`` (section or item) and a
+    ``title``, and may have a ``code`` and an ``origin``; items also have ``unit``, ``quantity``, ``rate``,
+    ``description``, ``provisional``, ``specs`` and ``workings``. A section's ``level`` is 1 at the top; items go in
+    the section before them."""
     with refusals():
         return _full(bills.load(ctx, data.id, data.rows))
 
 
 # -- lines ----------------------------------------------------------------------------------------------------------
-LINE = ("title", "description", "unit", "quantity", "rate", "provisional", "specs")
+LINE = ("code", "title", "description", "unit", "quantity", "rate", "provisional", "specs", "origin", "workings")
 
 
 @dataclass
@@ -130,10 +133,13 @@ class AddLine:
     after: UUID | None = None  # the line it follows there; none for last
     description: str = ""
     unit: str | None = None  # m3, kg, day, sum...
-    quantity: str | None = None
+    quantity: str | None = None  # 0 for an item that is rate only
     rate: str | None = None  # the place's own estimate; never shown to people pricing the bill
     provisional: bool | None = None  # a sum the place sets, that every offer carries as it is
     specs: list[Any] | None = None  # {"key", "label", "op": eq/gte/lte/between/text, "value", "max", "required"}
+    code: str | None = None  # its own reference on the bill, such as "A"
+    origin: str | None = None  # what it is called where it came from; never shown to people pricing the bill
+    workings: list[Any] | None = None  # how the quantity came about: {"values": {"Length": "12"}, "total": "12"}
 
 
 def _line(bill: e.Bill, line: e.Line) -> dict[str, Any]:
@@ -158,6 +164,9 @@ class UpdateLine:
     rate: str | None = None  # empty text clears it
     provisional: bool | None = None
     specs: list[Any] | None = None
+    code: str | None = None
+    origin: str | None = None
+    workings: list[Any] | None = None
 
 
 @command("boq.line.update", permission=WRITE, audiences=MANAGE)

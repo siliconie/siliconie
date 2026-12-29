@@ -25,23 +25,29 @@ def money(value: Decimal | None) -> str | None:
 def bill(b: e.Bill) -> dict[str, Any]:
     return {"id": b.id, "place": b.container_id, "title": b.title, "reference": b.reference, "currency": b.currency,
             "notes": b.notes, "subject_type": b.subject_type or None, "subject_id": b.subject_id or None,
-            "status": b.status, "versions": b.versions, "created_at": b.created_at, "updated_at": b.updated_at}
+            "status": b.status, "versions": b.versions, "show_workings": b.show_workings,
+            "created_at": b.created_at, "updated_at": b.updated_at}
 
 
-def line(x: e.Line, *, blank: bool = False, section_total: Decimal | None = None) -> dict[str, Any]:
-    out = {"id": x.id, "kind": x.kind, "number": x.number, "section": x.parent_id, "title": x.title,
+def line(x: e.Line, *, blank: bool = False, workings: bool = True,
+         section_total: Decimal | None = None) -> dict[str, Any]:
+    out = {"id": x.id, "kind": x.kind, "number": x.number, "code": x.code, "section": x.parent_id, "title": x.title,
            "description": x.description}
+    if not blank:
+        out["origin"] = x.origin
     if x.kind == e.SECTION:
         return out if blank else {**out, "total": money(section_total)}
     rate = x.rate if x.provisional or not blank else None
     amount = rules.amount(x.quantity, rate) if x.quantity is not None and rate is not None else None
-    return {**out, "unit": x.unit, "quantity": plain(x.quantity), "rate": money(rate), "provisional": x.provisional,
-            "specs": x.specs, "amount": money(amount)}
+    if workings:
+        out["workings"] = x.workings
+    return {**out, "unit": x.unit, "quantity": plain(x.quantity), "rate_only": x.quantity == 0,
+            "rate": money(rate), "provisional": x.provisional, "specs": x.specs, "amount": money(amount)}
 
 
-def lines(rows: list[e.Line], *, blank: bool = False) -> list[dict[str, Any]]:
+def lines(rows: list[e.Line], *, blank: bool = False, workings: bool = True) -> list[dict[str, Any]]:
     totals = {} if blank else rules.section_totals(rows)
-    return [line(x, blank=blank, section_total=totals.get(x.id)) for x in rows]
+    return [line(x, blank=blank, workings=workings, section_total=totals.get(x.id)) for x in rows]
 
 
 def full_bill(b: e.Bill, rows: list[e.Line]) -> dict[str, Any]:
@@ -59,14 +65,16 @@ def total(rows: list[e.Line]) -> dict[str, Any]:
     return {"total": money(rules.total(rows))}
 
 
-def version(v: e.Version, *, blank: bool = False, with_lines: bool = True) -> dict[str, Any]:
-    """``blank`` is for people who are to price it: no rates and no total, but the provisional sums."""
+def version(v: e.Version, *, blank: bool = False, shared: bool = False, with_lines: bool = True) -> dict[str, Any]:
+    """``blank`` is for people who are to price it: no rates and no total, but the provisional sums. They, and others
+    it is ``shared`` with, see the workings only if the bill says so."""
     out = {"id": v.id, "bill": v.bill_id, "number": v.number, "currency": v.currency, "note": v.note,
-           "items": sum(1 for x in v.lines if x.kind == e.ITEM), "created_at": v.created_at}
+           "show_workings": v.show_workings, "items": sum(1 for x in v.lines if x.kind == e.ITEM),
+           "created_at": v.created_at}
     if not blank:
         out["total"] = money(v.total)
     if with_lines:
-        out["lines"] = lines(v.lines, blank=blank)
+        out["lines"] = lines(v.lines, blank=blank, workings=v.show_workings or not (blank or shared))
     return out
 
 

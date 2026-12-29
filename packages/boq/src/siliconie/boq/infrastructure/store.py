@@ -43,14 +43,17 @@ def _row(x: e.Line) -> m.Line:
 def _frozen(x: e.Line) -> dict[str, Any]:
     return {"id": str(x.id), "parent": _text(x.parent_id), "position": x.position, "kind": x.kind,
             "number": x.number, "title": x.title, "description": x.description, "unit": x.unit,
-            "quantity": _text(x.quantity), "rate": _text(x.rate), "provisional": x.provisional, "specs": x.specs}
+            "quantity": _text(x.quantity), "rate": _text(x.rate), "provisional": x.provisional, "specs": x.specs,
+            "code": x.code, "origin": x.origin, "workings": x.workings}
 
 
 def _thawed(bill: UUID, d: dict[str, Any]) -> e.Line:
     return e.Line(id=UUID(d["id"]), bill_id=bill, parent_id=UUID(d["parent"]) if d["parent"] else None,
                   position=d["position"], kind=d["kind"], number=d["number"], title=d["title"],
                   description=d["description"], unit=d["unit"], quantity=_dec(d["quantity"]), rate=_dec(d["rate"]),
-                  provisional=d["provisional"], specs=d["specs"])
+                  provisional=d["provisional"], specs=d["specs"],
+                  # versions frozen before 0.1.1 have none of these
+                  code=d.get("code", ""), origin=d.get("origin", ""), workings=d.get("workings", []))
 
 
 def _version(r: m.Version) -> e.Version:

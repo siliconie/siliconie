@@ -96,9 +96,10 @@ def compare(version_id: Any, offer_ids: list[Any]) -> dict[str, Any]:
 
 
 def priced(version_id: Any, offer_id: Any) -> dict[str, Any]:
-    """A version at the rates agreed in an offer, with its total. Lines added after the offer have the bill's."""
+    """A version at the rates agreed in an offer, with its total. Lines added after the offer have the bill's.
+    Both sides may see it, so the workings are there only if the bill shows them."""
     with refusals():
-        return shapes.version(measurements.priced(version_id, offer_id))
+        return shapes.version(measurements.priced(version_id, offer_id), shared=True)
 
 
 def may_follow(version_id: Any, offer_id: Any) -> None:

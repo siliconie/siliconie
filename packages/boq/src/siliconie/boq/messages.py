@@ -29,10 +29,12 @@ MESSAGES = {
 }
 
 FIELD_MESSAGES = {
-    "invalid_boq_quantity": _("Give a quantity above 0 with at most 4 decimal places."),
+    "invalid_boq_quantity": _("Give a quantity with at most 4 decimal places; 0 for an item that is rate only."),
     "invalid_boq_rate": _("Give a rate from 0 with at most 2 decimal places."),
     "invalid_boq_currency": _("Use a three-letter currency code, such as TZS."),
     "invalid_boq_spec": _("Each spec needs its own key, a way to check it and a value that fits."),
+    "invalid_boq_workings": _("Each row of workings needs its values and what they come to."),
+    "boq_rate_only_higher": _("The rate of an item that is rate only cannot go up: the total would not show it."),
     "invalid_boq_kind": _("A line is a section or an item."),
     "invalid_boq_section": _("Choose a section of this bill, and a line in that section."),
     "invalid_boq_level": _("A section can go only one level below the section before it."),
@@ -40,6 +42,6 @@ FIELD_MESSAGES = {
     "invalid_boq_offer": _("Give each item a rate once. Provisional items are set by the bill's owner."),
     "invalid_boq_measurement": _("Give quantities for items of the frozen version."),
     "boq_offer_over_quantity": _("An offer cannot be for more than was asked."),
-    "boq_section_has_no_price": _("A section has no unit, quantity, rate or specs of its own."),
+    "boq_section_has_no_price": _("A section has no unit, quantity, rate, specs or workings of its own."),
     "boq_too_deep": _("Sections go at most 4 deep."),
 }

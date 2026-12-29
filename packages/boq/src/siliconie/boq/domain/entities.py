@@ -16,6 +16,7 @@ ZERO = Decimal("0")
 # Lines
 SECTION, ITEM = "section", "item"
 MAX_LINES, MAX_DEPTH, MAX_SPECS = 2000, 4, 30
+MAX_WORKINGS, MAX_VALUES = 200, 12  # rows of workings on an item, and values in a row
 
 # Bills
 ACTIVE, ARCHIVED = "active", "archived"
@@ -40,6 +41,7 @@ class Bill:
     subject_id: str = ""
     status: str = ACTIVE
     versions: int = 0
+    show_workings: bool = False  # let people who price it see how the quantities were worked out
     created_by: UUID | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
@@ -55,10 +57,13 @@ class Line:
     position: int = 0  # among the lines of the same section
     description: str = ""
     unit: str = ""
-    quantity: Decimal | None = None
+    quantity: Decimal | None = None  # 0: "rate only", priced for work that may come
     rate: Decimal | None = None  # the owner's own estimate; on a provisional item, what every offer carries
     provisional: bool = False
     specs: list[dict[str, Any]] = field(default_factory=list)
+    code: str = ""  # its own reference on the bill, such as "A" or "61.02"
+    origin: str = ""  # what it is called where it came from, such as an estimate; only for the owner
+    workings: list[dict[str, Any]] = field(default_factory=list)  # how the quantity came about: see rules.workings
     number: str = ""  # 1.2.3, from the order; worked out, never kept
 
 
@@ -72,6 +77,7 @@ class Version:
     total: Decimal | None  # None while an item has no rate
     lines: list[Line] = field(default_factory=list)
     note: str = ""
+    show_workings: bool = False
     created_by: UUID | None = None
     created_at: datetime | None = None
 

@@ -28,7 +28,7 @@ def number(value: Any) -> Decimal | None:
 
 
 def quantity(value: Any, field: str = "quantity", *, zero: bool = False) -> Decimal:
-    """At most 4 decimal places; above 0, or from 0 for work measured."""
+    """At most 4 decimal places; above 0, or from 0 for work measured and for items that are "rate only"."""
     found = number(value)
     if found is None or found > MOST_QUANTITY or found < 0 or (found == 0 and not zero):
         raise Rejected(field, "invalid_boq_quantity")
@@ -126,6 +126,26 @@ def check_specs(wanted: Iterable[Mapping[str, Any]], offered: Mapping[str, Any])
     return out
 
 
+def workings(value: Any) -> list[dict[str, Any]]:
+    """How a quantity came about, a row for each part: ``{"values": {"Length": "12", "Number": "2"}, "total": "24"}``.
+    Kept to be read; nothing is worked out from it."""
+    if not isinstance(value, list):
+        raise Rejected("workings", "invalid_boq_workings")
+    if len(value) > e.MAX_WORKINGS:
+        raise Rejected("workings", "too_many")
+    out: list[dict[str, Any]] = []
+    for row in value:
+        said = row.get("values") if isinstance(row, Mapping) else None
+        total = number(row.get("total")) if isinstance(row, Mapping) else None
+        if (not isinstance(said, Mapping) or len(said) > e.MAX_VALUES or total is None or abs(total) > MOST_QUANTITY
+                or any(isinstance(v, (Mapping, list)) for v in said.values())):
+            raise Rejected("workings", "invalid_boq_workings")
+        out.append({"values": {str(k).strip()[:80]: str(v if v is not None else "").strip()[:80]
+                               for k, v in said.items()},
+                    "total": f"{total.quantize(FINE, rounding=ROUND_HALF_UP):f}"})
+    return out
+
+
 # -- the tree -------------------------------------------------------------------------------------------------------
 def ordered(lines: Iterable[e.Line]) -> list[e.Line]:
     """Every line in reading order, numbered 1, 1.1, 1.1.1..."""
@@ -190,7 +210,8 @@ def place(lines: list[e.Line], line: e.Line, parent_id: UUID | None, after: UUID
 def holds_together(line: e.Line) -> None:
     """An item's values hang together; a section has none of them."""
     if line.kind == e.SECTION:
-        if line.unit or line.quantity is not None or line.rate is not None or line.provisional or line.specs:
+        if line.unit or line.quantity is not None or line.rate is not None or line.provisional or line.specs\
+                or line.workings:
             raise Rejected("kind", "boq_section_has_no_price")
 
 
@@ -232,7 +253,7 @@ def may_freeze(lines: list[e.Line]) -> None:
 
 def changes(old: e.Version, new: e.Version) -> list[dict[str, Any]]:
     """What is different from one version to another, in the new one's order, then what was taken out."""
-    looked = ("title", "description", "unit", "quantity", "rate", "provisional", "specs")
+    looked = ("code", "title", "description", "unit", "quantity", "rate", "provisional", "specs")
     before, now = {x.id: x for x in old.lines}, {x.id: x for x in new.lines}
     out: list[dict[str, Any]] = []
     for line in new.lines:
@@ -265,7 +286,9 @@ def offer_lines(version: e.Version, given: Any) -> list[e.OfferLine]:
         if line is None or line.id in said or line.provisional:
             raise Rejected("lines", "invalid_boq_offer")
         assert line.quantity is not None
-        qty = line.quantity if row.get("quantity") in (None, "") else quantity(row["quantity"], "lines")
+        qty = line.quantity
+        if row.get("quantity") not in (None, ""):
+            qty = quantity(row["quantity"], "lines", zero=line.quantity == 0)
         if qty > line.quantity:
             raise Rejected("lines", "boq_offer_over_quantity")
         offered = row.get("specs") or {}
@@ -289,11 +312,14 @@ def revised_lines(version: e.Version, old: list[e.OfferLine], given: Any) -> lis
     """The old lines with new rates for those given; what a new row does not say stays as it was offered."""
     merged = {x.line: x for x in old}
     owner_s = {x.id for x in version.lines if x.provisional}
+    asked = items_of(version)
     new = [x for x in offer_lines(version, given) if x.line not in owner_s]
     said = {UUID(str(row["line"])): row for row in given}
     for x in new:
         was, row = merged.get(x.line), said[x.line]
         if was is not None:
+            if asked[x.line].quantity == 0 and x.rate > was.rate:  # the total would not show it
+                raise Rejected("lines", "boq_rate_only_higher")
             if row.get("quantity") in (None, ""):
                 x.quantity = was.quantity
             for field in ("specs", "note", "lead_days"):
@@ -316,7 +342,7 @@ def offered_total(lines: Iterable[e.OfferLine]) -> Decimal:
 def missing(version: e.Version, lines: Iterable[e.OfferLine]) -> list[str]:
     """The numbers of items an offer leaves out, or offers less of than was asked."""
     said = {x.line: x.quantity for x in lines}
-    return [x.number for x in version.lines if x.kind == e.ITEM and said.get(x.id, e.ZERO) < x.quantity]
+    return [x.number for x in version.lines if x.kind == e.ITEM and (x.id not in said or said[x.id] < x.quantity)]
 
 
 def compare(version: e.Version, offers: list[e.Offer]) -> dict[str, Any]:

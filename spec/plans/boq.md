@@ -18,6 +18,8 @@ and contract certificates (the old PayTrack) will be built on; also for quotatio
 - **Bill**: a title, a reference, a currency, and what it is about. Its lines change freely.
 - **Line**: a section (up to 4 deep) or an item with a unit, a quantity, a rate and specs. Numbers (1.2.3) follow the
   order. A `provisional` item is a sum the owner sets and every offer carries unchanged.
+  Since 0.1.1 it may also have its own `code`, an `origin` (its id in the estimate it came from) and `workings` (how the
+  quantity came about), and a quantity of 0 makes it "rate only".
 - **Version**: the lines frozen at one moment. Offers and measurements stand on a version, never on the bill, so a
   change never reaches what people already relied on. Line ids stay the same from version to version.
 - **Offer**: someone's rates against a version, for another package's record (a bid, a quotation).
@@ -26,6 +28,10 @@ and contract certificates (the old PayTrack) will be built on; also for quotatio
 ## Rules
 
 - An offered quantity is at most what was asked; less makes the offer incomplete.
+- A rate-only item must be priced though it adds nothing to the total, and its rate cannot go up in a revision, where
+  the lower total would hide it. Doing any of it is measured beyond the bill.
+- People pricing a bill, and the contractor later, see the workings only if the bill says so; never the origin while
+  pricing.
 - A measurement beyond the bill is refused unless the person says so, and the lines over are named.
 - A line added after the offer was made is valued at the bill's rate. A line the offer left out has no rate, and
   cannot be measured: the owner's estimate is never taken for a contract price.

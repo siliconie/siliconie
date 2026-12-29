@@ -64,6 +64,10 @@ def _details(bill: e.Bill, given: dict[str, Any]) -> None:
     for field, most in DETAILS.items():
         if field in given:
             setattr(bill, field, rules.text(given[field], field, most, required=field == "title"))
+    if "show_workings" in given:
+        if not isinstance(given["show_workings"], bool):
+            raise Rejected("show_workings", "invalid")
+        bill.show_workings = given["show_workings"]
     if "currency" in given:
         bill.currency = rules.currency(given["currency"])
     bill.updated_at = now()
@@ -79,7 +83,8 @@ def remove(ctx: Context, bill_id: Any) -> None:
 def copy(ctx: Context, bill_id: Any, title: str = "") -> e.Bill:
     """A new bill with the same lines as they are now, to start from."""
     source = get(ctx, bill_id)
-    made = create(ctx, {"title": title or source.title, "currency": source.currency, "notes": source.notes})
+    made = create(ctx, {"title": title or source.title, "currency": source.currency, "notes": source.notes,
+                        "show_workings": source.show_workings})
     old = lines(source)
     ids = {x.id: new_id() for x in old}
     for x in old:
@@ -90,11 +95,12 @@ def copy(ctx: Context, bill_id: Any, title: str = "") -> e.Bill:
 
 # -- lines ----------------------------------------------------------------------------------------------------------
 def _values(line: e.Line, given: dict[str, Any]) -> None:
-    for field, most in (("title", 500), ("description", 4000), ("unit", 20)):
+    for field, most in (("code", 40), ("origin", 200), ("title", 2000), ("description", 4000), ("unit", 40)):
         if field in given:
             setattr(line, field, rules.text(given[field], field, most, required=field == "title"))
     if "quantity" in given:
-        line.quantity = None if given["quantity"] in (None, "") else rules.quantity(given["quantity"])
+        unsaid = given["quantity"] in (None, "")
+        line.quantity = None if unsaid else rules.quantity(given["quantity"], zero=True)  # 0: rate only
     if "rate" in given:
         line.rate = None if given["rate"] in (None, "") else rules.rate(given["rate"])
     if "provisional" in given:
@@ -103,6 +109,8 @@ def _values(line: e.Line, given: dict[str, Any]) -> None:
         line.provisional = given["provisional"]
     if "specs" in given:
         line.specs = rules.specs(given["specs"] or [])
+    if "workings" in given:
+        line.workings = rules.workings(given["workings"] or [])
     rules.holds_together(line)
 
 

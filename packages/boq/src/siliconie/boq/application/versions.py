@@ -38,7 +38,8 @@ def freeze(ctx: Context, bill_id: Any, note: str = "") -> e.Version:
     bill.versions += 1
     version = e.Version(id=new_id(), bill_id=bill.id, container_id=bill.container_id, number=bill.versions,
                         currency=bill.currency, total=rules.total(rows), lines=rows,
-                        note=rules.text(note, "note", 1000), created_by=ctx.actor.id, created_at=now())
+                        note=rules.text(note, "note", 1000), show_workings=bill.show_workings,
+                        created_by=ctx.actor.id, created_at=now())
     s.versions.add(version)
     s.bills.save(bill)
     ctx.emit(VersionFrozen(version=version.id, bill=bill.id, container=bill.container_id, number=version.number))
