@@ -199,8 +199,9 @@ def remove_parameter(ctx: Context, plan_id: UUID, key: str) -> None:
 # -- the catalogue ------------------------------------------------------------
 
 def visible(p: e.Plan, person: UUID | None) -> bool:
-    """Whether someone may see and take a plan: a public one anyone; a members' one the place's members."""
-    if p.status != e.ACTIVE:
+    """Whether someone may see and take a plan: a public one anyone; a members' one the place's members;
+    one only a code gives, nobody."""
+    if p.status != e.ACTIVE or p.visibility == "code":
         return False
     if p.visibility == "public":
         return True

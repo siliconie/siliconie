@@ -111,7 +111,7 @@ class NewPlan:
     badge: str = ""  # words for the label, such as "Best for schools"
     kind: str = ""  # a tag other packages ask for, such as gateway_api
     position: int = 0
-    visibility: str = "members"  # members: only the place's members; public: anyone
+    visibility: str = "members"  # members: only the place's members; public: anyone; code: only with a code
 
 
 @command("subscriptions.plan.create", permission=MANAGE_PERMISSION, audiences=MANAGE)

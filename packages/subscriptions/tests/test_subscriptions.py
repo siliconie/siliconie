@@ -326,6 +326,20 @@ class Codes(Base):
         self.assertEqual(caught.exception.code, "code_taken")
 
 
+    def test_a_plan_only_a_code_gives_cannot_be_taken_without_one(self):
+        plan = self.plan("training", price="0", visibility="code")
+        self.assertEqual(self.call("subscriptions.public.plans", {"place": self.org["id"]})["plans"], [])
+        for token in (self.asha_token, self.boss_token):  # not even the place's own members
+            self.assertEqual(self.mine("subscriptions.catalog.show", {"place": self.org["id"]}, token)["plans"], [])
+            with self.assertRaises(NotFound):
+                self.subscribe(plan, token)
+        ends = (datetime.now(timezone.utc) + timedelta(days=3)).date().isoformat()
+        self.manage("subscriptions.code.create", {"code": "CLASS-1", "plan": plan["id"], "ends_on": ends})
+        sub = self.mine("subscriptions.code.redeem", {"code": "CLASS-1"})
+        self.assertEqual((sub["status"], sub["ends_on"]), ("active", ends))
+        self.assertEqual(self.due_now(sub["id"]), "canceled")
+
+
 class PayForMe(Base):
     def test_others_pay_a_plan_for_you_and_you_are_subscribed(self):
         self.set("paylink.pfm_enabled", True)

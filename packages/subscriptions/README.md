@@ -53,6 +53,8 @@ that give a plan, and Pay For Me for a plan.
   - Giving someone credit.
 - **Codes.** A code gives a plan without charge until its end day, then ends by itself. It may have a start day
   and a number of uses, and each person uses it once. Codes are unique across the platform.
+  A plan whose `visibility` is `code` is given only that way: it is in no catalogue and nobody can subscribe to it,
+  which matters for a free plan (since 0.1.4).
 - **Pay For Me.**
   - A person asks others to pay a plan's price through PayLink, where the place takes Pay For Me.
   - When the request is funded, what it collected becomes the requester's credit and they are subscribed.

@@ -24,7 +24,8 @@ ACTIVE, ARCHIVED = "active", "archived"
 INTERVALS = ("day", "week", "month", "year")
 LABELS = ("recommended", "featured", "popular", "best_value", "new", "limited", "enterprise", "free")
 MAX_LABELS = 4
-VISIBILITIES = ("members", "public")  # members: only the place's members see and take it
+# members: only the place's members see and take it; code: nobody does, for only a code gives it
+VISIBILITIES = ("members", "public", "code")
 
 # subscriptions
 TRIALING, LIVE_ACTIVE, PAST_DUE, CANCELED = "trialing", "active", "past_due", "canceled"
