@@ -13,7 +13,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from siliconie.kernel import Conflict, Context, NotFound, new_id
+from siliconie.kernel import Conflict, Context, Invalid, NotFound, new_id
 
 from ..domain import ledger as g
 from ..domain import rules
@@ -282,6 +282,25 @@ def opening(ctx: Context, place: UUID, provider: str, currency: str, amount: Any
     return post(ctx, f"opening:{reference}", g.OPENING, currency,
                 [(at_provider(ctx, provider, currency), -total), (held(place, currency), total)], place=place,
                 reference=reference, memo=memo or "Opening balance")
+
+
+def adjust(ctx: Context, place: UUID, currency: str, amount: Any, reason: str, reference: str) -> g.Posting:
+    """Staff put ``amount`` on a place's balance (above zero) or took it off (below zero), against the platform's
+    treasury, for ``reason``: a correction, a goodwill credit, a charge. Once per ``reference``; the place must be
+    in custody, and its balance never goes below zero."""
+    if not in_custody(place):
+        raise Conflict(code="adjust_needs_custody")
+    reason = (reason or "").strip()
+    if len(reason) < 3:
+        raise Invalid(fields={"reason": "required"})
+    with refusals():
+        currency, reference = _currency(currency), _reference(reference)
+        signed = Decimal(str(amount or "0").replace(",", "").strip())
+    if signed == 0 or signed.as_tuple().exponent < -2:
+        raise Invalid(fields={"amount": "invalid"})
+    return post(ctx, f"adjust:{reference}", g.ADJUST, currency,
+                [(held(place, currency), signed), (platform(ctx, g.TREASURY, currency), -signed)], place=place,
+                reference=reference, memo=reason)
 
 
 def restate(ctx: Context, place: UUID, provider: str, currency: str, amount: Any, reference: str, replaces: str,

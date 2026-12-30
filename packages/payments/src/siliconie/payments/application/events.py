@@ -1,4 +1,5 @@
-"""Payments' events: a payment succeeded or failed. They carry ids and amounts, never a person's number."""
+"""Payments' events: a payment succeeded or failed, a balance was adjusted. They carry ids and amounts, never a
+person's number."""
 from uuid import UUID
 
 from siliconie.kernel import event
@@ -32,4 +33,16 @@ class PaymentFailed:
     test: bool = False
 
 
-ALL = [PaymentSucceeded, PaymentFailed]
+@event("payments.balance.adjusted")
+class BalanceAdjusted:
+    """Staff put money on a place's balance or took it off: ``amount`` is signed, ``balance`` what is left."""
+    posting: UUID
+    container: UUID
+    amount: str
+    currency: str
+    balance: str
+    reason: str
+    by: UUID | None = None
+
+
+ALL = [PaymentSucceeded, PaymentFailed, BalanceAdjusted]

@@ -119,6 +119,37 @@ class Custody(LedgerBase):
         self.assertEqual(self.staff("payments.custody.list")["items"], [])
 
 
+class Adjust(LedgerBase):
+    def test_staff_put_money_on_a_balance_and_take_it_off_with_a_reason_and_it_is_told(self):
+        from siliconie.kernel.models import OutboxEvent
+
+        place = self.org["id"]
+        with self.assertRaises(Conflict):  # not held
+            self.staff("payments.balance.adjust", {"place": place, "amount": "5000", "reason": "Goodwill"})
+        self.hold()
+        up = self.staff("payments.balance.adjust", {"place": place, "amount": "5000", "reason": "Goodwill credit",
+                                                   "reference": "adj-1"})
+        self.assertEqual((up["balance"], up["kind"]), ("5000.00", "adjust"))
+        again = self.staff("payments.balance.adjust", {"place": place, "amount": "5000", "reason": "Goodwill credit",
+                                                      "reference": "adj-1"})
+        self.assertEqual(again["id"], up["id"])  # once per reference
+        down = self.staff("payments.balance.adjust", {"place": place, "amount": "-1500.50", "reason": "Fee owed"})
+        self.assertEqual((down["balance"], self.balance()), ("3499.50", "3499.50"))
+        with self.assertRaises(Invalid):  # below zero
+            self.staff("payments.balance.adjust", {"place": place, "amount": "-9999", "reason": "Too much"})
+        with self.assertRaises(Invalid):
+            self.staff("payments.balance.adjust", {"place": place, "amount": "100", "reason": ""})
+        with self.assertRaises(Invalid):
+            self.staff("payments.balance.adjust", {"place": place, "amount": "0", "reason": "Nothing"})
+        with self.assertRaises(Forbidden):
+            self.call("payments.balance.adjust", {"place": place, "amount": "1", "reason": "Me"},
+                      token=self.boss_token, audience="platform")
+        told = [e.payload for e in OutboxEvent.objects.filter(name="payments.balance.adjusted").order_by("created_at")]
+        self.assertEqual([(e["amount"], e["balance"], e["reason"]) for e in told],
+                         [("5000.00", "5000.00", "Goodwill credit"), ("-1500.50", "3499.50", "Fee owed")])
+        self.assertBooksBalance()
+
+
 class Opening(LedgerBase):
     def test_a_balance_from_another_system_is_held_at_its_provider_once_per_reference(self):
         from uuid import UUID

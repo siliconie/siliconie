@@ -159,6 +159,42 @@ def reverse(ctx: Context, data: Reverse) -> dict[str, Any]:
 
 
 @dataclass
+class Adjust:
+    place: UUID
+    amount: str  # signed: "5000" puts it on the balance, "-5000" takes it off
+    reason: str  # why, at least 3 characters: told to the place
+    currency: str = "TZS"
+    reference: str = ""  # one adjustment per reference; a new one when empty
+
+
+@command("payments.balance.adjust", permission=MANAGE, audiences=PLATFORM)
+def balance_adjust(ctx: Context, data: Adjust) -> dict[str, Any]:
+    """Put money on a place's balance or take it off, against the platform's treasury, with a reason. The place
+    must be held (in custody); its balance never goes below zero. Its owners can be told through the
+    ``payments.balance.adjusted`` event."""
+    from ..application.events import BalanceAdjusted
+    from siliconie.kernel import new_id
+
+    if registry.one("kernel.container_directory").resolve(data.place) is None:
+        raise NotFound(code="place_not_found")
+    from decimal import Decimal
+
+    from ..application.ports import store
+
+    reference = data.reference or str(new_id())
+    already = store().ledger.posting(f"adjust:{reference}") is not None
+    p = ledger.adjust(ctx, data.place, data.currency, data.amount, data.reason, reference)
+    account = ledger.held(data.place, p.currency)
+    balance = account.balance.quantize(Decimal("0.01"))
+    signed = next(line.amount for line in p.lines if line.account_id == account.id).quantize(Decimal("0.01"))
+    if not already:  # the same reference again answers the first, and tells no one twice
+        ctx.emit(BalanceAdjusted(posting=p.id, container=data.place, amount=str(signed), currency=p.currency,
+                                 balance=str(balance), reason=p.memo,
+                                 by=ctx.actor.id if ctx.actor.is_a("person") else None))
+    return {**shapes.posting(p), "balance": str(balance)}
+
+
+@dataclass
 class Release:
     payment: UUID
     memo: str = ""
@@ -240,5 +276,5 @@ def fee_remove(ctx: Context, data: OneRule) -> dict[str, Any]:
     return {"removed": data.id}
 
 
-OPERATIONS = [fee_list, fee_set, fee_remove, custody_set, custody_list, accounts, postings, statement, float_fund,
-              float_withdraw, float_move, transfer, reverse, suspense_release, account_status, check]
+OPERATIONS = [fee_list, fee_set, fee_remove, custody_set, custody_list, balance_adjust, accounts, postings, statement,
+              float_fund, float_withdraw, float_move, transfer, reverse, suspense_release, account_status, check]
