@@ -13,7 +13,6 @@ from siliconie.identity.interface import api as identity
 
 from ..application import containers, directory, invitations, members, requests, templates
 from ..application.ports import store
-from ..domain.entities import EMAIL
 from . import shapes
 
 MANAGE = ["manage"]
@@ -181,11 +180,12 @@ class NewInvitation:
 
 @command("container.invitation.create", permission=INVITATIONS, audiences=MANAGE)
 def create_invitation(ctx: Context, data: NewInvitation) -> dict[str, Any]:
-    """Invite people. A link or an invitation for a known person answers with its code, once; an email
-    invitation's code goes by email."""
+    """Invite people. Answers with the invitation's code, once, and its link where the platform set one
+    (container.invitation.link), so the one inviting can copy or share it. An email invitation's code goes by
+    email too, and opens only for that email address."""
     inv, code = invitations.create(ctx, _here(ctx), type=data.type, email=data.email, invitee=data.invitee,
                                    handle=data.handle, roles=data.roles, max_uses=data.max_uses, days=data.days)
-    return {**shapes.invitation(inv), "code": None if inv.type == EMAIL else code}
+    return {**shapes.invitation(inv), "code": code, "link": invitations.join_link(_here(ctx), code)}
 
 
 @dataclass

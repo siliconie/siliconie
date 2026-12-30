@@ -13,7 +13,7 @@ from datetime import datetime
 from uuid import UUID
 
 from siliconie.kernel import ConfigurationError, Context, jobs, new_id, push
-from siliconie.kernel.delivery import render
+from siliconie.kernel.delivery import brand_of, layout, render
 
 from siliconie.identity.interface import api as identity
 
@@ -110,8 +110,14 @@ def _outgoing(ctx: Context, n: Notification, channel: str) -> Outgoing:
 def _message(ctx: Context, channel: str, title: str, body: str, link: str, data: dict[str, str]) -> Outgoing:
     subject, rendered = render(TEMPLATE, {"title": title, "body": body, "link": link}, ctx.locale)
     text = "\n".join(part for part in (title, body, link) if part)
+    # An email in the place's look, with the link as a button
+    html = layout(brand_of(ctx), title, body, OPEN.get(ctx.locale.split("-")[0], OPEN["en"]), link) \
+        if channel == EMAIL else ""
     return Outgoing(channel=channel, subject=title, body=rendered if channel == EMAIL else body[:500],
-                    text=text[:SHORT], link=link, data=data)
+                    text=text[:SHORT], link=link, data=data, html=html)
+
+
+OPEN = {"en": "Open", "sw": "Fungua"}  # an email's button, by language
 
 
 def to_address(ctx: Context, channel: str, to: str, title: str, *, body: str = "", link: str = "") -> str:
@@ -169,10 +175,10 @@ def _to_devices(ctx: Context, n: Notification, channel: str, names: list[str]) -
     return SENT if sent else FAILED
 
 
-def relay(ctx: Context, channel: str, to: str, subject: str, body: str) -> str:
+def relay(ctx: Context, channel: str, to: str, subject: str, body: str, *, html: str = "") -> str:
     """Send a message the kernel's delivery rendered (a sign-in code, a warning about an account) through the
     providers routed for its channel. Answers the provider that sent it."""
-    message = Outgoing(channel=channel, subject=subject, body=body, text=body[:SHORT], sensitive=True)
+    message = Outgoing(channel=channel, subject=subject, body=body, text=body[:SHORT], sensitive=True, html=html)
     try:
         return routing.send(ctx, channel, to, message).provider
     except NotSetUp:

@@ -39,6 +39,7 @@ class Outgoing:
     link: str = ""
     data: Mapping[str, str] = field(default_factory=dict)  # for apps: id, type, link, container
     sensitive: bool = False  # it carries a sign-in code: never log it or keep it
+    html: str = ""  # an email's HTML, in the place's look, beside the plain ``body``
 
 
 @dataclass(frozen=True)

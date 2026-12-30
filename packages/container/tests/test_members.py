@@ -129,8 +129,9 @@ class Invitations(ContainerTestCase):
         self.assertEqual(joined.payload["roles"], ["viewer"])
 
     def test_an_email_invitation_needs_that_verified_address(self):
-        self.manage("container.invitation.create", {"type": "email", "email": "Neema@Example.com"})
-        code = mail.outbox[-1].body.split("code: ")[1].split(".")[0]
+        made = self.manage("container.invitation.create", {"type": "email", "email": "Neema@Example.com"})
+        code = made["code"]  # the one inviting gets it too, to share: it opens only for that address
+        self.assertIn(code, mail.outbox[-1].body)
         self.assertEqual(mail.outbox[-1].to, ["neema@example.com"])
         _p, other = self.guest("someone@example.com")
         with self.assertRaises(Conflict) as caught:
@@ -138,6 +139,25 @@ class Invitations(ContainerTestCase):
         self.assertEqual(caught.exception.code, "invitation_for_someone_else")
         _p, neema = self.guest("neema@example.com")
         self.call("container.invitation.accept", {"code": code}, token=neema, container=self.org["id"])
+
+    def test_an_invitation_email_has_a_join_button_where_the_platform_set_a_link(self):
+        from siliconie.kernel.models import SettingValue
+        from siliconie.kernel.settings import changed
+
+        SettingValue.objects.update_or_create(container_id=self.org["id"], key="container.invitation.link",
+                                              defaults={"value": "https://example.com/join/{code}",
+                                                        "updated_at": timezone.now()})
+        changed("container.invitation.link")
+        made = self.manage("container.invitation.create", {"type": "email", "email": "juma@example.com",
+                                                           "roles": ["viewer"]})
+        self.assertEqual(made["link"], f"https://example.com/join/{made['code']}")
+        sent = mail.outbox[-1]
+        self.assertIn(made["link"], sent.body)
+        self.assertIn("as Viewer", sent.body)
+        html, kind = sent.alternatives[0]
+        self.assertEqual(kind, "text/html")
+        self.assertIn(f'href="{made["link"]}"', html)
+        self.assertIn("Join Acme", html)
 
     def test_cancelled_expired_and_foreign_codes_are_refused(self):
         inv = self.manage("container.invitation.create", {"type": "link"})

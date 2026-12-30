@@ -29,7 +29,8 @@ class Providers(DeliveryChannel):
             self.send_in(ctx, message)
 
     def send_in(self, ctx: Any, message: Message) -> None:
-        sending.relay(ctx, message.channel, message.to, message.subject, message.body)
+        sending.relay(ctx, message.channel, message.to, message.subject, message.body,
+                      html=getattr(message, "html", ""))
 
 
 @plugin("notifications", default=True)

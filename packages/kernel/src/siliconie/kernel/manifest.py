@@ -14,7 +14,7 @@ from .records import cancel_job, list_audit, list_events, list_jobs, retry_job
 from .delivery import Console, DeliveryChannel, DjangoEmail
 from .jobs import DatabaseJobQueue, JobQueue
 from .packages import Manifest, installed
-from .settings import Duration, Json, Many, Settings
+from .settings import Duration, Json, Many, Settings, Text
 from .vault import DatabaseSecretStore, DatabaseSigningKeys, SecretStore, SigningKeys
 
 LINKS = {"source": "https://github.com/siliconie/siliconie", "issues": "https://github.com/siliconie/siliconie/issues"}
@@ -24,6 +24,12 @@ settings = Settings("kernel", [
          choices=lambda: [name for name in installed if name != "kernel"]),
     Json("rate_limits", default={}, label="Tighter rate limits, by operation"),
     Duration("deleted_retention", default="30d", maximum="3650d", label="How long deleted records can be restored"),
+    # How emails sent from a place look (each place inherits its parent's, so a platform sets them once).
+    Text("email.brand", default="", max_length=80, label="Name shown at the top of emails"),
+    Text("email.color", default="#0F766E", max_length=7, label="Colour of emails' bar and buttons (#RRGGBB)"),
+    Text("email.on_color", default="#FFFFFF", max_length=7, label="Colour of the words on emails' buttons"),
+    Text("email.logo", default="", max_length=500, label="Logo shown at the top of emails (an https address)"),
+    Text("email.footer", default="", max_length=300, label="Line at the foot of emails"),
 ])
 
 manifest = Manifest(

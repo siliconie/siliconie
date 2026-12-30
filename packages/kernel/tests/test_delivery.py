@@ -73,3 +73,31 @@ class Delivery(KernelTestCase):
                 self.call("sample.note.create", {"title": "x"}, token=token, container=self.org)
             jobs.run_due()
         self.assertEqual([m.to for m in mail.outbox], [["asha@example.com"]])
+
+
+class EmailLook(KernelTestCase):
+    def test_the_layout_escapes_text_links_addresses_and_shows_a_button_only_for_https(self):
+        from siliconie.kernel.delivery import Brand, layout
+
+        brand = Brand(name="Shop <b>", color="#22C08A", on_color="#03251A", footer="Dar es Salaam")
+        html = layout(brand, "Hi & welcome", "Line one\nline two\n\nSee https://example.com/a?b=1", "Join",
+                      "https://example.com/join/x")
+        self.assertIn("Shop &lt;b&gt;", html)
+        self.assertIn("Hi &amp; welcome", html)
+        self.assertIn("Line one<br>line two", html)
+        self.assertIn('<a href="https://example.com/a?b=1"', html)
+        self.assertIn('href="https://example.com/join/x"', html)
+        self.assertIn("background:#22C08A", html)
+        self.assertIn("Dar es Salaam", html)
+        self.assertNotIn(">Join<", layout(brand, "s", "b", "Join", "http://insecure.example.com"))
+
+    def test_a_bad_colour_or_logo_falls_back(self):
+        from siliconie.kernel.delivery import brand_of
+
+        class Ctx:
+            def settings(self, key):
+                return {"kernel.email.color": "red", "kernel.email.logo": "http://x/logo.png",
+                        "kernel.email.brand": "Acme"}.get(key, "")
+
+        b = brand_of(Ctx())
+        self.assertEqual((b.name, b.color, b.logo), ("Acme", "#0F766E", ""))

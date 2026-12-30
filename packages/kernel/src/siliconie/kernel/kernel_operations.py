@@ -296,6 +296,7 @@ class Dispatch:
     to: str
     subject: str
     body: str
+    html: str = ""
 
 
 @command("kernel.delivery.dispatch", permission="kernel.delivery.dispatch", internal=True)
@@ -304,7 +305,8 @@ def dispatch(ctx: Context, data: Dispatch) -> dict[str, Any]:
     from .delivery import Message, channel_for
 
     impl = channel_for(data.channel)
-    impl.send_in(ctx, Message(data.channel, data.to, data.subject, data.body, container=ctx.container.id))
+    impl.send_in(ctx, Message(data.channel, data.to, data.subject, data.body, container=ctx.container.id,
+                                 html=data.html))
     return {"channel": data.channel, "sent_by": impl.plugin}
 
 

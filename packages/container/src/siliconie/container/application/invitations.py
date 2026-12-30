@@ -81,11 +81,31 @@ def create(ctx: Context, container: Container, *, type: str, email: str = "", in
     ctx.emit(InvitationCreated(container=container.id, invitation=inv.id, type=type))
     # By email, or to the email address a person invited by their account proved: so they learn of it
     to = [email] if type == EMAIL else identity.verified_emails(invitee)[:1] if type == ACTOR and invitee else []
-    for address in to:
-        send(ctx, Address("email", address), "container.invitation",
-             {"name": container.display_name or container.name, "code": code, "container": str(container.id),
-              "days": lifetime.days}, sensitive=True)
+    if to:
+        data = {"name": container.display_name or container.name, "code": code, "container": str(container.id),
+                "days": max(1, lifetime.days), "link": join_link(container, code), "inviter": _inviter(ctx),
+                "roles": ", ".join(role_words(roles))}
+        for address in to:
+            send(ctx, Address("email", address), "container.invitation", data, sensitive=True)
     return inv, code
+
+
+def join_link(container: Container, code: str) -> str:
+    """The address that opens an invitation, from the setting container.invitation.link; empty when unset."""
+    pattern = setting("container.invitation.link", container) or ""
+    return pattern.replace("{code}", code) if pattern.startswith("https://") and "{code}" in pattern else ""
+
+
+def role_words(roles: Iterable[str]) -> list[str]:
+    """Role codes as words for people: ``place_admin`` -> ``Place admin``."""
+    return [r.replace("_", " ").replace(".", " ").strip().capitalize() for r in roles if r]
+
+
+def _inviter(ctx: Context) -> str:
+    if ctx.actor is None or ctx.actor.system or ctx.actor.anonymous:
+        return ""
+    found = identity.actor(ctx.actor.id)
+    return found.display_name if found is not None else ""
 
 
 def by_code(ctx: Context, code: str) -> Invitation:

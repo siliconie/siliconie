@@ -1,6 +1,6 @@
 """Container's manifest: the root wiring that brings its four layers together."""
 from siliconie.kernel import (CONTAINER, PLATFORM, Bool, Duration, Json, Manifest, Many, Number, PersonalData, Role,
-                              Settings, Template, TypeSpec, Integration)
+                              Settings, Template, Text, TypeSpec, Integration)
 
 from . import __version__
 from .messages import FIELD_MESSAGES, MESSAGES
@@ -27,6 +27,8 @@ settings = Settings("container", [
     Many("children.kinds", default=[], choices=_kind_codes, label="Kinds allowed inside (none listed: any)"),
     Bool("invitations.open", default=True, label="Administrators may invite people"),
     Duration("invitation.lifetime", default="7d", minimum="1h", maximum="90d", label="How long invitations last"),
+    Text("invitation.link", default="", max_length=300,
+         label="Address an invitation link opens, {code} for its code (https://example.com/join/{code})"),
     Json("member.roles", default=["member"], label="Roles new members get"),
     Bool("join_on_sign_up", default=False, scope=CONTAINER, label="People who sign up here become members"),
 ])
@@ -72,11 +74,21 @@ manifest = Manifest(
     personal_data=[PersonalData("container.memberships", export_person, erase_person,
                                 "Memberships and requests to join")],
     templates=[
-        Template("container.invitation", subject="You are invited to {{ name }}",
-                 body="You are invited to join {{ name }}. Sign in and use this invitation code: {{ code }}. It "
-                      "lasts {{ days }} days.",
-                 translations={"sw": ("Umealikwa kujiunga na {{ name }}",
-                                      "Umealikwa kujiunga na {{ name }}. Ingia na utumie nambari hii ya mwaliko: "
-                                      "{{ code }}. Itadumu siku {{ days }}.")}),
+        Template("container.invitation", subject="{% if inviter %}{{ inviter }} invited you to {{ name }}{% else %}"
+                                                 "You are invited to {{ name }}{% endif %}",
+                 body="{% if inviter %}{{ inviter }} invited you{% else %}You are invited{% endif %} to join {{ name }}"
+                      "{% if roles %} as {{ roles }}{% endif %}.\n\n"
+                      "{% if link %}Open the link to join: {{ link }}\n\n{% endif %}"
+                      "Or sign in and use this invitation code: {{ code }}\n\n"
+                      "The invitation lasts {{ days }} days. If you did not expect it, you can ignore this email.",
+                 action="Join {{ name }}", link="{{ link }}",
+                 action_translations={"sw": "Jiunge na {{ name }}"},
+                 translations={"sw": ("{% if inviter %}{{ inviter }} amekualika kwenye {{ name }}{% else %}"
+                                      "Umealikwa kujiunga na {{ name }}{% endif %}",
+                                      "{% if inviter %}{{ inviter }} amekualika{% else %}Umealikwa{% endif %} kujiunga "
+                                      "na {{ name }}{% if roles %} kama {{ roles }}{% endif %}.\n\n"
+                                      "{% if link %}Fungua kiungo ili ujiunge: {{ link }}\n\n{% endif %}"
+                                      "Au ingia na utumie msimbo huu wa mwaliko: {{ code }}\n\n"
+                                      "Mwaliko utadumu siku {{ days }}. Kama hukuutarajia, puuza barua pepe hii.")}),
     ],
 )

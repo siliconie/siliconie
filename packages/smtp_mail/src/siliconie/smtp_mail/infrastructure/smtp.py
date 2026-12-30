@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.core.mail import EmailMessage
+from django.core.mail import EmailMultiAlternatives
 
 from siliconie.kernel import new_id, plugin
 from siliconie.notifications.interface.providers import Outgoing, Provider, Sent
@@ -20,7 +20,9 @@ class SmtpMail(Provider):
 
     def send(self, ctx: Any, to: str, message: Outgoing) -> Sent:
         message_id = f"<{new_id()}@siliconie>"
-        mail = EmailMessage(subject=message.subject, body=message.body, from_email=sender_for(ctx), to=[to],
-                            headers={"Message-ID": message_id})
+        mail = EmailMultiAlternatives(subject=message.subject, body=message.body, from_email=sender_for(ctx), to=[to],
+                                      headers={"Message-ID": message_id})
+        if message.html:  # the plain text stays, for mail apps that show only text
+            mail.attach_alternative(message.html, "text/html")
         mail.send(fail_silently=False)
         return Sent(provider_id=message_id)

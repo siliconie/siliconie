@@ -5,7 +5,7 @@ from __future__ import annotations
 import smtplib
 from typing import Any
 
-from django.core.mail import EmailMessage, get_connection
+from django.core.mail import EmailMultiAlternatives, get_connection
 
 from siliconie.kernel import new_id, plugin
 from siliconie.notifications.interface.providers import NotSetUp, Outgoing, Provider, Sent
@@ -42,9 +42,11 @@ class Spacemail(Provider):
             raise NotSetUp()
         domain = box.address.rpartition("@")[2]
         message_id = f"<{new_id()}@{domain}>"
-        mail = EmailMessage(subject=message.subject, body=message.body, from_email=box.sender, to=[to],
-                            headers={"Message-ID": message_id}, connection=connection(box))
+        mail = EmailMultiAlternatives(subject=message.subject, body=message.body, from_email=box.sender, to=[to],
+                                      headers={"Message-ID": message_id}, connection=connection(box))
         try:
+            if message.html:  # the plain text stays, for mail apps that show only text
+                mail.attach_alternative(message.html, "text/html")
             mail.send(fail_silently=False)
         except smtplib.SMTPAuthenticationError:
             raise NotSetUp() from None  # a wrong password: the next provider, not a retry
