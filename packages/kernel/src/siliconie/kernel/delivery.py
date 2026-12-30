@@ -159,13 +159,27 @@ _URL = re.compile(r"(https://[^\s<>\"']+)")
 
 
 def brand_of(ctx: Any) -> Brand:
-    """The look of emails sent from the context's place; the defaults where a setting is unset or not valid."""
+    """The look of emails sent from the context's place; the defaults where a setting is unset or not valid. A
+    place that names no look of its own (a business standing on its own root) takes the platform's."""
+    from . import registry
+    from .settings import resolve
+
+    where: Any = None  # the context's own place, until it turns out to have no look of its own
+
     def get(key: str) -> str:
         try:
-            value = ctx.settings(f"kernel.email.{key}")
+            value = ctx.settings(f"kernel.email.{key}") if where is None else resolve(f"kernel.email.{key}", where)
         except Exception:  # an install without the kernel's settings (some tests)
             return ""
         return value if isinstance(value, str) else ""
+
+    if not get("brand"):
+        try:
+            platform = registry.one("kernel.container_directory").platform()
+        except Exception:  # no directory here (some tests)
+            platform = None
+        if platform is not None and getattr(ctx.container, "id", None) != platform.id:
+            where = platform
 
     base = Brand()
     color, on_color, logo = get("color"), get("on_color"), get("logo")

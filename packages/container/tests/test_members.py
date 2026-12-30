@@ -159,6 +159,27 @@ class Invitations(ContainerTestCase):
         self.assertIn(f'href="{made["link"]}"', html)
         self.assertIn("Join Acme", html)
 
+    def test_a_place_on_its_own_root_takes_the_platforms_link_and_look(self):
+        from siliconie.container.application.ports import store
+        from siliconie.kernel.models import SettingValue
+        from siliconie.kernel.settings import changed
+
+        platform = store().containers.roots()[0].id
+        self.assertNotEqual(platform, self.org["id"])  # Acme stands on its own, like a SonicPesa business
+        for key, value in (("container.invitation.link", "https://example.com/join/{code}"),
+                           ("kernel.email.brand", "Example Pay"), ("kernel.email.color", "#22C08A")):
+            SettingValue.objects.update_or_create(container_id=platform, key=key,
+                                                  defaults={"value": value, "updated_at": timezone.now()})
+            changed(key)
+        made = self.manage("container.invitation.create", {"type": "email", "email": "neema@example.com"})
+        self.assertEqual(made["link"], f"https://example.com/join/{made['code']}")
+        sent = mail.outbox[-1]
+        self.assertIn(made["link"], sent.body)
+        html, _kind = sent.alternatives[0]
+        self.assertIn(f'href="{made["link"]}"', html)
+        self.assertIn("Example Pay", html)
+        self.assertIn("#22C08A", html)
+
     def test_cancelled_expired_and_foreign_codes_are_refused(self):
         inv = self.manage("container.invitation.create", {"type": "link"})
         self.manage("container.invitation.cancel", {"id": inv["id"]})

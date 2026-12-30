@@ -62,3 +62,7 @@ class StoredDirectory(ContainerDirectory):
         if found is not None:
             _cache().set(key, found, KEEP)
         return found
+
+    def platform(self) -> ContainerRef | None:
+        roots = store().containers.roots()  # the top-level place of kind "platform", else the first one made
+        return self.resolve(roots[0].id) if roots else None

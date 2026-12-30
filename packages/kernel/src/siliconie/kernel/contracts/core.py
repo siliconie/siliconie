@@ -55,6 +55,11 @@ class ContainerDirectory(Contract):
     def resolve(self, container_id: UUID) -> ContainerRef | None:
         raise NotImplementedError
 
+    def platform(self) -> ContainerRef | None:
+        """The platform's own place, which places standing on their own (their own root) fall back to for what
+        staff set once, such as the look of emails. None where the directory cannot tell."""
+        return None
+
 
 @dataclass(frozen=True)
 class Decision:

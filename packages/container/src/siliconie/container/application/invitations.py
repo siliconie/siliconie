@@ -93,6 +93,10 @@ def create(ctx: Context, container: Container, *, type: str, email: str = "", in
 def join_link(container: Container, code: str) -> str:
     """The address that opens an invitation, from the setting container.invitation.link; empty when unset."""
     pattern = setting("container.invitation.link", container) or ""
+    if not pattern:  # a place standing on its own: the platform's link
+        roots = store().containers.roots()
+        if roots and roots[0].id != container.path[0]:
+            pattern = setting("container.invitation.link", roots[0]) or ""
     return pattern.replace("{code}", code) if pattern.startswith("https://") and "{code}" in pattern else ""
 
 
