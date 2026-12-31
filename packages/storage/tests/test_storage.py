@@ -273,6 +273,19 @@ class Owning(Base):
         with self.assertRaises(Invalid):  # the other place's limits
             storage.copy(there, copy["id"], self.ctx(boss, org["id"]), purpose="test.copy")
 
+    def test_a_place_standing_on_its_own_gets_the_platforms_full_file_address(self):
+        """storage.link_root is a platform setting: a place that is its own root (not under the platform) reads it
+        from the platform too, so its files' links carry the API's full address and open from another site."""
+        boss, boss_token, org = self.owner("Boss")
+        self.as_system("kernel.settings.set", {"key": "storage.link_root", "value": "https://api.example/api/v1/files"})
+        with system_context(UUID(org["id"])) as ctx:
+            standing_alone = self.root.id not in ctx.container.path
+            kept = storage.keep(ctx, "id.png", "image/png", PNG, purpose="test.moved", default=(1, ["image/*"]))
+            url = storage.link(ctx, kept["id"])["url"]
+        self.assertTrue(standing_alone)
+        self.assertTrue(url.startswith("https://api.example/api/v1/files/storage/"), url)
+        self.assertEqual(self.fetch(url)[0], PNG)
+
     def test_deleting_removes_the_bytes_and_unfinished_uploads_are_forgotten(self):
         done = self.start()
         self.send(done["upload"]["url"], PNG)

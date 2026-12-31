@@ -246,9 +246,10 @@ def _explain(key: str, container: Any) -> Resolved:
 
     setting = declared.get(key)
     assert setting is not None
-    rows = {r.container_id: r for r in SettingValue.objects.filter(key=key, container_id__in=container.path)}
+    path = _platform_path(setting, container)
+    rows = {r.container_id: r for r in SettingValue.objects.filter(key=key, container_id__in=path)}
     value, source, locked_by = setting.default, None, None
-    for cid in container.path:  # root first
+    for cid in path:  # root first
         row = rows.get(cid)
         if row is None:
             continue
@@ -257,6 +258,23 @@ def _explain(key: str, container: Any) -> Resolved:
             locked_by = cid
             break
     return Resolved(key, value, source, locked_by)
+
+
+def _platform_path(setting: Setting, container: Any) -> list[Any]:
+    """Where a setting is looked up, root first. A platform setting is set once, for the whole platform: a place
+    standing on its own (its own root, not under the platform) reads it from the platform too."""
+    path = list(container.path)
+    if setting.scope != PLATFORM:
+        return path
+    try:
+        from .contracts import registry
+
+        platform = registry.one("kernel.container_directory").platform()
+    except Exception:  # no directory here (some tests)
+        return path
+    if platform is not None and platform.id not in path:
+        return [platform.id, *path]
+    return path
 
 
 def explain_for(key: str, container: Any, actor: Any) -> Resolved:
