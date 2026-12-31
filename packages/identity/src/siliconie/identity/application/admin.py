@@ -159,6 +159,21 @@ def reset_factors(ctx: Context, person_id: UUID) -> None:
     ctx.emit(CredentialChanged(person=found.id, method="second_factor", change="reset"))
 
 
+def reset_password(ctx: Context, person_id: UUID) -> None:
+    """Take away a person's password, for someone who forgot it: every session ends and they are told by email.
+    They sign in with a code sent to their address, then set a new password (no current one is asked)."""
+    from .notices import _when, notify
+
+    not_yourself(ctx, person_id)
+    found = person(person_id)
+    store().credentials.remove(found.id, ["password"])
+    end_sessions(found.id)
+    revoke_all(found.id)
+    ctx.changed("password", resource=found.id)
+    ctx.emit(CredentialChanged(person=found.id, method="password", change="reset"))
+    notify(ctx, found.id, "identity.notice.password_reset", {"when": _when(now())})
+
+
 def bring_password(person_id: UUID, encoded: str) -> bool:
     """Keep a password hash brought from another system, so the person signs in with the password they had there.
     Only for someone with no password here yet: one set here is never replaced. The hash is checked through

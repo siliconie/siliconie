@@ -139,6 +139,14 @@ manifest = Manifest(
                  translations={"sw": ("Njia yako ya kuingia imebadilika",
                                       "Tarehe {{ when }} njia yako ya kuingia \"{{ method }}\" ilibadilishwa "
                                       "({{ change }}). Kama si wewe, rejesha akaunti yako sasa.")}),
+        Template("identity.notice.password_reset", subject="Your password was reset",
+                 body="On {{ when }} staff removed your password. Sign in with a code "
+                      "sent to this address, then set a new password under You, Security. If you did not ask "
+                      "for this, reply to this email.",
+                 translations={"sw": ("Nenosiri lako limewekwa upya",
+                                      "Tarehe {{ when }} wafanyakazi waliondoa nenosiri lako kwa ombi lako. Ingia "
+                                      "kwa msimbo unaotumwa kwenye anwani hii, kisha weka nenosiri jipya kwenye "
+                                      "Wewe, Usalama. Kama hukuomba hili, jibu barua pepe hii.")}),
         Template("identity.notice.identifier", subject="An address was added to your account",
                  body="On {{ when }} a new {{ kind }} was added to your account. If this was not you, recover your "
                       "account now.",

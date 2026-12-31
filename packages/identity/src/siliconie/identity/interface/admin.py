@@ -133,5 +133,15 @@ def reset_factors(ctx: Context, data: PersonId) -> dict[str, Any]:
     return {"id": data.id, "reset": True}
 
 
+@command("identity.person.password.reset", permission="identity.person.factors", resource="identity.person",
+         audiences=PLATFORM)
+def reset_password(ctx: Context, data: PersonId) -> dict[str, Any]:
+    """Take away a person's password, for someone who forgot it. Their sessions end and they are emailed: they
+    sign in with a code sent to their address and set a new password."""
+    admin.reset_password(ctx, data.id)
+    return {"id": data.id, "reset": True}
+
+
 OPERATIONS = [find_person, find_handle, show_person, list_people, create_person, update_person,
-              close_person, person_sessions, lock_person, unlock_person, end_person_sessions, reset_factors]
+              close_person, person_sessions, lock_person, unlock_person, end_person_sessions, reset_factors,
+              reset_password]

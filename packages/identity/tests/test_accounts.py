@@ -13,7 +13,7 @@ from siliconie.kernel.testing import AttackTests, LayerTests
 from siliconie.identity.domain import totp
 from siliconie.identity.domain.errors import Rejected
 from siliconie.identity.domain.identifiers import normalise
-from siliconie.identity.models import Identifier, Person, PersonalToken, Session
+from siliconie.identity.models import Credential, Identifier, Person, PersonalToken, Session
 from siliconie.identity.application.sessions import (ApiKeyAuthentication, AssuranceAuthorizer, SessionAuthentication,
                                                       issue_key)
 from siliconie.actor.interface import api as actors
@@ -193,6 +193,23 @@ class PlatformStaff(IdentityTestCase):
 
     def staff_call(self, op, data):
         return self.call(op, data, token=self.token, audience="platform", container=self.root)
+
+    def test_staff_take_away_a_forgotten_password_and_the_person_sets_a_new_one(self):
+        from siliconie.kernel import deliver, jobs
+
+        self.grants.grant(SYSTEM, "kernel.delivery.dispatch", self.root)
+        victim = self.sign_in("target@example.com")["token"]
+        mail.outbox.clear()
+        self.staff_call("identity.person.password.reset", {"id": str(self.target.id)})
+        with self.assertRaises(Unauthenticated):
+            self.call("identity.me.show", {}, token=victim)
+        deliver()
+        jobs.run_due(100)
+        self.assertIn("Your password was reset", [m.subject for m in mail.outbox])
+        self.assertFalse(Credential.objects.filter(person_id=self.target.id, method="password").exists())
+        # with no password, a new one is set without the old
+        ch = self.call("identity.sign_in.start", {"identifier": "target@example.com"})
+        self.assertNotIn("password", ch.get("methods", []))
 
     def test_locking_a_person_ends_their_sessions_and_sign_in(self):
         victim = self.sign_in("target@example.com")["token"]
