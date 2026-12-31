@@ -23,6 +23,7 @@ class Person(models.Model):
     time_zone = models.CharField(max_length=60, default="UTC")
     created_at = models.DateTimeField()
     closed_at = models.DateTimeField(null=True)
+    pins_reset_at = models.DateTimeField(null=True)  # apps forget PINs set before this
 
     class Meta:
         db_table = "identity_person"

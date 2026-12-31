@@ -174,6 +174,20 @@ def reset_password(ctx: Context, person_id: UUID) -> None:
     notify(ctx, found.id, "identity.notice.password_reset", {"when": _when(now())})
 
 
+def reset_pins(ctx: Context, person_id: UUID) -> None:
+    """Ask a person's apps to forget the PINs they keep on the device (an app or lock PIN), for someone who forgot
+    theirs: each app asks for a new one. Their sessions end, so the apps see it at the next sign-in."""
+    from dataclasses import replace
+
+    not_yourself(ctx, person_id)
+    found = person(person_id)
+    store().people.save(replace(found, pins_reset_at=now()))
+    end_sessions(found.id)
+    ctx.changed("pins", resource=found.id)
+    # other packages keeping PINs of their own (a payout PIN, say) clear them too
+    ctx.emit(CredentialChanged(person=found.id, method="pins", change="reset"))
+
+
 def bring_password(person_id: UUID, encoded: str) -> bool:
     """Keep a password hash brought from another system, so the person signs in with the password they had there.
     Only for someone with no password here yet: one set here is never replaced. The hash is checked through

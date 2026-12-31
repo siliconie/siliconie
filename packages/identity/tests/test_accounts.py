@@ -211,6 +211,15 @@ class PlatformStaff(IdentityTestCase):
         ch = self.call("identity.sign_in.start", {"identifier": "target@example.com"})
         self.assertNotIn("password", ch.get("methods", []))
 
+    def test_staff_ask_a_persons_apps_to_forget_their_device_pins(self):
+        before = self.sign_in("target@example.com")["token"]
+        self.assertIsNone(self.call("identity.me.show", {}, token=before)["security"]["pins_reset_at"])
+        self.staff_call("identity.person.pins.reset", {"id": str(self.target.id)})
+        with self.assertRaises(Unauthenticated):
+            self.call("identity.me.show", {}, token=before)
+        after = self.sign_in("target@example.com")["token"]
+        self.assertTrue(self.call("identity.me.show", {}, token=after)["security"]["pins_reset_at"])
+
     def test_locking_a_person_ends_their_sessions_and_sign_in(self):
         victim = self.sign_in("target@example.com")["token"]
         self.staff_call("identity.person.lock", {"id": str(self.target.id)})

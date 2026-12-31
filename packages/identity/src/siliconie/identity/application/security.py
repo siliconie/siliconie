@@ -51,9 +51,12 @@ def view(ctx: Any, person_id: UUID) -> dict[str, Any]:
     """The person's choices as they apply now, for their apps."""
     wants = wants_two_step(ctx, person_id)
     linked = _has_authenticator(person_id)
+    found = store().people.get(person_id)
     return {"two_step": linked if wants is None else wants,
             "two_step_choice": resolve(TWO_STEP, ctx.container, actor=person_id),
             "authenticator": linked,
             "lock": resolve(LOCK, ctx.container, actor=person_id),
             "stay": resolve(STAY, ctx.container, actor=person_id),
-            "asked": bool(resolve(ASKED, ctx.container, actor=person_id))}
+            "asked": bool(resolve(ASKED, ctx.container, actor=person_id)),
+            # PINs an app keeps on the device (an app or lock PIN) set before this are forgotten
+            "pins_reset_at": found.pins_reset_at.isoformat() if found and found.pins_reset_at else None}

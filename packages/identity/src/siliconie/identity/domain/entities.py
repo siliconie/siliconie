@@ -22,6 +22,7 @@ class Person:
     time_zone: str = "UTC"
     avatar_file_id: UUID | None = None  # a file kept by a documents package; identity never resolves it
     closed_at: datetime | None = None
+    pins_reset_at: datetime | None = None  # staff asked the person's apps to forget PINs set before this
 
     @property
     def active(self) -> bool:

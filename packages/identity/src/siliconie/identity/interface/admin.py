@@ -142,6 +142,16 @@ def reset_password(ctx: Context, data: PersonId) -> dict[str, Any]:
     return {"id": data.id, "reset": True}
 
 
+@command("identity.person.pins.reset", permission="identity.person.factors", resource="identity.person",
+         audiences=PLATFORM)
+def reset_pins(ctx: Context, data: PersonId) -> dict[str, Any]:
+    """Ask a person's apps to forget the PINs kept on their devices (an app or lock PIN): at the next sign-in each
+    asks for a new one. Their sessions end. Packages keeping PINs of their own hear identity.credential.changed
+    (method ``pins``) and clear theirs."""
+    admin.reset_pins(ctx, data.id)
+    return {"id": data.id, "reset": True}
+
+
 OPERATIONS = [find_person, find_handle, show_person, list_people, create_person, update_person,
               close_person, person_sessions, lock_person, unlock_person, end_person_sessions, reset_factors,
-              reset_password]
+              reset_password, reset_pins]

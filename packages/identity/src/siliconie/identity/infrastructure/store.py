@@ -48,7 +48,7 @@ class _Repository:
 # fields (locale, time zone, when the account closed) in its table, keyed by the same id, and reaches the base
 # only through actor's interface.
 
-_PERSON_OWN = ("locale", "time_zone", "created_at", "closed_at")
+_PERSON_OWN = ("locale", "time_zone", "created_at", "closed_at", "pins_reset_at")
 
 
 def _person(row: Any, base: Any) -> e.Person:
