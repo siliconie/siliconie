@@ -164,6 +164,9 @@ class Payments:
         rows = m.Payment.objects.filter(status__in=(e.PENDING, e.SENT), created_at__lt=sent_before)
         return [self._record(r) for r in rows.order_by("id")[:limit]]
 
+    def waiting_count(self, sent_before) -> int:
+        return m.Payment.objects.filter(status__in=(e.PENDING, e.SENT), created_at__lt=sent_before).count()
+
     def refunds_of(self, payment_id: UUID) -> list[e.Payment]:
         return [self._record(r) for r in m.Payment.objects.filter(refund_of=payment_id).order_by("id")]
 

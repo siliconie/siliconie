@@ -32,6 +32,8 @@ class Payments(Protocol):
         and their amount and fees, as ``{"kind", "status", "currency", "count", "amount", "fee"}``."""
     def waiting(self, sent_before: datetime, limit: int) -> list[Payment]:
         """Payments still pending or sent that were made before ``sent_before``, oldest first."""
+    def waiting_count(self, sent_before: datetime) -> int:
+        """How many payments are still open that were made before ``sent_before``."""
     def refunds_of(self, payment_id: UUID) -> list[Payment]: ...
     def refunding(self, payment_id: UUID) -> Decimal:
         """How much open refunds of a charge are giving back."""

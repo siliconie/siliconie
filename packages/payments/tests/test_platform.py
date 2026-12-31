@@ -84,6 +84,7 @@ class Staff(tp.Base):
         self.assertEqual((charges["count"], charges["succeeded"], charges["amount"], charges["in"]),
                          (4, 2, "20000.00", "20000.00"))
         self.assertEqual([x["id"] for x in out["attention"]["waiting"]], [old["id"]])
+        self.assertEqual(out["attention"]["waiting_count"], 1)
         self.assertEqual(sum(x["count"] for x in out["by_day"]), 4)
         with self.assertRaises(Invalid):
             self.staff("payments.platform.report", {"days": 0})

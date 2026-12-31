@@ -265,7 +265,9 @@ def report(ctx: Context, data: Report) -> dict[str, Any]:
         "days": data.days, "since": since,
         "by_day": [{"day": d, "currency": c, **money(b)} for (d, c), b in sorted(days.items())],
         "by_kind": [{"kind": k, "currency": c, **money(b)} for (k, c), b in sorted(kinds.items())],
-        "attention": {"waiting": [_with_place(p) for p in waiting], "failed_or_expired": troubled},
+        "attention": {"waiting": [_with_place(p) for p in waiting], "failed_or_expired": troubled,
+                      # all of them; the list holds the first 50
+                      "waiting_count": store().payments.waiting_count(ctx.now - WAITING_AFTER)},
     }
 
 
