@@ -104,4 +104,45 @@ def review_revoke(ctx: Context, data: Revoke) -> dict[str, Any]:
         return shapes.claim(claims.revoke(ctx, data.id, data.reason), full=True, staff=True)
 
 
-OPERATIONS = [review_list, review_show, review_start, review_verify, review_reject, review_revoke]
+@dataclass
+class UploadFor:
+    place: UUID
+    name: str
+    content_type: str
+    size: int
+
+
+@command("verification.review.upload", permission=REVIEW, audiences=PLATFORM)
+def review_upload(ctx: Context, data: UploadFor) -> dict[str, Any]:
+    """Start uploading a file a place sent outside the system (by email, WhatsApp, in person), to keep with a
+    verification by hand: put its bytes at the answer's address, then name it in ``verification.review.record``."""
+    with refusals():
+        made, upload = claims.upload_for(ctx, data.place, data.name, data.content_type, data.size)
+    return {"file": made, "upload": upload}
+
+
+@dataclass
+class Record:
+    place: UUID
+    kind: str  # business_registration, tax_registration, licence, identity, ...
+    title: str
+    received: str  # how the documents came: email, whatsapp, in_person, post, other
+    note: str  # what was checked, at least a few words
+    details: dict[str, Any] = field(default_factory=dict)  # such as {"number": "...", "issuer": "BRELA"}
+    evidence: list[dict[str, Any]] = field(default_factory=list)  # [{"file": <uploaded file id>, "label": ""}]
+    checks: list[dict[str, Any]] = field(default_factory=list)  # none: one saying the documents were checked
+    method: str = ""  # none: document_review
+    valid_until: datetime | None = None  # none: no end
+
+
+@command("verification.review.record", permission=REVIEW, audiences=PLATFORM)
+def review_record(ctx: Context, data: Record) -> dict[str, Any]:
+    """Verify a place by hand, when it sent its documents outside the system: a verified claim decided by the
+    caller, with how the documents came, a note and any files. Refused while the place has a claim of that kind
+    waiting: decide that one instead."""
+    with refusals():
+        return shapes.claim(claims.record(ctx, data.place, vars(data)), full=True, staff=True)
+
+
+OPERATIONS = [review_list, review_show, review_start, review_verify, review_reject, review_revoke, review_upload,
+              review_record]

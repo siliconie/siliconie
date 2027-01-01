@@ -62,6 +62,12 @@ def methods(link: Link) -> list[str]:
         return payments.methods(there, link.currency)
 
 
+def card_fields(link: Link) -> list[str]:
+    """What a card payment through the link needs from the payer beyond an email and a name."""
+    with system_context(link.container_id) as there:
+        return payments.card_fields(there, link.currency, PURPOSE)
+
+
 def pay(slug: str, phone: str, *, amount: Any = None, network: str = "", name: str = "", method: str = "",
         payer: dict[str, str] | None = None, return_url: str = "", person: UUID | None = None,
         response: UUID | None = None) -> tuple[LinkPayment, str]:

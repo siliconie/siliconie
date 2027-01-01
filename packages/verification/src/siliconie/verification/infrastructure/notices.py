@@ -16,12 +16,23 @@ from ..domain import entities as e
 
 
 def _tell(claim: e.Claim, kind: str, title: str, body: str = "") -> None:
-    who = claim.person_id if claim.own else claim.submitted_by
-    if who is None:
+    who = [claim.person_id if claim.own else claim.submitted_by]
+    if who[0] is None and not claim.own:
+        who = _owners(claim.container_id)  # verified by hand by staff: nobody in the place sent it, so its owners
+    who = [p for p in who if p is not None]
+    if not who:
         return
     with system_context(claim.container_id) as there:
-        notifications.notify(there, [who], f"verification.{kind}", title, body=body, container=claim.container_id,
+        notifications.notify(there, who, f"verification.{kind}", title, body=body, container=claim.container_id,
                              link=f"/verification/{claim.id}")
+
+
+def _owners(place: Any) -> list:
+    try:
+        from siliconie.authority.interface import api as authority
+    except ImportError:  # no roles installed: nobody to tell
+        return []
+    return list(authority.owners(place))
 
 
 @on("verification.claim.decided")

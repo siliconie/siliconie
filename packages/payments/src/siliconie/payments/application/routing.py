@@ -204,6 +204,16 @@ def carrier(ctx: Context, kind: str, method: str, currency: str, network: str,
     raise Conflict(code="payments_not_set_up")
 
 
+def card_fields(ctx: Context, currency: str, purpose: str = "") -> list[str]:
+    """What a card payment here needs from the payer beyond an email and a name: the fields of the provider that
+    would carry it. Empty when none would, or when it needs nothing more."""
+    try:
+        _, provider = carrier(ctx, CHARGE, "card", currency, "", purpose=purpose)
+    except Conflict:
+        return []
+    return list(provider.card_fields)
+
+
 def methods(ctx: Context, currency: str, test: bool = False) -> list[str]:
     """How somebody can pay here in this currency: the methods some ready provider on the route takes (for a
     test payment, a sandbox provider)."""

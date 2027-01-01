@@ -162,6 +162,9 @@ class Provider(Contract):
     # Set up by the platform: its credentials, kept on the platform, also serve a place that stands on its own
     # and has none of its own (see routing.setup_context). Off for a provider whose readiness is the place's own.
     platform_setup: ClassVar[bool] = False
+    # What a card payment needs from the payer beyond an email and a name, such as ("phone", "address", "city"),
+    # so a pay page asks for them only when this provider carries the card.
+    card_fields: ClassVar[tuple[str, ...]] = ()
 
     def ready(self, ctx: Any) -> bool:
         """Whether it has what it needs to move money here."""

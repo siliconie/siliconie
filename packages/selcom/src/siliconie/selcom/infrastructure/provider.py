@@ -41,6 +41,7 @@ class Selcom(Provider):
     label = "Selcom"
     platform_setup = True  # staff set it up on the platform, for every business
     methods = (MOBILE_MONEY, CARD)
+    card_fields = ("phone", "address", "city")  # its card checkout wants the payer's billing address
     payout_methods = (MOBILE_MONEY,)
     currencies = ("TZS",)
     networks = ("Mpesa", "Airtel", "Tigo", "Halopesa", "Yas", "Mixx", "Halotel", "Vodacom", "M-Pesa")

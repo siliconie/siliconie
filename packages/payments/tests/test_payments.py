@@ -101,6 +101,14 @@ class CardCo(FakePay):
                        next_url=f"https://cards.example/pay/{charge.id}")
 
 
+@plugin("billing_cards")
+class BillingCards(CardCo):
+    """Cards that need the payer's billing address, as Selcom's checkout does."""
+
+    label = "Billing Cards"
+    card_fields = ("phone", "address", "city")
+
+
 @plugin("sandbox_pay")
 class SandboxPay(FakePay):
     """Moves no money: it carries test payments only (never ready for real ones)."""
@@ -254,6 +262,21 @@ class Routing(Base):
                 self.as_system("kernel.settings.set", {"key": "payments.routes", "value": [
                     {"purpose": "*", "kind": "sometimes", "method": "*", "providers": ["fake_pay"]}]})
             self.assertEqual(caught.exception.fields, {"value": "rule_kind_invalid"})
+
+    def test_a_card_asks_the_payer_only_what_the_provider_carrying_it_needs(self):
+        billing = BillingCards()
+        billing.is_ready = True
+        self.cards.is_ready = True
+        with registry.use("payments.provider", self.fake, self.cards, billing):
+            with system_context(self.org["id"]) as ctx:
+                self.assertEqual(api.card_fields(ctx, "TZS"), [])  # card_co carries it, and needs nothing more
+            self.as_system("kernel.settings.set", {"key": "payments.routes", "value": [
+                {"purpose": "paylink", "kind": "charge", "method": "card", "providers": ["billing_cards"]}]})
+            with system_context(self.org["id"]) as ctx:
+                self.assertEqual(api.card_fields(ctx, "TZS", "paylink.payment"), ["phone", "address", "city"])
+                self.assertEqual(api.card_fields(ctx, "TZS", "pos.sale"), [])
+                self.cards.is_ready = billing.is_ready = False
+                self.assertEqual(api.card_fields(ctx, "TZS"), [])  # no card provider ready
 
     def test_rules_match_the_most_specific_first(self):
         rules_ = [{"purpose": "*", "kind": "*", "method": "*", "providers": ["a"]},

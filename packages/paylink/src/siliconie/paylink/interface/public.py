@@ -27,7 +27,8 @@ class Slug:
 def public_show(ctx: Context, data: Slug) -> dict[str, Any]:
     """What a link asks for, whether it can be paid now, and how (``methods``)."""
     link = paying.find(data.slug)
-    return shapes.public(link, ctx.now, paying.methods(link))
+    found = paying.methods(link)
+    return shapes.public(link, ctx.now, found, paying.card_fields(link) if "card" in found else [])
 
 
 @dataclass

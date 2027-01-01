@@ -233,6 +233,58 @@ def verify(ctx: Context, claim_id: Any, given: dict[str, Any]) -> e.Claim:
     return claim
 
 
+RECEIVED = ("email", "whatsapp", "in_person", "post", "other")  # how documents sent outside the system came
+
+
+def upload_for(ctx: Context, place: Any, name: str, content_type: str, size: int
+               ) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Staff start uploading a file a place sent outside the system, to keep with a verification by hand."""
+    found = containers.container_of(as_uuid(place, "place_not_found"))
+    if found is None:
+        raise NotFound(code="place_not_found")
+    with system_context(found.id) as there:
+        return storage.start(there, name, content_type, size, purpose=FILE, person=ctx.actor.id, default=FILE_LIMITS)
+
+
+def record(ctx: Context, place: Any, given: dict[str, Any]) -> e.Claim:
+    """Staff verify a place by hand: it sent its documents another way (email, WhatsApp, in person) and staff
+    checked them. Kept as a verified claim, decided by that staff member, with how the documents came, a note,
+    and the files if staff add them; the place is told as for any decision."""
+    found = containers.container_of(as_uuid(place, "place_not_found"))
+    if found is None:
+        raise NotFound(code="place_not_found")
+    kind = rules.kind(given.get("kind"))
+    if store().claims.open_of(found.id, False, None, kind) is not None:
+        raise Refused("verification_already_open")  # decide the one it sent instead
+    received = str(given.get("received") or "")
+    if received not in RECEIVED:
+        raise Rejected("received", "received_invalid")
+    note = rules.reason(given.get("note"))
+    until = parse_until(given.get("valid_until"))
+    if until is not None and until.tzinfo is None:
+        until = until.replace(tzinfo=timezone.utc)
+    if until is not None and until <= now():
+        raise Rejected("valid_until", "date_passed")
+    at = now()
+    checks = rules.checks(given.get("checks")) or [
+        {"check": f"Documents received by {received.replace('_', ' ')} and checked by hand", "result": e.PASSED,
+         "note": ""}]
+    if any(c["result"] == e.FAILED for c in checks):
+        raise Rejected("checks", "a_check_failed")
+    claim = e.Claim(id=new_id(), container_id=found.id, own=False, person_id=None, kind=kind,
+                    title=rules.title(given.get("title")),
+                    details={**rules.details(given.get("details")), "received": received, "by_hand": True},
+                    status=e.VERIFIED, submitted_by=None, submitted_at=at, reviewer_id=ctx.actor.id,
+                    review_started_at=at, decided_by=ctx.actor.id, decided_at=at, note=note, checks=checks,
+                    method=rules.method(given.get("method") or "document_review"), valid_until=until,
+                    created_at=at, updated_at=at)
+    store().claims.add(claim)
+    _attach(ctx, claim, given.get("evidence"))
+    _decided(ctx, claim)
+    _plan_reminders(ctx, claim)
+    return claim
+
+
 def reject(ctx: Context, claim_id: Any, given: dict[str, Any]) -> e.Claim:
     claim = get_any(claim_id, lock=True)
     _not_theirs(ctx, claim)

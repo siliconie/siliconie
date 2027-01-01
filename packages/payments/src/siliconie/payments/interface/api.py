@@ -45,6 +45,12 @@ def methods(ctx: Context, currency: str, test: bool = False) -> list[str]:
     return routing.methods(ctx, currency, test)
 
 
+def card_fields(ctx: Context, currency: str, purpose: str = "") -> list[str]:
+    """What a card payment for ``purpose`` here needs from the payer beyond an email and a name, such as
+    ``["phone", "address", "city"]``: what the provider that would carry it asks for."""
+    return routing.card_fields(ctx, currency, purpose)
+
+
 def live_allowed(ctx: Context, kind: str = "charge") -> bool:
     """Whether the place in ``ctx`` may move real money now, as the installed gates say."""
     from ..application.ports import gates

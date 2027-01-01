@@ -62,6 +62,39 @@ class ClaimsTests(VerificationTestCase):
             shown = self.call("verification.claim.show", {"id": made["id"]}, self.amina, self.shop)
         self.assertEqual(shown["status"], "expired")
 
+    def test_staff_verify_a_place_by_hand_that_sent_its_documents_another_way(self):
+        started = self.staff("upload", {"place": self.shop["id"], "name": "brela.pdf",
+                                        "content_type": "application/pdf", "size": 9}, self.staffer)
+        sent = self.file(self.staffer, self.shop)  # as if the upload's bytes had arrived
+        self.assertTrue(started["file"]["id"])
+        done = self.staff("record", {
+            "place": self.shop["id"], "kind": "business_registration", "title": "Registered with BRELA",
+            "received": "whatsapp", "note": "Certificate sent on WhatsApp, matches BRELA",
+            "details": {"number": "123456"}, "evidence": [{"file": sent, "label": "Certificate"}],
+            "valid_until": self.later(365)}, self.staffer)
+        self.assertEqual((done["status"], done["method"], len(done["evidence"])),
+                         ("verified", "document_review", 1))
+        self.assertEqual(done["details"]["received"], "whatsapp")
+        self.assertTrue(api.is_verified(self.id_of(self.shop), "business_registration"))
+        told = Notification.objects.filter(recipient_id=self.amina.id, type="verification.verified")
+        self.assertEqual(told.count(), 1)  # the place's owner, as nobody there sent it
+        # no files is fine; a claim waiting of that kind is decided instead
+        self.assertEqual(self.staff("record", {"place": self.shop["id"], "kind": "tax_registration",
+                                               "title": "TIN", "received": "email",
+                                               "note": "TIN certificate by email"}, self.staffer)["status"],
+                         "verified")
+        self.claim(kind="licence")
+        with self.assertRaises(Conflict):
+            self.staff("record", {"place": self.shop["id"], "kind": "licence", "title": "Licence",
+                                  "received": "email", "note": "Licence by email"}, self.staffer)
+        with self.assertRaises(Invalid):
+            self.staff("record", {"place": self.shop["id"], "kind": "permit", "title": "Permit",
+                                  "received": "pigeon", "note": "Came somehow"}, self.staffer)
+        with self.assertRaises(Forbidden):  # only staff
+            self.call("verification.review.record", {"place": self.shop["id"], "kind": "permit", "title": "P",
+                                                     "received": "email", "note": "by email"},
+                      self.amina, self.root, audience="platform")
+
     def test_a_failed_check_or_no_checks_cannot_verify(self):
         made = self.claim()
         with self.assertRaises(Invalid) as no:
