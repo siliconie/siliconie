@@ -37,9 +37,12 @@ def show(ctx: Context, data: ByToken) -> dict[str, Any]:
     person = _person(ctx)
     with system_context(inv.container_id) as there:
         ways = paying.methods(there, inv.currency)
+        need = paying.card_fields(there, inv.currency) if "card" in ways else []
     return {**shapes.invoice(inv, s.instalments.of(inv.id), s.payments.of(inv.id)),
             "yours": person is not None and inv.customer_id == person,
-            "claimable": invoices.claimable(inv, person), "methods": ways}
+            "claimable": invoices.claimable(inv, person), "methods": ways,
+            # for a card, what the payer must give beyond an email and a name, such as ["phone", "address", "city"]
+            "card_fields": need}
 
 
 @command("billing.public.claim", permission=LOOK, anonymous=True, limits=PAY_LIMIT)

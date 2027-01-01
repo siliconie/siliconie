@@ -227,6 +227,11 @@ def methods(there: Context, currency: str) -> list[str]:
     return payments.methods(there, currency) if entitled(there, PAY) else []
 
 
+def card_fields(there: Context, currency: str) -> list[str]:
+    """What a card payment of an invoice here needs from the payer beyond an email and a name."""
+    return payments.card_fields(there, currency, PURPOSE)
+
+
 def _pay(inv: e.Invoice, phone: str, *, person: UUID | None, amount: Any = None, instalment: UUID | None = None,
          network: str = "", method: str = "", name: str = "", payer: dict[str, str] | None = None,
          return_url: str = "") -> tuple[e.Payment, str]:
