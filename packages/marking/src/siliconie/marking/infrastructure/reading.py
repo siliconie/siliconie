@@ -18,14 +18,16 @@ from siliconie.kernel import Conflict, Invalid, NotFound, plugin
 
 from ..application.ports import Marker, Reader
 from ..domain.errors import Refused
-from ..domain.sheet import word_text
+from .files import opened
 
 ASK = ("This is a scanned exam script. Read the candidate's exam number, the total written on the script, and the "
-       "mark written beside each question. The questions are: {questions}. Answer with JSON only, in this form: "
+       "mark written beside each question; the questions are in the text. The exam number is usually at the top, printed "
+       "in boxes or written by hand. The picture may be turned: read it the right way up. Answer with JSON only, in this "
+       "form: "
        '{{"exam_number": "...", "exam_number_confidence": 0-100, "total": number or null, '
        '"total_confidence": 0-100, "marks": [{{"no": "1", "mark": number or null, "confidence": 0-100}}]}}. '
        "Copy the exam number exactly as written. A mark you can't read is null with confidence 0; never work a mark "
-       "out from the answer, only read what the marker wrote.")
+       "out from the answer, only read what the marker wrote. {looks}")
 
 
 MARK = ("These pictures are pages {pages} of a student's exam script, in order. Mark the written answers as an "
@@ -168,7 +170,7 @@ class MarkedByAI(Marker):
             if kind.startswith("image/"):
                 images.append((kind, data))
             else:
-                found = word_text(data) or (data.decode("utf-8", "ignore") if kind.startswith("text/") else "")
+                found, _tables = opened(data)
                 if not found.strip():
                     raise Refused("scheme_not_readable")
                 words.append(found)
@@ -194,8 +196,8 @@ class ByAI(Reader):
 
     def read(self, ctx: Any, exam: dict[str, Any], file: str) -> dict[str, Any]:
         questions = "; ".join(f"{q['no']} (out of {q['most']})" for q in exam["questions"])
-        return understood(_asked(ctx, str(exam["id"]), ASK.format(questions=questions)[:2000],
-                                 [_opened(ctx, file)]))
+        return understood(_asked(ctx, str(exam["id"]), ASK.format(looks=exam.get("number_looks") or "").strip(),
+                                 [_opened(ctx, file)], f"The questions are: {questions}."))
 
 
 PLUGINS = [ByAI, MarkedByAI]

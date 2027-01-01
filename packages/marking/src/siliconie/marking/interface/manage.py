@@ -83,12 +83,13 @@ def exam_show(ctx: Context, data: One) -> dict[str, Any]:
 class Candidates:
     exam: UUID
     candidates: list[dict[str, Any]]  # [{"exam_number", "name", "reg_number"}]
+    again: bool = False  # some may be listed already: they stay, and only what they lack is filled in
 
 
 @command("marking.candidate.add", permission=MARK, audiences=MANAGE)
 def candidate_add(ctx: Context, data: Candidates) -> dict[str, Any]:
     with refusals():
-        return {"added": len(marking.add_candidates(ctx, data.exam, data.candidates))}
+        return marking.add_candidates(ctx, data.exam, data.candidates, data.again)
 
 
 @dataclass
@@ -102,6 +103,15 @@ def candidate_remove(ctx: Context, data: Candidate) -> dict[str, Any]:
     with refusals():
         marking.remove_candidate(ctx, data.exam, data.candidate)
     return {"removed": True}
+
+
+@query("marking.candidate.removed", permission=MARK, audiences=MANAGE)
+def candidate_removed(ctx: Context, data: One) -> dict[str, Any]:
+    """An exam's candidates in the bin."""
+    with refusals():
+        x = marking.exam(ctx, data.id)
+    return {"items": [{"id": c.id, "exam_number": c.exam_number, "name": c.name, "reg_number": c.reg_number,
+                       "removed_at": c.removed_at} for c in store().candidates.of(x.id, removed=True)]}
 
 
 @dataclass
@@ -228,6 +238,21 @@ def scheme_read(ctx: Context, data: Scheme) -> dict[str, Any]:
 
 
 @dataclass
+class SchemeFile:
+    exam: UUID
+    file: str = ""  # a PDF, Word, Excel, CSV or text file kept by storage
+    text: str = ""  # or the scheme's own text
+
+
+@query("marking.scheme.sort", permission=MARK, audiences=MANAGE)
+def scheme_sort(ctx: Context, data: SchemeFile) -> dict[str, Any]:
+    """Put a marking scheme file under the exam's questions, without AI, to check and save with marking.exam.set.
+    ``found`` is empty when nothing in it could be placed."""
+    with refusals():
+        return marking.sort_scheme(ctx, data.exam, data.file, data.text)
+
+
+@dataclass
 class Scripts:
     exam: UUID
     status: str = ""
@@ -279,32 +304,42 @@ def exam_finalise(ctx: Context, data: One) -> dict[str, Any]:
         return marking.finalise_all(ctx, data.id)
 
 
+@dataclass
+class Export:
+    id: UUID
+    short: bool = False  # only registration number, name, exam number and total
+
+
 @query("marking.results.export", permission=MARK, audiences=MANAGE)
-def results_export(ctx: Context, data: One) -> dict[str, Any]:
-    """The final results as an Excel workbook, in base64."""
+def results_export(ctx: Context, data: Export) -> dict[str, Any]:
+    """The results as an Excel workbook, in base64."""
     with refusals():
-        name, body = marking.export(ctx, data.id)
+        name, body = marking.export(ctx, data.id, data.short)
     return {"name": name, "content": b64encode(body).decode()}
 
 
 @dataclass
 class Removal:
-    kind: str  # exam or script
+    kind: str  # exam, candidate or script
     id: UUID
+
+
+def _kind(data: Removal) -> str:
+    return data.kind if data.kind in ("exam", "candidate") else "script"
 
 
 @command("marking.remove", permission=MARK, audiences=MANAGE)
 def remove(ctx: Context, data: Removal) -> dict[str, Any]:
     """To the bin for 7 days, then gone for good."""
     with refusals():
-        marking.remove(ctx, "exam" if data.kind == "exam" else "script", data.id)
+        marking.remove(ctx, _kind(data), data.id)
     return {"removed": True}
 
 
 @command("marking.restore", permission=MARK, audiences=MANAGE)
 def restore(ctx: Context, data: Removal) -> dict[str, Any]:
     with refusals():
-        marking.restore(ctx, "exam" if data.kind == "exam" else "script", data.id)
+        marking.restore(ctx, _kind(data), data.id)
     return {"restored": True}
 
 
@@ -312,13 +347,13 @@ def restore(ctx: Context, data: Removal) -> dict[str, Any]:
 def forget(ctx: Context, data: Removal) -> dict[str, Any]:
     """Delete something in the bin for good, without waiting."""
     with refusals():
-        marking.forget(ctx, "exam" if data.kind == "exam" else "script", data.id)
+        marking.forget(ctx, _kind(data), data.id)
     return {"forgotten": True}
 
 
 @query("marking.results", permission=MARK, audiences=MANAGE)
 def results(ctx: Context, data: One) -> dict[str, Any]:
-    """Final marks per candidate, each question's mean, who has no final script, and how many wait for review."""
+    """Marks per candidate once final or approved, each question's mean, who has no final script, and how many wait for review."""
     with refusals():
         return marking.results(ctx, data.id)
 
@@ -357,7 +392,9 @@ def send(ctx: Context, data: Send) -> dict[str, Any]:
         return marking.send(ctx, data.exam, data.to, data.target, data.match)
 
 
-OPERATIONS = [exam_list, exam_set, exam_show, candidate_add, candidate_update, candidate_remove, reader_list,
+OPERATIONS = [exam_list, exam_set, exam_show, candidate_add, candidate_update, candidate_remove,
+              candidate_removed, reader_list,
               script_add, script_show, script_pages, script_mark, script_draft, script_decide, scheme_read,
+              scheme_sort,
               exam_finalise, script_list, review, correct, finalise, remove, restore, forget, results, results_export,
               activity, mine, send]

@@ -6,7 +6,14 @@ Paper exams marked question by question: for schools, colleges, exam boards and 
   numbered as the exam numbers them ("1", "2(b)", "IV") with its most marks, how it's marked (criteria with marks),
   the expected answer and guidance. It may have instructions for the whole scheme, and the school's pattern of
   registration numbers. `marking.scheme.read` reads a scheme from pictures or a Word file, for the examiner to check.
-- **Candidates** are listed by the exam number the school gives them, kept exactly as given, and can be corrected.
+- **A scheme file without AI** (`marking.scheme.sort`): a PDF, Word, Excel, CSV or text file is put under the exam's
+  questions from its own table or "Question 2(b)" headings. Nothing is guessed: `notes` say what didn't fit. A PDF needs
+  `pdftotext` (poppler) on the server.
+- **Candidates** are listed by the exam number the school gives them, kept exactly as given, and can be corrected. A
+  list may be given `again`: whoever is there stays, and a missing name or registration number is filled in.
+- **Handwritten exam numbers:** a number a reader got a little wrong ("CA-8ZS-002") finds its candidate ("CA-BCS-002")
+  when the beginning is close enough and the candidate's own part agrees. If two could be meant, a person settles it. A
+  number a person types must be somebody's. The reader is told how the exam's numbers look.
 - **Scripts:** each booklet's marks per question, typed by hand or read from a scan by a reader another package
   plugs in (an OCR service, an AI vision model), which says how sure it is. A reader only reads; it never decides.
   Where `ai` is installed, **Read by AI** (`ai.read`) sends the scan, a JPEG or PNG under 5 MB kept by `storage`, to
@@ -21,10 +28,11 @@ Paper exams marked question by question: for schools, colleges, exam boards and 
   allows (`marking.sure_enough`, 90 % by default), a mark above the question's most or missing, a total written on
   the script that doesn't add up, an exam number nobody has. A person settles each; then the marks can be made
   final, and don't change after.
-- **Results:** final marks per candidate with a percentage, each question's mean, who has no final script yet, and
+- **Results:** marks per candidate, once the script is final or every mark was approved, with a percentage, each question's mean, who has no final script yet, and
   how many scripts wait for review. `marking.exam.finalise` makes every ready script final at once, and
-  `marking.results.export` gives them as an Excel file.
-- **The bin:** an exam or a script removed stays in the bin for 7 days, restorable, then is gone for good; `marking.forget` does not wait.
+  `marking.results.export` gives them as an Excel file, or with `short` as a
+  register of registration number, name, exam number and total.
+- **The bin:** an exam, a candidate or a script removed stays in the bin for 7 days, restorable, then is gone for good; `marking.forget` does not wait.
 - **Oversight:** whoever oversees marking sees how many exams, scripts and final scripts each examiner has, never the
   marks.
 - **Sending marks on** (`marking.send`): final scripts' totals go to a destination another package plugs in, such

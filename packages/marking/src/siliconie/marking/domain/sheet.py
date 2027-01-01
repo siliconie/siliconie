@@ -91,3 +91,95 @@ def word_text(data: bytes, most: int = 20 * 1024 * 1024) -> str:
         if text.strip():
             lines.append(unescape(text).strip())
     return "\n".join(lines)
+
+
+# Reading: by their marks alone, as word_text does. Only the cells' last values count, as text.
+
+def _parts(data: bytes, wanted: str, most: int) -> dict[str, str]:
+    """The named parts of a zipped document; empty when it is none or unpacks to too much."""
+    out = {}
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            for part in z.infolist():
+                if re.fullmatch(wanted, part.filename):
+                    most -= part.file_size
+                    if most < 0 or len(out) > 40:
+                        return {}
+                    out[part.filename] = z.read(part).decode("utf-8", "replace")
+    except (KeyError, ValueError, zipfile.BadZipFile, NotImplementedError, RuntimeError, OSError):
+        return {}
+    return out
+
+
+def _inside(xml: str, tag: str) -> str:
+    """The texts of every <tag>, joined."""
+    from html import unescape
+
+    out = []
+    for piece in xml.split(f"</{tag}>")[:-1]:
+        at = piece.rfind(f"<{tag}")
+        if at >= 0 and piece[at + len(tag) + 1:at + len(tag) + 2] in (">", " "):
+            out.append(unescape(piece[piece.find(">", at) + 1:]))
+    return "".join(out)
+
+
+def _index(ref: str) -> int:
+    n = 0
+    for c in ref:
+        if not "A" <= c <= "Z":
+            break
+        n = n * 26 + ord(c) - 64
+    return n - 1
+
+
+def _plain(value: str) -> str:
+    """A number as it was typed: 3, not 3.0; a long one in full."""
+    try:
+        d = Decimal(value)
+    except ArithmeticError:
+        return value
+    return format(d.normalize(), "f") if d.is_finite() and abs(d.adjusted()) < 30 else value
+
+
+def tables(data: bytes, most: int = 20 * 1024 * 1024) -> list[list[list[str]]]:
+    """An Excel workbook's sheets, each as rows of cells; empty when it is none."""
+    parts = _parts(data, r"xl/(sharedStrings|worksheets/sheet\d+)\.xml", most)
+    shared = [_inside(x[x.rfind("<si"):], "t") for x in parts.pop("xl/sharedStrings.xml", "").split("</si>")[:-1]]
+    out = []
+    for name in sorted(parts, key=lambda n: (len(n), n)):
+        rows = []
+        for piece in parts[name].split("</row>")[:-1][:5000]:
+            cells: list[str] = []
+            for c in piece[piece.rfind("<row"):].split("</c>")[:-1]:
+                c = c[c.rfind("<c "):]
+                head = c[:c.find(">")]
+                ref, kind = re.search(r'\br="([A-Z]{1,3})\d', head), re.search(r'\bt="(\w+)"', head)
+                at = _index(ref.group(1)) if ref else len(cells)
+                if at > 200:
+                    continue
+                value = _inside(c + "</c>", "v")
+                how = kind.group(1) if kind else "n"
+                if how == "s":
+                    value = shared[int(value)] if value.isdigit() and int(value) < len(shared) else ""
+                elif how == "inlineStr":
+                    value = _inside(c, "t")
+                elif how == "n":
+                    value = _plain(value)
+                cells += [""] * (at + 1 - len(cells))
+                cells[at] = value
+            rows.append(cells)
+        out.append(rows)
+    return out
+
+
+def word_tables(data: bytes, most: int = 20 * 1024 * 1024) -> list[list[list[str]]]:
+    """A Word document's tables, a paragraph of a cell on each line."""
+    xml = _parts(data, r"word/document\.xml", most).get("word/document.xml", "")
+    out = []
+    for piece in xml.split("</w:tbl>")[:-1]:
+        rows = []
+        for row in piece[piece.rfind("<w:tbl>"):].split("</w:tr>")[:-1]:
+            rows.append(["\n".join(t for p in cell[max(cell.rfind("<w:tc>"), cell.rfind("<w:tc ")):].split("</w:p>")
+                                   if (t := _inside(p, "w:t").strip())) for cell in row.split("</w:tc>")[:-1]])
+        out.append(rows)
+    return out

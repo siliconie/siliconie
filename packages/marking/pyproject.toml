@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconie-marking"
-version = "0.1.3"
+version = "0.1.4"
 description = "Paper exams marked question by question, by hand or by a reader, with anything doubtful reviewed first."
 readme = "README.md"
 license = "Apache-2.0"

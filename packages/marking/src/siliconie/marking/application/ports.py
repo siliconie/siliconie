@@ -36,7 +36,7 @@ class Reader(Contract):
     label: Any = ""
 
     def read(self, ctx: Any, exam: dict[str, Any], file: str) -> dict[str, Any]:
-        """{"exam_number", "exam_number_confidence", "total", "total_confidence",
+        """``exam`` may say how its numbers look ("number_looks"). {"exam_number", "exam_number_confidence", "total", "total_confidence",
         "marks": [{"no", "mark", "confidence"}]}: anything it couldn't read is left out or None."""
         raise NotImplementedError
 
@@ -59,6 +59,22 @@ class Marker(Contract):
         """A marking scheme read from pictures or text: {"instructions", "questions": [{"no", "most", "question",
         "answer", "guidance", "criteria": [{"text", "marks"}]}]}. Nothing it gives is kept until a person saves it."""
         raise NotImplementedError
+
+
+@contract
+class Opener(Contract):
+    """Opens a file a scheme is in, where storage is installed."""
+
+    name = "marking.opener"
+    mode = Mode.ALL
+
+    def open(self, ctx: Any, file: str) -> tuple[str, list[list[list[str]]]]:
+        """Its text, and its tables as rows of cells."""
+        raise NotImplementedError
+
+
+def opener() -> Opener | None:
+    return next(iter(registry.active("marking.opener")), None)
 
 
 @contract

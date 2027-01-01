@@ -9,9 +9,9 @@ from uuid import UUID
 from siliconie.kernel import Context, jobs, new_id
 
 from ..domain import entities as e
-from ..domain import rules, sheet
+from ..domain import matching, rules, scheme, sheet
 from ..domain.errors import Refused, Rejected
-from .ports import as_uuid, counted, destination, marker, now, reader, store
+from .ports import as_uuid, counted, destination, marker, now, opener, reader, store
 
 PURGE = "marking.purge"
 
@@ -55,37 +55,58 @@ def set_exam(ctx: Context, key: Any, given: dict[str, Any]) -> e.Exam:
     return x
 
 
-def add_candidates(ctx: Context, key: Any, people: Any) -> list[e.Candidate]:
+def add_candidates(ctx: Context, key: Any, people: Any, again: bool = False) -> dict[str, int]:
+    """List candidates. With ``again``, a list may be given a second time: whoever is listed stays as they are, and only
+    a name or registration number they don't have yet is filled in. Somebody in the bin comes back."""
     x = exam(ctx, key)
     if not isinstance(people, list) or not people:
         raise Rejected("candidates", "invalid_candidates")
-    have = {c.exam_number for c in store().candidates.of(x.id)}
-    if len(have) + len(people) > e.MOST_CANDIDATES:
-        raise Rejected("candidates", "invalid_candidates")
-    made = []
+    have = {c.exam_number: c for c in store().candidates.of(x.id)}
+    gone = {c.exam_number: c for c in store().candidates.of(x.id, removed=True)}
+    made, filled, left = [], 0, 0
     for p in people:
         if not isinstance(p, dict):
             raise Rejected("candidates", "invalid_candidates")
         number = str(p.get("exam_number") or "").strip()  # the school's own: kept exactly
-        if not number or len(number) > 40 or number in have:
-            raise Rejected("candidates", "candidate_number_taken" if number in have else "invalid_candidates")
-        have.add(number)
-        c = e.Candidate(id=new_id(), exam_id=x.id, exam_number=number,
-                        name=rules.text(p.get("name"), "candidates", 160),
-                        reg_number=rules.text(p.get("reg_number"), "candidates", 40))
-        store().candidates.add(c)
+        if not number or len(number) > 40:
+            raise Rejected("candidates", "invalid_candidates")
+        name = rules.text(p.get("name"), "candidates", 160)
+        reg = rules.text(p.get("reg_number"), "candidates", 40)
+        c = have.get(number)
+        if c is not None:
+            if not again:
+                raise Rejected("candidates", "candidate_number_taken")
+            if (name and not c.name) or (reg and not c.reg_number):
+                c.name, c.reg_number = c.name or name, c.reg_number or reg
+                store().candidates.save(c)
+                filled += 1
+            else:
+                left += 1
+            continue
+        if len(have) >= e.MOST_CANDIDATES:
+            raise Rejected("candidates", "invalid_candidates")
+        c = gone.get(number)
+        if c is not None:
+            c.name, c.reg_number, c.removed_at = name or c.name, reg or c.reg_number, None
+            store().candidates.save(c)
+        else:
+            c = e.Candidate(id=new_id(), exam_id=x.id, exam_number=number, name=name, reg_number=reg)
+            store().candidates.add(c)
+        have[number] = c
         made.append(c)
-    _match_again(ctx, x, {c.exam_number for c in made})
-    ctx.changed("marking.exam", resource=x.id)
-    return made
+    if made:
+        _match_again(ctx, x)
+    if made or filled:
+        ctx.changed("marking.exam", resource=x.id)
+    return {"added": len(made), "filled": filled, "left": left}
 
 
-def _match_again(ctx: Context, x: e.Exam, numbers: set[str]) -> None:
-    """Scripts that waited because nobody had their number: now somebody has."""
+def _match_again(ctx: Context, x: e.Exam) -> None:
+    """Scripts that waited because nobody had their number: now somebody may have."""
     for s in store().scripts.of(x.id):
-        if s.candidate_id is None and s.exam_number in numbers:
+        if s.candidate_id is None and s.exam_number and s.status != e.FINAL:
             s = store().scripts.locked(s.id)
-            _place(s, s.exam_number)
+            _place(x, s, s.exam_number)
             if s.candidate_id is not None:
                 s.review = [r for r in s.review if r["field"] != "exam_number"]
                 _review(ctx, s)
@@ -95,15 +116,13 @@ def _match_again(ctx: Context, x: e.Exam, numbers: set[str]) -> None:
 def change_candidate(ctx: Context, key: Any, candidate: Any, given: dict[str, Any]) -> e.Candidate:
     """Correct a candidate's number, name or registration number. Their script goes with them."""
     x = exam(ctx, key)
-    c = store().candidates.get(as_uuid(candidate, "candidate") or UUID(int=0))
-    if c is None or c.exam_id != x.id:
-        raise Refused("no_such_exam_candidate")
+    c = _listed(x, candidate)
     if "exam_number" in given:
         number = str(given["exam_number"] or "").strip()
         if not number or len(number) > 40:
             raise Rejected("exam_number", "required" if not number else "too_long")
-        other = store().candidates.by_number(x.id, number)
-        if other is not None and other.id != c.id:
+        others = store().candidates.of(x.id) + store().candidates.of(x.id, removed=True)
+        if any(o.exam_number == number and o.id != c.id for o in others):
             raise Rejected("exam_number", "candidate_number_taken")
         c.exam_number = number
     for k, limit in (("name", 160), ("reg_number", 40)):
@@ -115,19 +134,35 @@ def change_candidate(ctx: Context, key: Any, candidate: Any, given: dict[str, An
             s = store().scripts.locked(s.id)
             s.exam_number = c.exam_number
             store().scripts.save(s)
-    _match_again(ctx, x, {c.exam_number})
+    _match_again(ctx, x)
     ctx.changed("marking.exam", resource=x.id)
     return c
 
 
-def remove_candidate(ctx: Context, key: Any, candidate: Any) -> None:
-    x = exam(ctx, key)
+def _listed(x: e.Exam, candidate: Any, *, removed: bool = False) -> e.Candidate:
     c = store().candidates.get(as_uuid(candidate, "candidate") or UUID(int=0))
-    if c is None or c.exam_id != x.id:
+    if c is None or c.exam_id != x.id or (c.removed_at is not None) != removed:
         raise Refused("no_such_exam_candidate")
+    return c
+
+
+def _candidate(ctx: Context, key: Any, *, removed: bool = False) -> tuple[e.Exam, e.Candidate]:
+    c = store().candidates.get(as_uuid(key, "candidate") or UUID(int=0))
+    if c is None:
+        raise Refused("no_such_exam_candidate")
+    x = exam(ctx, c.exam_id)
+    return x, _listed(x, c.id, removed=removed)
+
+
+def remove_candidate(ctx: Context, key: Any, candidate: Any) -> None:
+    """To the bin, unless a script is theirs."""
+    x = exam(ctx, key)
+    c = _listed(x, candidate)
     if any(s.candidate_id == c.id for s in store().scripts.of(x.id)):
         raise Refused("candidate_has_a_script")
-    store().candidates.delete(c.id)
+    c.removed_at = now()
+    store().candidates.save(c)
+    _purge_later(ctx, "candidate", c.id)
     ctx.changed("marking.exam", resource=x.id)
 
 
@@ -146,11 +181,15 @@ def _review(ctx: Context, x: e.Script) -> None:
     x.status = e.PENDING if open_ else e.REVIEWED
 
 
-def _place(x: e.Script, number: str) -> None:
-    x.exam_number = number
-    c = store().candidates.by_number(x.exam_id, number) if number else None
-    taken = c is not None and any(s.candidate_id == c.id and s.id != x.id for s in store().scripts.of(x.exam_id))
-    x.candidate_id = c.id if c is not None and not taken else None
+def _place(x: e.Exam, s: e.Script, number: str, *, typed: bool = False) -> None:
+    """Whose script it is. A number a person typed must be somebody's; one that was read may be a little off. What was
+    read stays on the script, and the results name the candidate's own number."""
+    s.exam_number = number
+    people = store().candidates.of(x.id)
+    c = matching.same(number, people) if typed or s.source == e.HAND else \
+        matching.closest(number, people, x.reg_prefix)
+    taken = c is not None and any(o.candidate_id == c.id and o.id != s.id for o in store().scripts.of(x.id))
+    s.candidate_id = c.id if c is not None and not taken else None
 
 
 def add_script(ctx: Context, key: Any, given: dict[str, Any]) -> e.Script:
@@ -168,7 +207,8 @@ def add_script(ctx: Context, key: Any, given: dict[str, Any]) -> e.Script:
         if not file:
             raise Rejected("file", "required")
         with counted(ctx):
-            read = found.read(ctx, _told(x), file) or {}
+            looks = matching.looks([c.exam_number for c in store().candidates.of(x.id)], x.reg_prefix, x.reg_mask)
+            read = found.read(ctx, {**_told(x), "number_looks": looks}, file) or {}
     by_no = {}
     for m in read.get("marks") or []:
         if isinstance(m, dict) and str(m.get("no") or "") in {q["no"] for q in x.questions}:
@@ -192,7 +232,7 @@ def add_script(ctx: Context, key: Any, given: dict[str, Any]) -> e.Script:
                  exam_number_confidence=rules.confidence(read.get("exam_number_confidence"))
                  if source != e.HAND else None,
                  source=source, file=file, files=files, added_by=ctx.actor.id, created_at=now())
-    _place(s, str(read.get("exam_number") or "").strip()[:40])
+    _place(x, s, str(read.get("exam_number") or "").strip()[:40])
     _review(ctx, s)
     store().scripts.add(s)
     ctx.changed("marking.script", resource=s.id)
@@ -207,7 +247,7 @@ def _pages(given: Any) -> list[str]:
     if not isinstance(given, list):
         raise Rejected("files", "invalid")
     if len(given) > e.MOST_PAGES:
-        raise Rejected("files", "too_many_pages")
+        raise Rejected("files", "too_many_script_pages")
     return [rules.text(f, "files", 80, needed=True) for f in given]
 
 
@@ -336,6 +376,37 @@ def read_scheme(ctx: Context, key: Any, by: str, files: Any, given: str) -> dict
             "found": [q["no"] for q in x.questions if q["no"] in read]}
 
 
+def sort_scheme(ctx: Context, key: Any, file: str, given: str) -> dict[str, Any]:
+    """A marking scheme file, or its text, put under the exam's questions without AI, to look through and save. Nothing
+    is changed, nothing is counted, and nothing is guessed: ``notes`` say what didn't fit."""
+    x = exam(ctx, key)
+    words, tables = str(given or "")[:200_000], []
+    if file:
+        o = opener()
+        if o is None:
+            raise Rejected("file", "scheme_file_not_known")
+        words, tables = o.open(ctx, rules.text(file, "file", 80, needed=True))
+    if not words.strip() and not tables:
+        raise Rejected("file" if file else "text", "required")
+    got, instructions = next((t for rows in tables if (t := scheme.table(rows, x.questions))), None), ""
+    if got is None:
+        read = scheme.headed(words, x.questions)
+        if read is not None:
+            got, instructions = (read[0], read[1]), scheme.general(read[2])
+    found, notes = got or ({}, [])
+    out = []
+    for q in x.questions:
+        new = {k: v for k, v in found.get(q["no"], {}).items() if k != "said" and v}
+        try:
+            out += rules.questions([{**q, **new}])
+        except Rejected:
+            notes.append({"code": "could_not_be_used", "no": q["no"]})
+            out.append(q)
+    return {"instructions": (instructions or x.instructions)[:6000], "questions": out,
+            "found": [q["no"] for q in x.questions if q["no"] in found],
+            "notes": scheme.placed(found, notes, x.questions) if found else [], "text": words[:6000]}
+
+
 def script(ctx: Context, key: Any, *, lock: bool = False, removed: bool = False) -> tuple[e.Exam, e.Script]:
     k = as_uuid(key, "script") or UUID(int=0)
     s = store().scripts.locked(k) if lock else store().scripts.get(k)
@@ -352,7 +423,7 @@ def correct(ctx: Context, key: Any, field: str, value: Any) -> e.Script:
         raise Refused("script_is_final")
     if field == "exam_number":
         number = str(value or "").strip()
-        _place(s, number)
+        _place(x, s, number, typed=True)
         if s.candidate_id is None:
             raise Rejected("value", "no_such_candidate_number")
         settled = number
@@ -409,9 +480,18 @@ def total(s: e.Script) -> Decimal:
     return sum((Decimal(m["mark"]) for m in s.marks if m["mark"] is not None), Decimal("0"))
 
 
+def counts(s: e.Script) -> bool:
+    """A script's marks are results once it is final, or once the examiner approved a mark for every question."""
+    if s.status == e.FINAL:
+        return True
+    settled = {r["field"]: r["reason"] for r in s.review if r.get("value") is not None}
+    return s.status == e.REVIEWED and "approved" in settled.values() and \
+        all(f"question:{m['no']}" in settled for m in s.marks)
+
+
 def results(ctx: Context, key: Any) -> dict[str, Any]:
     x = exam(ctx, key)
-    scripts = [s for s in store().scripts.of(x.id) if s.status == e.FINAL]
+    scripts = [s for s in store().scripts.of(x.id) if counts(s)]
     people = {c.id: c for c in store().candidates.of(x.id)}
     most = sum((Decimal(q["most"]) for q in x.questions), Decimal("0"))
     rows = []
@@ -419,7 +499,7 @@ def results(ctx: Context, key: Any) -> dict[str, Any]:
         c = people.get(s.candidate_id)
         t = total(s)
         rows.append({"exam_number": c.exam_number if c else s.exam_number, "name": c.name if c else "",
-                     "reg_number": c.reg_number if c else "", "total": rules.num(t),
+                     "reg_number": c.reg_number if c else "", "total": rules.num(t), "final": s.status == e.FINAL,
                      "percent": str((t * 100 / most).quantize(Decimal("0.1"))) if most else "0.0",
                      "marks": {m["no"]: m["mark"] for m in s.marks}})
     rows.sort(key=lambda r: r["exam_number"])
@@ -433,9 +513,17 @@ def results(ctx: Context, key: Any) -> dict[str, Any]:
             "waiting_review": sum(1 for s in store().scripts.of(x.id) if s.status == e.PENDING)}
 
 
-def export(ctx: Context, key: Any) -> tuple[str, bytes]:
-    """The final results as an Excel workbook: its name and its bytes."""
+def export(ctx: Context, key: Any, short: bool = False) -> tuple[str, bytes]:
+    """The results as an Excel workbook: its name and its bytes. The short one is a register: who, and their total."""
     x, r = exam(ctx, key), results(ctx, key)
+    name = "".join(c if c.isalnum() or c in " -_" else " " for c in x.title).strip() or "Results"
+    name = f"{' '.join(name.split())}.xlsx"
+    if short:
+        reg = any(row["reg_number"] for row in r["rows"])
+        return name, sheet.workbook(x.title, [
+            [*(["Reg No"] if reg else []), "Full Name", "Exam No", "Total"],
+            *[[*([row["reg_number"]] if reg else []), row["name"], row["exam_number"], Decimal(row["total"])]
+              for row in r["rows"]]])
     nos = [q["no"] for q in x.questions]
     rows: list[list[Any]] = [["Examination number", "Registration number", "Candidate name",
                               *[f"Q{no}" for no in nos], f"Total (out of {r['out_of']})", "Percent"]]
@@ -444,8 +532,7 @@ def export(ctx: Context, key: Any) -> tuple[str, bytes]:
         rows.append([row["exam_number"], row["reg_number"], row["name"],
                      *[Decimal(m) if m is not None else None for m in marks], Decimal(row["total"]),
                      Decimal(row["percent"])])
-    name = "".join(c if c.isalnum() or c in " -_" else " " for c in x.title).strip() or "Results"
-    return f"{' '.join(name.split())}.xlsx", sheet.workbook(x.title, rows)
+    return name, sheet.workbook(x.title, rows)
 
 
 def remove(ctx: Context, kind: str, key: Any) -> None:
@@ -455,14 +542,21 @@ def remove(ctx: Context, kind: str, key: Any) -> None:
         x.removed_at = now()
         store().exams.save(x)
         ident = x.id
+    elif kind == "candidate":
+        x, c = _candidate(ctx, key)
+        return remove_candidate(ctx, x.id, c.id)
     else:
         x, s = script(ctx, key, lock=True)
         s.removed_at = now()
         store().scripts.save(s)
         ident = s.id
+    _purge_later(ctx, kind, ident)
+    ctx.changed(f"marking.{kind}", resource=ident)
+
+
+def _purge_later(ctx: Context, kind: str, ident: UUID) -> None:
     jobs.schedule(PURGE, {"kind": kind, "id": str(ident)}, container=ctx.container.id,
                   at=now() + timedelta(days=e.TRASH_DAYS), key=f"{PURGE}:{ident}")
-    ctx.changed(f"marking.{kind}", resource=ident)
 
 
 def restore(ctx: Context, kind: str, key: Any) -> None:
@@ -471,6 +565,15 @@ def restore(ctx: Context, kind: str, key: Any) -> None:
         x.removed_at = None
         store().exams.save(x)
         ident = x.id
+    elif kind == "candidate":
+        x, c = _candidate(ctx, key, removed=True)
+        if len(store().candidates.of(x.id)) >= e.MOST_CANDIDATES:
+            raise Rejected("candidates", "invalid_candidates")
+        c.removed_at = None
+        store().candidates.save(c)
+        _match_again(ctx, x)
+        ctx.changed("marking.exam", resource=x.id)
+        return
     else:
         x, s = script(ctx, key, lock=True, removed=True)
         s.removed_at = None
@@ -481,7 +584,8 @@ def restore(ctx: Context, kind: str, key: Any) -> None:
 
 def forget(ctx: Context, kind: str, key: Any) -> None:
     """Take something out of the bin for good, now."""
-    found = exam(ctx, key, removed=True) if kind == "exam" else script(ctx, key, removed=True)[1]
+    found = exam(ctx, key, removed=True) if kind == "exam" else \
+        _candidate(ctx, key, removed=True)[1] if kind == "candidate" else script(ctx, key, removed=True)[1]
     _erase(kind, found.id)
     ctx.changed(f"marking.{kind}", resource=found.id)
 
@@ -490,9 +594,11 @@ def _erase(kind: str, key: UUID) -> None:
     if kind == "exam":
         for s in store().scripts.of(key) + store().scripts.of(key, removed=True):
             store().scripts.delete(s.id)
-        for c in store().candidates.of(key):
+        for c in store().candidates.of(key) + store().candidates.of(key, removed=True):
             store().candidates.delete(c.id)
         store().exams.delete(key)
+    elif kind == "candidate":
+        store().candidates.delete(key)
     else:
         store().scripts.delete(key)
 
@@ -504,7 +610,7 @@ def purge(kind: str, key: UUID) -> str:
             return "kept"
         _erase(kind, x.id)
         return "purged"
-    s = store().scripts.get(key)
+    s = store().candidates.get(key) if kind == "candidate" else store().scripts.get(key)
     if s is None or s.removed_at is None or now() - s.removed_at < timedelta(days=e.TRASH_DAYS):
         return "kept"
     _erase(kind, s.id)

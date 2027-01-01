@@ -44,6 +44,7 @@ class Candidate:
     exam_number: str  # the school's own, never reformatted
     name: str = ""
     reg_number: str = ""
+    removed_at: datetime | None = None
 
 
 @dataclass

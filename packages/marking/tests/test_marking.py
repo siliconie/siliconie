@@ -47,6 +47,85 @@ class Marking(MarkingTestCase):
     def do(self, op, data, by=None):
         return self.call(f"marking.{op}", data, by or self.teacher, self.school)
 
+    def test_a_list_given_again_fills_in_what_was_missing(self):
+        again = self.do("candidate.add", {"exam": self.exam["id"], "again": True, "candidates": [
+            {"exam_number": "S0102/0007", "name": "Somebody else", "reg_number": "R-7"},
+            {"exam_number": "S0102/0008", "name": "Baraka"}, {"exam_number": "S0102/0009", "name": "Zawadi"}]})
+        self.assertEqual(again, {"added": 1, "filled": 1, "left": 1})
+        people = {c["exam_number"]: c for c in self.do("exam.show", {"id": self.exam["id"]})["candidates"]}
+        self.assertEqual((people["S0102/0007"]["name"], people["S0102/0007"]["reg_number"]), ("Neema", "R-7"))
+        with self.assertRaises(Invalid):  # without asking for it, a number is listed once
+            self.do("candidate.add", {"exam": self.exam["id"], "candidates": [{"exam_number": "S0102/0009"}]})
+
+    def test_a_candidate_in_the_bin(self):
+        show = lambda: [c["exam_number"] for c in self.do("exam.show", {"id": self.exam["id"]})["candidates"]]  # noqa: E731
+        one = self.do("exam.show", {"id": self.exam["id"]})["candidates"][1]
+        self.do("candidate.remove", {"exam": self.exam["id"], "candidate": one["id"]})
+        self.assertEqual(show(), ["S0102/0007"])
+        gone = self.do("candidate.removed", {"id": self.exam["id"]})["items"]
+        self.assertEqual([c["exam_number"] for c in gone], ["S0102/0008"])
+        with self.assertRaises(NotFound):
+            self.do("restore", {"kind": "candidate", "id": one["id"]}, by=self.other_teacher)
+        self.do("restore", {"kind": "candidate", "id": one["id"]})
+        self.assertEqual(show(), ["S0102/0007", "S0102/0008"])
+        self.do("remove", {"kind": "candidate", "id": one["id"]})
+        self.do("candidate.add", {"exam": self.exam["id"], "candidates": [{"exam_number": "S0102/0008"}]})
+        back = self.do("exam.show", {"id": self.exam["id"]})["candidates"][1]
+        self.assertEqual((back["id"], back["name"]), (one["id"], "Baraka"))  # the same person, not a second one
+        self.do("remove", {"kind": "candidate", "id": one["id"]})
+        self.do("forget", {"kind": "candidate", "id": one["id"]})
+        self.assertEqual(self.do("candidate.removed", {"id": self.exam["id"]})["items"], [])
+
+    def test_a_handwritten_number_finds_its_candidate(self):
+        seen = {}
+
+        class Close(FakeReader):
+            def read(self, ctx, exam, file):
+                seen.update(exam)
+                return {**super().read(ctx, exam, file), "exam_number": "SO1O2/0008", "total": None}
+
+        with registry.use("marking.reader", Close()):
+            s = self.do("script.add", {"exam": self.exam["id"], "reader": "fake.ocr", "file": "scan-1"})
+            self.assertEqual(s["exam_number"], "SO1O2/0008")  # what was read stays
+            baraka = self.do("exam.show", {"id": self.exam["id"]})["candidates"][1]
+            self.assertEqual(s["candidate"], baraka["id"])
+            self.assertIn('"S0102/"', seen["number_looks"])
+            again = self.do("script.add", {"exam": self.exam["id"], "reader": "fake.ocr", "file": "scan-2"})
+        self.assertIsNone(again["candidate"])  # Baraka has a script already
+        with self.assertRaises(Invalid):  # typed by a person, it must be somebody's own
+            self.do("script.correct", {"id": again["id"], "field": "exam_number", "value": "SO1O2/0007"})
+        hand = self.do("script.add", {"exam": self.exam["id"], "exam_number": "SO1O2/0007", "marks": []})
+        self.assertIsNone(hand["candidate"])
+
+    def test_a_scheme_sorted_without_ai(self):
+        got = self.do("scheme.sort", {"exam": self.exam["id"], "text": "Biology marking scheme\nIgnore spelling\n"
+                      "Question 1\nAnswer: Cells\n- Names cells (4)\nQuestion 2 (b)\nAnswer: Water"})
+        self.assertEqual((got["found"], got["instructions"]), (["1", "2(b)"], "Ignore spelling"))
+        self.assertEqual(got["questions"][0]["criteria"], [{"text": "Names cells", "marks": "4", "keywords": []}])
+        self.assertEqual(got["notes"], [{"code": "not_in_the_file", "no": "3"}])
+        self.do("exam.set", {"id": self.exam["id"], "questions": got["questions"]})
+        none = self.do("scheme.sort", {"exam": self.exam["id"], "text": "Be fair."})
+        self.assertEqual((none["found"], none["notes"], none["text"]), ([], [], "Be fair."))
+        self.assertEqual(none["questions"][0]["answer"], "Cells")  # the exam's own stay
+
+    def test_the_short_register_counts_approved_scripts(self):
+        from base64 import b64decode
+
+        from siliconie.marking.domain.sheet import tables
+
+        s = self.do("script.add", {"exam": self.exam["id"], "exam_number": "S0102/0007", "marks": [
+            {"no": "1", "mark": 1}, {"no": "2(b)", "mark": 1}, {"no": "3", "mark": 1}]})
+        rows = lambda: tables(b64decode(self.do("results.export", {"id": self.exam["id"], "short": True})["content"]))[0]  # noqa: E731
+        self.assertEqual(rows(), [["Full Name", "Exam No", "Total"]])  # reviewed, but neither final nor approved
+        self.do("script.draft", {"id": s["id"], "marks": [{"no": "1", "mark": "7.5"}]})
+        self.do("script.decide", {"id": s["id"], "approve": True})
+        self.assertEqual(rows()[1:], [["Neema", "S0102/0007", "9.5"]])
+        self.assertFalse(self.do("results", {"id": self.exam["id"]})["rows"][0]["final"])
+        self.do("candidate.add", {"exam": self.exam["id"], "again": True, "candidates": [
+            {"exam_number": "S0102/0007", "reg_number": "2100533350001"}]})
+        self.assertEqual(rows()[:2], [["Reg No", "Full Name", "Exam No", "Total"],
+                                      ["2100533350001", "Neema", "S0102/0007", "9.5"]])
+
     def test_a_read_script_is_reviewed_then_final(self):
         with registry.use("marking.reader", FakeReader()):
             self.assertEqual([x["key"] for x in self.do("readers", {})["items"]], ["fake.ocr"])
@@ -252,6 +331,7 @@ class ReadByAI(MarkingTestCase):
         self.assertEqual((s["source"], s["status"]), ("ai.read", "pending"))
         self.assertEqual([m["mark"] for m in s["marks"]], ["8", "11"])
         self.assertEqual([r["reason"] for r in s["review"]], ["low_confidence"])  # 2(b) at 60%
+        self.assertIn('start with "S0102/"', str(vars(asked) if hasattr(asked, "__dict__") else asked))
         self.eyes.reply = "I can't make this out."
         s = self.add()
         self.assertTrue(all(m["mark"] is None for m in s["marks"]))

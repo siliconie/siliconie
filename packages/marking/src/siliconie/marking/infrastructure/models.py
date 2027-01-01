@@ -28,6 +28,7 @@ class Candidate(models.Model):
     exam_number = models.CharField(max_length=40)
     name = models.CharField(max_length=160, blank=True, default="")
     reg_number = models.CharField(max_length=40, blank=True, default="")
+    removed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "marking_candidate"

@@ -52,16 +52,14 @@ class Candidates:
     def get(self, key: UUID) -> e.Candidate | None:
         return _to(e.Candidate, m.Candidate.objects.filter(id=key).first())
 
-    def of(self, exam: UUID) -> list[e.Candidate]:
-        return [_to(e.Candidate, x) for x in m.Candidate.objects.filter(exam_id=exam).order_by("exam_number")]
+    def of(self, exam: UUID, *, removed: bool = False) -> list[e.Candidate]:
+        rows = m.Candidate.objects.filter(exam_id=exam, removed_at__isnull=not removed)
+        return [_to(e.Candidate, x) for x in rows.order_by("exam_number")]
 
     def save(self, item: e.Candidate) -> None:
         values = _values(item)
         values.pop("id")
         m.Candidate.objects.filter(id=item.id).update(**values)
-
-    def by_number(self, exam: UUID, number: str) -> e.Candidate | None:
-        return _to(e.Candidate, m.Candidate.objects.filter(exam_id=exam, exam_number=number).first())
 
     def delete(self, key: UUID) -> None:
         m.Candidate.objects.filter(id=key).delete()
