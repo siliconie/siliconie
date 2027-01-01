@@ -12,6 +12,9 @@ class Exam(models.Model):
     class_label = models.CharField(max_length=120, blank=True, default="")
     held_on = models.DateField(null=True, blank=True)
     questions = models.JSONField(default=list, blank=True)
+    instructions = models.TextField(blank=True, default="")
+    reg_prefix = models.CharField(max_length=32, blank=True, default="")
+    reg_mask = models.CharField(max_length=64, blank=True, default="")
     created_at = models.DateTimeField(null=True)
     removed_at = models.DateTimeField(null=True, blank=True)
 
@@ -45,6 +48,8 @@ class Script(models.Model):
     status = models.CharField(max_length=10, default="pending")
     source = models.CharField(max_length=60, default="hand")
     file = models.CharField(max_length=80, blank=True, default="")
+    files = models.JSONField(default=list, blank=True)
+    proposal = models.JSONField(default=dict, blank=True)
     added_by = models.UUIDField(null=True, blank=True)
     created_at = models.DateTimeField(null=True)
     removed_at = models.DateTimeField(null=True, blank=True)

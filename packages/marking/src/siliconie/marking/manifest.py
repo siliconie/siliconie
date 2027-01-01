@@ -4,7 +4,7 @@ from django.utils.translation import gettext_lazy as _
 from siliconie.kernel import CONTAINER, Integration, Manifest, Number, Role, Settings
 
 from . import __version__
-from .application.ports import Destination, Reader, Store
+from .application.ports import Allowance, Destination, Marker, Reader, Store
 from .infrastructure.store import DjangoStore
 from .interface import jobs, manage
 from .messages import FIELD_MESSAGES, MESSAGES
@@ -29,7 +29,7 @@ manifest = Manifest(
     settings=settings,
     commands=[*manage.OPERATIONS, *jobs.OPERATIONS],
     permissions=[*manage.PERMISSIONS, *jobs.INTERNAL],
-    contracts=[Store, Reader, Destination],
+    contracts=[Store, Reader, Marker, Allowance, Destination],
     plugins=[DjangoStore],
     roles=[
         Role("owner", "manage", manage.PERMISSIONS, label="Owner"),

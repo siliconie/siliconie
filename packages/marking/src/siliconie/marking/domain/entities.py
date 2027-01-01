@@ -15,6 +15,7 @@ HAND = "hand"
 LOW_CONFIDENCE, INVALID = "low_confidence", "invalid"
 MOST_QUESTIONS = 100
 MOST_CANDIDATES = 2000
+MOST_PAGES = 20  # of one script
 TRASH_DAYS = 7
 
 
@@ -27,7 +28,11 @@ class Exam:
     subject: str = ""
     class_label: str = ""
     held_on: date | None = None
-    questions: list[dict] = field(default_factory=list)  # [{"no", "most", "criteria", "answer", "guidance"}]
+    questions: list[dict] = field(default_factory=list)  # [{"no", "most", "question", "criteria", "answer",
+    #                                                       "guidance"}]
+    instructions: str = ""  # how the whole exam is marked
+    reg_prefix: str = ""  # how this exam's registration numbers begin and look, for the app to help typing them
+    reg_mask: str = ""
     created_at: datetime | None = None
     removed_at: datetime | None = None
 
@@ -56,6 +61,9 @@ class Script:
     status: str = PENDING
     source: str = HAND
     file: str = ""  # the scan, kept by storage
+    files: list[str] = field(default_factory=list)  # its pages in order, when there are several
+    proposal: dict = field(default_factory=dict)  # marks a marker proposes, until a person approves or drops them:
+    #                                {"by", "at", "marks": [{"no", "mark", "answer", "why", "confidence"}]}
     added_by: UUID | None = None
     created_at: datetime | None = None
     removed_at: datetime | None = None

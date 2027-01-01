@@ -55,6 +55,11 @@ class Candidates:
     def of(self, exam: UUID) -> list[e.Candidate]:
         return [_to(e.Candidate, x) for x in m.Candidate.objects.filter(exam_id=exam).order_by("exam_number")]
 
+    def save(self, item: e.Candidate) -> None:
+        values = _values(item)
+        values.pop("id")
+        m.Candidate.objects.filter(id=item.id).update(**values)
+
     def by_number(self, exam: UUID, number: str) -> e.Candidate | None:
         return _to(e.Candidate, m.Candidate.objects.filter(exam_id=exam, exam_number=number).first())
 

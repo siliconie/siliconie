@@ -42,6 +42,58 @@ class Reader(Contract):
 
 
 @contract
+class Marker(Contract):
+    """Marks written answers against the exam's questions, plugged in by a package that can (an AI vision model). It
+    only proposes: no mark counts until a person approves it."""
+
+    name = "marking.marker"
+    mode = Mode.ALL
+    key: str = ""
+    label: Any = ""
+
+    def mark(self, ctx: Any, exam: dict[str, Any], files: list[str]) -> list[dict[str, Any]]:
+        """[{"no", "mark", "answer", "why", "confidence"}] from a script's pages, in order."""
+        raise NotImplementedError
+
+    def scheme(self, ctx: Any, questions: list[dict[str, Any]], files: list[str], text: str) -> dict[str, Any]:
+        """A marking scheme read from pictures or text: {"instructions", "questions": [{"no", "most", "question",
+        "answer", "guidance", "criteria": [{"text", "marks"}]}]}. Nothing it gives is kept until a person saves it."""
+        raise NotImplementedError
+
+
+@contract
+class Allowance(Contract):
+    """Counts scripts read or marked by a reader, plugged in by whoever sells them (such as a plan's limit)."""
+
+    name = "marking.allowance"
+    mode = Mode.ALL
+
+    def check(self, ctx: Any) -> None:
+        """Before paying for a reading: raise the kernel's Conflict when there is none left."""
+
+    def take(self, ctx: Any) -> None:
+        """One was read: count it, in the same transaction."""
+
+
+def marker(key: str) -> Marker | None:
+    return next((x for x in registry.active("marking.marker") if x.key == key), None)
+
+
+def markers() -> list[Marker]:
+    return list(registry.active("marking.marker"))
+
+
+@contextmanager
+def counted(ctx: Any) -> Iterator[None]:
+    """One reading, counted only when it worked."""
+    for x in registry.active("marking.allowance"):
+        x.check(ctx)
+    yield
+    for x in registry.active("marking.allowance"):
+        x.take(ctx)
+
+
+@contract
 class Destination(Contract):
     """Where final marks can be sent, plugged in by the package that keeps marks (gradebook: an assessment)."""
 

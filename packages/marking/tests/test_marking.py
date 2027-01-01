@@ -255,3 +255,144 @@ class ReadByAI(MarkingTestCase):
         self.eyes.reply = "I can't make this out."
         s = self.add()
         self.assertTrue(all(m["mark"] is None for m in s["marks"]))
+
+
+class MarkedByAI(ReadByAI):
+    test_ai_reads_the_scan_and_doubts_go_to_review = None  # the parent's, before anybody agreed
+
+    def setUp(self):
+        super().setUp()
+        self.call("ai.consent.give", {}, self.head, self.school)
+
+    def do(self, operation, **data):
+        return self.call(operation, data, self.head, self.school)
+
+    def script(self, pages=1):
+        return self.do("marking.script.add", exam=self.exam["id"], exam_number="S0102/0007",
+                       files=[str(self.scan)] * pages)
+
+    def says(self, *rows):
+        self.eyes.reply = _json.dumps({"marks": [
+            {"no": no, "mark": mark, "found": found, "answer": "x", "why": "as the scheme", "confidence": 90}
+            for no, mark, found in rows]})
+
+    def test_proposed_marks_count_only_once_approved(self):
+        s = self.script()
+        self.says(("1", 7, True), ("2(b)", 40, True))  # 40 is above the most: left for the person
+        s = self.do("marking.script.mark", id=s["id"], marker="ai.mark")
+        self.assertEqual([p["mark"] for p in s["proposal"]["marks"]], ["7", None])
+        self.assertTrue(all(m["mark"] is None for m in s["marks"]))
+        for marks in ({}, {"2(b)": "16"}, {"9": "1"}):
+            with self.assertRaises(Invalid):
+                self.do("marking.script.decide", id=s["id"], approve=True, marks=marks)
+        s = self.do("marking.script.decide", id=s["id"], approve=True, marks={"2(b)": "12.5"})
+        self.assertEqual([(m["mark"], m["source"]) for m in s["marks"]], [("7", "ai.mark"), ("12.5", "hand")])
+        self.assertEqual((s["status"], s["proposal"], s["total"]), ("reviewed", None, "19.5"))
+        with self.assertRaises(Conflict):
+            self.do("marking.script.decide", id=s["id"], approve=False)
+        self.assertEqual(self.do("marking.exam.finalise", id=self.exam["id"]), {"final": 1, "waiting": 0})
+        with self.assertRaises(Conflict):
+            self.do("marking.script.mark", id=s["id"], marker="ai.mark")
+
+    def test_dropped_marks_change_nothing_and_many_pages_go_in_groups(self):
+        s = self.script(pages=6)
+        self.says(("1", 7, True), ("2(b)", 3, False))
+        asked = len(self.eyes.asked)
+        s = self.do("marking.script.mark", id=s["id"], marker="ai.mark")
+        self.assertEqual([len(a.images) for a in self.eyes.asked[asked:]], [5, 1])
+        one, two = s["proposal"]["marks"]
+        self.assertEqual((one["mark"], one["confidence"]), ("7", 0.0))  # seen in both groups: not sure
+        self.assertEqual(two["mark"], "0")  # no answer on any page
+        s = self.do("marking.script.decide", id=s["id"], approve=False)
+        self.assertIsNone(s["proposal"])
+        self.assertTrue(all(m["mark"] is None for m in s["marks"]))
+        with self.assertRaises(Invalid):
+            self.do("marking.script.pages", id=s["id"], files=[str(self.scan)] * 21)
+
+    def test_a_scheme_is_read_but_not_saved(self):
+        self.eyes.reply = _json.dumps({"instructions": "Ignore spelling", "questions": [
+            {"no": "1", "most": 99, "answer": "Water", "criteria": [{"text": "names it", "marks": 2}]},
+            {"no": "7", "answer": "no such question"}]})
+        got = self.do("marking.scheme.read", exam=self.exam["id"], marker="ai.mark", text="1. Water (2)")
+        self.assertEqual((got["found"], got["instructions"]), (["1"], "Ignore spelling"))
+        self.assertEqual([(q["most"], q["answer"]) for q in got["questions"]], [("10", "Water"), ("15", "")])
+        self.assertEqual(self.do("marking.exam.show", id=self.exam["id"])["questions"][0]["answer"], "")
+        self.do("marking.exam.set", id=self.exam["id"], questions=got["questions"], instructions=got["instructions"])
+        self.eyes.reply = "nothing"
+        with self.assertRaises(Conflict) as no:
+            self.do("marking.scheme.read", exam=self.exam["id"], marker="ai.mark", text="?")
+        self.assertEqual(no.exception.code, "scheme_not_readable")
+
+    def test_an_allowance_counts_only_what_worked(self):
+        from siliconie.marking.application.ports import Allowance
+
+        @_plugin("two")
+        class Two(Allowance):
+            left = 1
+
+            def check(self, ctx):
+                if not self.left:
+                    raise Conflict(code="none_left")
+
+            def take(self, ctx):
+                self.left -= 1
+
+        two = Two()
+        s = self.script()  # typed by hand: not counted
+        with _registry.use("marking.allowance", two):
+            self.eyes.reply = "I can't"
+            with self.assertRaises(Conflict):
+                self.do("marking.script.mark", id=s["id"], marker="ai.mark")
+            self.assertEqual(two.left, 1)
+            self.says(("1", 7, True), ("2(b)", 3, True))
+            self.do("marking.script.mark", id=s["id"], marker="ai.mark")
+            with self.assertRaises(Conflict) as no:
+                self.do("marking.script.mark", id=s["id"], marker="ai.mark")
+            self.assertEqual(no.exception.code, "none_left")
+
+    def test_a_corrected_candidate_takes_their_script(self):
+        s = self.do("marking.script.add", exam=self.exam["id"], exam_number="S0102/0099",
+                    marks=[{"no": "1", "mark": 5}, {"no": "2(b)", "mark": 6}])
+        self.assertEqual(s["status"], "pending")
+        who = self.do("marking.exam.show", id=self.exam["id"])["candidates"][0]["id"]
+        self.do("marking.candidate.update", exam=self.exam["id"], candidate=who, exam_number="S0102/0099", name="Neema J")
+        s = self.do("marking.script.show", id=s["id"])
+        self.assertEqual((s["status"], s["candidate"]), ("reviewed", who))
+        self.do("marking.candidate.update", exam=self.exam["id"], candidate=who, exam_number="S0102/0098")
+        self.assertEqual(self.do("marking.script.show", id=s["id"])["exam_number"], "S0102/0098")
+        self.do("marking.candidate.add", exam=self.exam["id"], candidates=[{"exam_number": "A1"}])
+        with self.assertRaises(Invalid):
+            self.do("marking.candidate.update", exam=self.exam["id"], candidate=who, exam_number="A1")
+
+    def test_results_come_as_an_excel_file(self):
+        import base64
+        import zipfile
+        from xml.etree import ElementTree
+
+        who = self.do("marking.exam.show", id=self.exam["id"])["candidates"][0]["id"]
+        self.do("marking.candidate.update", exam=self.exam["id"], candidate=who, name="=A1 & <b>")
+        self.do("marking.script.add", exam=self.exam["id"], exam_number="S0102/0007",
+                marks=[{"no": "1", "mark": 5}, {"no": "2(b)", "mark": "6.5"}])
+        self.do("marking.exam.finalise", id=self.exam["id"])
+        got = self.do("marking.results.export", id=self.exam["id"])
+        self.assertEqual(got["name"], "Chemistry.xlsx")
+        with zipfile.ZipFile(_io.BytesIO(base64.b64decode(got["content"]))) as z:
+            for part in z.namelist():
+                ElementTree.fromstring(z.read(part))
+            ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+            row = ElementTree.fromstring(z.read("xl/worksheets/sheet1.xml")).findall(".//m:row", ns)[1]
+        self.assertEqual(["".join(c.itertext()) for c in row], ["S0102/0007", "=A1 & <b>", "5", "6.5", "11.5", "46.0"])
+        self.assertEqual(row[1].get("t"), "inlineStr")
+
+    def test_a_word_documents_text(self):
+        import zipfile
+
+        from siliconie.marking.domain.sheet import word_text
+
+        out = _io.BytesIO()
+        with zipfile.ZipFile(out, "w") as z:
+            z.writestr("word/document.xml", '<w:document><w:p><w:r><w:t>1. Water</w:t></w:r><w:r><w:t xml:space='
+                       '"preserve"> &amp; air</w:t></w:r></w:p><w:p></w:p><w:p><w:r><w:t>2. Salt</w:t></w:r></w:p>'
+                       '</w:document>')
+        self.assertEqual(word_text(out.getvalue()), "1. Water & air\n2. Salt")
+        self.assertEqual(word_text(b"no"), "")

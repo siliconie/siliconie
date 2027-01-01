@@ -9,9 +9,9 @@ from uuid import UUID
 from siliconie.kernel import Context, jobs, new_id
 
 from ..domain import entities as e
-from ..domain import rules
+from ..domain import rules, sheet
 from ..domain.errors import Refused, Rejected
-from .ports import as_uuid, destination, now, reader, store
+from .ports import as_uuid, counted, destination, marker, now, reader, store
 
 PURGE = "marking.purge"
 
@@ -33,9 +33,11 @@ def set_exam(ctx: Context, key: Any, given: dict[str, Any]) -> e.Exam:
         x, new = exam(ctx, key), False
     if new or "title" in given:
         x.title = rules.text(given.get("title"), "title", 160, needed=True)
-    for k, limit in (("subject", 120), ("class_label", 120)):
+    for k, limit in (("subject", 120), ("class_label", 120), ("reg_prefix", 32), ("reg_mask", 64)):
         if k in given:
             setattr(x, k, rules.text(given[k], k, limit))
+    if "instructions" in given:
+        x.instructions = str(given["instructions"] or "")[:6000]
     if "held_on" in given:
         from datetime import date
 
@@ -73,8 +75,49 @@ def add_candidates(ctx: Context, key: Any, people: Any) -> list[e.Candidate]:
                         reg_number=rules.text(p.get("reg_number"), "candidates", 40))
         store().candidates.add(c)
         made.append(c)
+    _match_again(ctx, x, {c.exam_number for c in made})
     ctx.changed("marking.exam", resource=x.id)
     return made
+
+
+def _match_again(ctx: Context, x: e.Exam, numbers: set[str]) -> None:
+    """Scripts that waited because nobody had their number: now somebody has."""
+    for s in store().scripts.of(x.id):
+        if s.candidate_id is None and s.exam_number in numbers:
+            s = store().scripts.locked(s.id)
+            _place(s, s.exam_number)
+            if s.candidate_id is not None:
+                s.review = [r for r in s.review if r["field"] != "exam_number"]
+                _review(ctx, s)
+                store().scripts.save(s)
+
+
+def change_candidate(ctx: Context, key: Any, candidate: Any, given: dict[str, Any]) -> e.Candidate:
+    """Correct a candidate's number, name or registration number. Their script goes with them."""
+    x = exam(ctx, key)
+    c = store().candidates.get(as_uuid(candidate, "candidate") or UUID(int=0))
+    if c is None or c.exam_id != x.id:
+        raise Refused("no_such_exam_candidate")
+    if "exam_number" in given:
+        number = str(given["exam_number"] or "").strip()
+        if not number or len(number) > 40:
+            raise Rejected("exam_number", "required" if not number else "too_long")
+        other = store().candidates.by_number(x.id, number)
+        if other is not None and other.id != c.id:
+            raise Rejected("exam_number", "candidate_number_taken")
+        c.exam_number = number
+    for k, limit in (("name", 160), ("reg_number", 40)):
+        if k in given:
+            setattr(c, k, rules.text(given[k], k, limit))
+    store().candidates.save(c)
+    for s in store().scripts.of(x.id):
+        if s.candidate_id == c.id and s.exam_number != c.exam_number:
+            s = store().scripts.locked(s.id)
+            s.exam_number = c.exam_number
+            store().scripts.save(s)
+    _match_again(ctx, x, {c.exam_number})
+    ctx.changed("marking.exam", resource=x.id)
+    return c
 
 
 def remove_candidate(ctx: Context, key: Any, candidate: Any) -> None:
@@ -112,7 +155,8 @@ def _place(x: e.Script, number: str) -> None:
 
 def add_script(ctx: Context, key: Any, given: dict[str, Any]) -> e.Script:
     x = exam(ctx, key)
-    file = rules.text(given.get("file"), "file", 80)
+    files = _pages(given.get("files") or ([given["file"]] if given.get("file") else []))
+    file = files[0] if files else ""
     source = rules.text(given.get("reader"), "reader", 60) or e.HAND
     if source == e.HAND:
         read = {"exam_number": given.get("exam_number"), "marks": given.get("marks") or [],
@@ -123,7 +167,8 @@ def add_script(ctx: Context, key: Any, given: dict[str, Any]) -> e.Script:
             raise Rejected("reader", "no_such_reader")
         if not file:
             raise Rejected("file", "required")
-        read = found.read(ctx, {"id": str(x.id), "title": x.title, "questions": x.questions}, file) or {}
+        with counted(ctx):
+            read = found.read(ctx, _told(x), file) or {}
     by_no = {}
     for m in read.get("marks") or []:
         if isinstance(m, dict) and str(m.get("no") or "") in {q["no"] for q in x.questions}:
@@ -146,12 +191,116 @@ def add_script(ctx: Context, key: Any, given: dict[str, Any]) -> e.Script:
                  total_confidence=rules.confidence(read.get("total_confidence")) if source != e.HAND else None,
                  exam_number_confidence=rules.confidence(read.get("exam_number_confidence"))
                  if source != e.HAND else None,
-                 source=source, file=file, added_by=ctx.actor.id, created_at=now())
+                 source=source, file=file, files=files, added_by=ctx.actor.id, created_at=now())
     _place(s, str(read.get("exam_number") or "").strip()[:40])
     _review(ctx, s)
     store().scripts.add(s)
     ctx.changed("marking.script", resource=s.id)
     return s
+
+
+def _told(x: e.Exam) -> dict[str, Any]:
+    return {"id": str(x.id), "title": x.title, "questions": x.questions, "instructions": x.instructions}
+
+
+def _pages(given: Any) -> list[str]:
+    if not isinstance(given, list):
+        raise Rejected("files", "invalid")
+    if len(given) > e.MOST_PAGES:
+        raise Rejected("files", "too_many_pages")
+    return [rules.text(f, "files", 80, needed=True) for f in given]
+
+
+def set_pages(ctx: Context, key: Any, files: Any) -> e.Script:
+    """A script's pages, in order: all of them, in place of what it had."""
+    _x, s = script(ctx, key, lock=True)
+    if s.status == e.FINAL:
+        raise Refused("script_is_final")
+    s.files = _pages(files)
+    s.file = s.files[0] if s.files else ""
+    store().scripts.save(s)
+    ctx.changed("marking.script", resource=s.id)
+    return s
+
+
+def propose(ctx: Context, key: Any, by: str) -> e.Script:
+    """Have a marker mark the written answers. Its marks are kept beside the script's own until a person decides."""
+    x, s = script(ctx, key)
+    if s.status == e.FINAL:
+        raise Refused("script_is_final")
+    if s.candidate_id is None:
+        raise Refused("script_has_no_candidate")
+    if not s.files:
+        raise Refused("script_has_no_pages")
+    found = marker(by)
+    if found is None:
+        raise Rejected("marker", "no_such_marker")
+    with counted(ctx):
+        marks = rules.proposed(x.questions, found.mark(ctx, _told(x), s.files))
+        x, s = script(ctx, key, lock=True)  # it took a while: what people did meanwhile stays
+        if s.status == e.FINAL:
+            raise Refused("script_is_final")
+        s.proposal = {"by": by, "at": now().isoformat(), "marks": marks}
+        store().scripts.save(s)
+    ctx.changed("marking.script", resource=s.id)
+    return s
+
+
+def decide(ctx: Context, key: Any, approve: bool, marks: Any) -> e.Script:
+    """Approve the proposed marks, with the person's own where they differ, or drop them."""
+    _x, s = script(ctx, key, lock=True)
+    if s.status == e.FINAL:
+        raise Refused("script_is_final")
+    if not s.proposal:
+        raise Refused("nothing_proposed")
+    if approve:
+        own = {str(k): v for k, v in (marks or {}).items()}
+        if set(own) - {p["no"] for p in s.proposal["marks"]}:
+            raise Rejected("marks", "no_such_exam_question")
+        at, settled = now().isoformat(), []
+        for p in s.proposal["marks"]:
+            value = own.get(p["no"], p["mark"])
+            if value in (None, ""):
+                raise Rejected("marks", "mark_every_question")
+            mark = rules.amount(value, "marks")
+            if mark > Decimal(p["most"]):
+                raise Rejected("marks", "more_than_the_question")
+            m = next(m for m in s.marks if m["no"] == p["no"])
+            as_proposed = p["mark"] is not None and mark == Decimal(p["mark"])
+            m.update(mark=rules.num(mark), confidence=None, source=s.proposal["by"] if as_proposed else e.HAND)
+            settled.append({"field": f"question:{p['no']}", "reason": "approved", "value": m["mark"],
+                            "by": str(ctx.actor.id), "at": at})
+        s.review = [r for r in s.review if not r["field"].startswith("question:") and r["field"] != "total"] + settled
+        s.total_read, s.total_confidence = None, None  # a total written by another marker no longer applies
+        _review(ctx, s)
+    s.proposal = {}
+    store().scripts.save(s)
+    ctx.changed("marking.script", resource=s.id)
+    return s
+
+
+def read_scheme(ctx: Context, key: Any, by: str, files: Any, given: str) -> dict[str, Any]:
+    """Read a marking scheme into the exam's questions, to look through and save. Nothing is changed."""
+    x = exam(ctx, key)
+    found = marker(by)
+    if found is None:
+        raise Rejected("marker", "no_such_marker")
+    files, given = _pages(files or []), str(given or "")[:50_000]
+    if not files and not given.strip():
+        raise Rejected("files", "required")
+    with counted(ctx):
+        got = found.scheme(ctx, x.questions, files, given) or {}
+    read = {str(q.get("no") or "").strip(): q for q in got.get("questions") or [] if isinstance(q, dict)}
+    out = []
+    for q in x.questions:  # the exam's questions and their marks stay the teacher's
+        new = {k: v for k, v in (read.get(q["no"]) or {}).items()
+               if k in ("question", "answer", "guidance", "criteria") and v}
+        try:
+            out += rules.questions([{**q, **new}])
+        except Rejected:
+            out.append(q)
+    return {"instructions": str(got.get("instructions") or x.instructions)[:6000], "questions": out,
+            "found": [q["no"] for q in x.questions if q["no"] in read]}
 
 
 def script(ctx: Context, key: Any, *, lock: bool = False, removed: bool = False) -> tuple[e.Exam, e.Script]:
@@ -213,6 +362,16 @@ def finalise(ctx: Context, key: Any) -> e.Script:
     return s
 
 
+def finalise_all(ctx: Context, key: Any) -> dict[str, int]:
+    """Make every reviewed script of an exam final; those still waiting are left and counted."""
+    x = exam(ctx, key)
+    found = store().scripts.of(x.id)
+    done = [s for s in found if s.status == e.REVIEWED]
+    for s in done:
+        finalise(ctx, s.id)
+    return {"final": len(done), "waiting": sum(1 for s in found if s.status == e.PENDING)}
+
+
 def total(s: e.Script) -> Decimal:
     return sum((Decimal(m["mark"]) for m in s.marks if m["mark"] is not None), Decimal("0"))
 
@@ -239,6 +398,21 @@ def results(ctx: Context, key: Any) -> dict[str, Any]:
     return {"exam": x.id, "out_of": rules.num(most), "rows": rows, "question_means": means,
             "missing": sorted(c.exam_number for c in people.values() if c.id not in done),
             "waiting_review": sum(1 for s in store().scripts.of(x.id) if s.status == e.PENDING)}
+
+
+def export(ctx: Context, key: Any) -> tuple[str, bytes]:
+    """The final results as an Excel workbook: its name and its bytes."""
+    x, r = exam(ctx, key), results(ctx, key)
+    nos = [q["no"] for q in x.questions]
+    rows: list[list[Any]] = [["Examination number", "Registration number", "Candidate name",
+                              *[f"Q{no}" for no in nos], f"Total (out of {r['out_of']})", "Percent"]]
+    for row in r["rows"]:
+        marks = [row["marks"].get(no) for no in nos]
+        rows.append([row["exam_number"], row["reg_number"], row["name"],
+                     *[Decimal(m) if m is not None else None for m in marks], Decimal(row["total"]),
+                     Decimal(row["percent"])])
+    name = "".join(c if c.isalnum() or c in " -_" else " " for c in x.title).strip() or "Results"
+    return f"{' '.join(name.split())}.xlsx", sheet.workbook(x.title, rows)
 
 
 def remove(ctx: Context, kind: str, key: Any) -> None:
