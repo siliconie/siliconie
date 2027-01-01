@@ -185,6 +185,20 @@ def script_mark(ctx: Context, data: Mark) -> dict[str, Any]:
 
 
 @dataclass
+class Draft:
+    id: UUID
+    marks: list[dict[str, Any]] = field(default_factory=list)  # [{"no", "mark", "why"}]: what is left out stays
+
+
+@command("marking.script.draft", permission=MARK, audiences=MANAGE)
+def script_draft(ctx: Context, data: Draft) -> dict[str, Any]:
+    """Start marking the answers by hand, or keep your own marks and comments on what is proposed. They count once you
+    approve them."""
+    with refusals():
+        return script_shape(marking.draft(ctx, data.id, data.marks))
+
+
+@dataclass
 class Decide:
     id: UUID
     approve: bool
@@ -294,6 +308,14 @@ def restore(ctx: Context, data: Removal) -> dict[str, Any]:
     return {"restored": True}
 
 
+@command("marking.forget", permission=MARK, audiences=MANAGE)
+def forget(ctx: Context, data: Removal) -> dict[str, Any]:
+    """Delete something in the bin for good, without waiting."""
+    with refusals():
+        marking.forget(ctx, "exam" if data.kind == "exam" else "script", data.id)
+    return {"forgotten": True}
+
+
 @query("marking.results", permission=MARK, audiences=MANAGE)
 def results(ctx: Context, data: One) -> dict[str, Any]:
     """Final marks per candidate, each question's mean, who has no final script, and how many wait for review."""
@@ -313,6 +335,13 @@ def activity(ctx: Context, data: Since) -> dict[str, Any]:
     return {"items": store().scripts.counts(ctx.container.id, now() - timedelta(days=days))}
 
 
+@query("marking.mine", permission=MARK, audiences=MANAGE)
+def mine(ctx: Context, data: Nothing) -> dict[str, Any]:
+    """How much you marked here: exams with scripts, scripts and final ones."""
+    found = next((r for r in store().scripts.counts(ctx.container.id, None) if r["examiner"] == ctx.actor.id), {})
+    return {k: found.get(k, 0) for k in ("exams", "scripts", "final")}
+
+
 @dataclass
 class Send:
     exam: UUID
@@ -329,5 +358,6 @@ def send(ctx: Context, data: Send) -> dict[str, Any]:
 
 
 OPERATIONS = [exam_list, exam_set, exam_show, candidate_add, candidate_update, candidate_remove, reader_list,
-              script_add, script_show, script_pages, script_mark, script_decide, scheme_read, exam_finalise,
-              script_list, review, correct, finalise, remove, restore, results, results_export, activity, send]
+              script_add, script_show, script_pages, script_mark, script_draft, script_decide, scheme_read,
+              exam_finalise, script_list, review, correct, finalise, remove, restore, forget, results, results_export,
+              activity, mine, send]

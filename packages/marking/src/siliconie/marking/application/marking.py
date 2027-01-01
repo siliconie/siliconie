@@ -246,6 +246,38 @@ def propose(ctx: Context, key: Any, by: str) -> e.Script:
     return s
 
 
+def draft(ctx: Context, key: Any, marks: Any) -> e.Script:
+    """The examiner's own marks and comments, kept beside the script's own until they approve them. They go onto what
+    a marker proposed; without that, onto a fresh sheet that starts from the marks the script has."""
+    _x, s = script(ctx, key, lock=True)
+    if s.status == e.FINAL:
+        raise Refused("script_is_final")
+    if not s.proposal:
+        s.proposal = {"by": e.HAND, "at": now().isoformat(), "marks": [
+            {"no": m["no"], "most": m["most"], "mark": m["mark"], "answer": "", "why": m.get("why") or "",
+             "confidence": None} for m in s.marks]}
+    rows = {p["no"]: p for p in s.proposal["marks"]}
+    if not isinstance(marks or [], list):
+        raise Rejected("marks", "invalid")
+    for given in marks or []:
+        p = rows.get(str(given.get("no") or "")) if isinstance(given, dict) else None
+        if p is None:
+            raise Rejected("marks", "no_such_exam_question")
+        if "mark" in given:
+            value = None if given["mark"] in (None, "") else rules.amount(given["mark"], "marks")
+            if value is not None and value > Decimal(p["most"]):
+                raise Rejected("marks", "more_than_the_question")
+            value = None if value is None else rules.num(value)
+            if value != p["mark"]:
+                p.update(mark=value, confidence=None, own=True)
+        if "why" in given:
+            p["why"] = str(given["why"] or "").strip()[:1000]
+    s.proposal = {**s.proposal}
+    store().scripts.save(s)
+    ctx.changed("marking.script", resource=s.id)
+    return s
+
+
 def decide(ctx: Context, key: Any, approve: bool, marks: Any) -> e.Script:
     """Approve the proposed marks, with the person's own where they differ, or drop them."""
     _x, s = script(ctx, key, lock=True)
@@ -266,8 +298,9 @@ def decide(ctx: Context, key: Any, approve: bool, marks: Any) -> e.Script:
             if mark > Decimal(p["most"]):
                 raise Rejected("marks", "more_than_the_question")
             m = next(m for m in s.marks if m["no"] == p["no"])
-            as_proposed = p["mark"] is not None and mark == Decimal(p["mark"])
-            m.update(mark=rules.num(mark), confidence=None, source=s.proposal["by"] if as_proposed else e.HAND)
+            as_proposed = p["mark"] is not None and mark == Decimal(p["mark"]) and not p.get("own")
+            m.update(mark=rules.num(mark), confidence=None, source=s.proposal["by"] if as_proposed else e.HAND,
+                     why=p["why"])
             settled.append({"field": f"question:{p['no']}", "reason": "approved", "value": m["mark"],
                             "by": str(ctx.actor.id), "at": at})
         s.review = [r for r in s.review if not r["field"].startswith("question:") and r["field"] != "total"] + settled
@@ -446,21 +479,35 @@ def restore(ctx: Context, kind: str, key: Any) -> None:
     ctx.changed(f"marking.{kind}", resource=ident)
 
 
+def forget(ctx: Context, kind: str, key: Any) -> None:
+    """Take something out of the bin for good, now."""
+    found = exam(ctx, key, removed=True) if kind == "exam" else script(ctx, key, removed=True)[1]
+    _erase(kind, found.id)
+    ctx.changed(f"marking.{kind}", resource=found.id)
+
+
+def _erase(kind: str, key: UUID) -> None:
+    if kind == "exam":
+        for s in store().scripts.of(key) + store().scripts.of(key, removed=True):
+            store().scripts.delete(s.id)
+        for c in store().candidates.of(key):
+            store().candidates.delete(c.id)
+        store().exams.delete(key)
+    else:
+        store().scripts.delete(key)
+
+
 def purge(kind: str, key: UUID) -> str:
     if kind == "exam":
         x = store().exams.get(key)
         if x is None or x.removed_at is None or now() - x.removed_at < timedelta(days=e.TRASH_DAYS):
             return "kept"
-        for s in store().scripts.of(x.id) + store().scripts.of(x.id, removed=True):
-            store().scripts.delete(s.id)
-        for c in store().candidates.of(x.id):
-            store().candidates.delete(c.id)
-        store().exams.delete(x.id)
+        _erase(kind, x.id)
         return "purged"
     s = store().scripts.get(key)
     if s is None or s.removed_at is None or now() - s.removed_at < timedelta(days=e.TRASH_DAYS):
         return "kept"
-    store().scripts.delete(s.id)
+    _erase(kind, s.id)
     return "purged"
 
 

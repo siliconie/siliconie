@@ -294,6 +294,42 @@ class MarkedByAI(ReadByAI):
         with self.assertRaises(Conflict):
             self.do("marking.script.mark", id=s["id"], marker="ai.mark")
 
+    def test_marking_by_hand_is_kept_until_approved(self):
+        s = self.script()
+        s = self.do("marking.script.draft", id=s["id"])
+        self.assertEqual([p["mark"] for p in s["proposal"]["marks"]], [None, None])
+        s = self.do("marking.script.draft", id=s["id"], marks=[{"no": "1", "mark": "6.5", "why": "Good start"}])
+        self.assertEqual((s["proposal"]["marks"][0]["mark"], s["marks"][0]["mark"]), ("6.5", None))
+        for wrong in ({"no": "1", "mark": "11"}, {"no": "9", "mark": "1"}, "x"):
+            with self.assertRaises(Invalid):
+                self.do("marking.script.draft", id=s["id"], marks=[wrong])
+        with self.assertRaises(Invalid):  # one question has no mark yet
+            self.do("marking.script.decide", id=s["id"], approve=True)
+        self.do("marking.script.draft", id=s["id"], marks=[{"no": "2(b)", "mark": "3"}])
+        s = self.do("marking.script.decide", id=s["id"], approve=True)
+        self.assertEqual([(m["mark"], m["source"]) for m in s["marks"]], [("6.5", "hand"), ("3", "hand")])
+        s = self.do("marking.script.draft", id=s["id"])  # again: from what was approved, comments too
+        self.assertEqual([(p["mark"], p["why"]) for p in s["proposal"]["marks"]], [("6.5", "Good start"), ("3", "")])
+        self.assertEqual(self.do("marking.mine"), {"exams": 1, "scripts": 1, "final": 0})
+
+    def test_own_marks_on_a_proposal_are_not_called_the_marker_s(self):
+        s = self.script()
+        self.says(("1", 7, True), ("2(b)", 3, True))
+        self.do("marking.script.mark", id=s["id"], marker="ai.mark")
+        self.do("marking.script.draft", id=s["id"], marks=[{"no": "1", "mark": "8"}, {"no": "2(b)", "mark": "3"}])
+        s = self.do("marking.script.decide", id=s["id"], approve=True)
+        self.assertEqual([(m["mark"], m["source"]) for m in s["marks"]], [("8", "hand"), ("3", "ai.mark")])
+
+    def test_what_is_in_the_bin_can_go_at_once(self):
+        s = self.script()
+        with self.assertRaises(NotFound):
+            self.do("marking.forget", kind="script", id=s["id"])
+        self.do("marking.remove", kind="exam", id=self.exam["id"])
+        self.do("marking.forget", kind="exam", id=self.exam["id"])
+        self.assertEqual(self.do("marking.exam.list", removed=True)["items"], [])
+        with self.assertRaises(NotFound):
+            self.do("marking.restore", kind="exam", id=self.exam["id"])
+
     def test_dropped_marks_change_nothing_and_many_pages_go_in_groups(self):
         s = self.script(pages=6)
         self.says(("1", 7, True), ("2(b)", 3, False))

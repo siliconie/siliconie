@@ -13,7 +13,8 @@ Paper exams marked question by question: for schools, colleges, exam boards and 
   the place's AI provider, with the same switches, agreement and limits as any AI help.
 - **Marks proposed:** a script may have up to 20 pages, and a marker (`marking.marker`; **Marked by AI**, `ai.mark`) proposes
   marks for the answers on them from the scheme, each with its reason. Nothing counts until the examiner agrees,
-  with changes if any (`marking.script.decide`).
+  with changes if any (`marking.script.decide`). Their own marks and comments are kept as they go
+  (`marking.script.draft`), which also starts marking by hand, without AI.
 - **An allowance:** a platform may plug in `marking.allowance`, asked before each script AI reads or marks and told
   after, such as to count them on a plan. Without one nothing is counted.
 - **Review:** anything doubtful goes to the exam's review queue: a mark the reader was less sure of than the place
@@ -23,7 +24,7 @@ Paper exams marked question by question: for schools, colleges, exam boards and 
 - **Results:** final marks per candidate with a percentage, each question's mean, who has no final script yet, and
   how many scripts wait for review. `marking.exam.finalise` makes every ready script final at once, and
   `marking.results.export` gives them as an Excel file.
-- **The bin:** an exam or a script removed stays in the bin for 7 days, restorable, then is gone for good.
+- **The bin:** an exam or a script removed stays in the bin for 7 days, restorable, then is gone for good; `marking.forget` does not wait.
 - **Oversight:** whoever oversees marking sees how many exams, scripts and final scripts each examiner has, never the
   marks.
 - **Sending marks on** (`marking.send`): final scripts' totals go to a destination another package plugs in, such
